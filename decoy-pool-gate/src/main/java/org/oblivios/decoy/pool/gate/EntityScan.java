@@ -87,13 +87,20 @@ public final class EntityScan {
             String text = c.messages().get(i).text();
             int number = i + 1;
             PoolSchema.contactData(text).forEach(found -> out.add("message " + number + ": " + found));
-            Set<String> found = new TreeSet<>();
-            for (String sentence : SENTENCE_END.split(text)) {
-                found.addAll(namesIn(Words.of(sentence), names));
-            }
-            found.forEach(name -> out.add("message " + number + ": the name " + name));
+            findings(text, names).forEach(found -> out.add("message " + number + ": " + found));
         }
         return out;
+    }
+
+    /** The names of the scan list in one text; a line break ends a sentence as a full stop does. */
+    static List<String> findings(String text, Names names) {
+        Set<String> found = new TreeSet<>();
+        for (String line : text.split("\n")) {
+            for (String sentence : SENTENCE_END.split(line)) {
+                found.addAll(namesIn(Words.of(sentence), names));
+            }
+        }
+        return found.stream().map(name -> "the name " + name).toList();
     }
 
     private static Set<String> namesIn(List<String> words, Names names) {

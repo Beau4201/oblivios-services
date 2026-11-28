@@ -1,0 +1,12 @@
+#format 1
+#bundle id=test-1 lang=nl age=16-99 requires=-
+CALENDAR_GYM zzgym {TIME}
+CALENDAR_BIRTHDAY zzjarig {PERSON}
+NOTE_SHOPPING zzlijst\nzzeen\nzztwee
+CALENDAR_FETCH_CHILD [presumes=CHILDREN] zzhalen {CHILD} {TIME}
+SEARCH_TRIP zzzoek {PLACE}
+CONTACT_GROUP_FAMILY zzfam
+CONTACT_CONTEXT_SPORT zzsport
+
+#bundle id=test-2 lang=en age=16-99 requires=-
+CALENDAR_GYM qqgym {TIME}

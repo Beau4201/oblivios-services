@@ -268,8 +268,11 @@ class WorldBuilderTest {
             assertEquals(24, h.rhythm().hourWeights().size());
             assertEquals(1.0, h.rhythm().hourWeights().stream().mapToDouble(Double::doubleValue).sum(), 1e-9);
             assertTrue(rhythms.add(h.rhythm().hourWeights()), "two personas with one rhythm, seed " + n);
-            assertFalse(h.contactGroups(), "no source names a group (ADR-353)");
         }
+        long groups = habits.stream().filter(Habits::contactGroups).count();
+        long contexts = habits.stream().filter(h -> h.labels() == Habits.LabelHabit.CONTEXT).count();
+        assertTrue(groups > 0 && groups < habits.size() / 2, "contact groups: " + groups);
+        assertTrue(contexts > 0 && contexts < habits.size() / 2, "labels with context: " + contexts);
         spread(s, "habit.rankExponent", habits, Habits::rankExponent);
         spread(s, "habit.calendarShare", habits, Habits::calendarShare);
         spread(s, "habit.photoShare", habits, Habits::photoShare);

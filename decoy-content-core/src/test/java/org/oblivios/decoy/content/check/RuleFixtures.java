@@ -166,7 +166,8 @@ public final class RuleFixtures {
                     "'PXL_'yyyyMMdd_HHmmssSSS'.jpg'", true);
             base = ContentPlanner.build(PersonaProfile.open(inputs()), org.oblivios.decoy.content.TestSetup.inputs(new VolumeCounts(months), List.of(),
                     List.of(new AppSpec("org.example.chat", "chat.example.org", true)), "AndroidWifi", cam, ServerProbe.HONOURED, NOW),
-                org.oblivios.decoy.content.review.ReviewEdits.none(), Seed.of(3, 3), TestPool.random(5000, Seed.of(3, 5000)), new IdentityRewriter(), new AcceptAllJudge());
+                org.oblivios.decoy.content.review.ReviewEdits.none(), Seed.of(3, 3), TestPool.random(5000, Seed.of(3, 5000)),
+                    org.oblivios.decoy.content.bundle.TestBundles.all(), new IdentityRewriter(), new AcceptAllJudge());
         }
         return base;
     }

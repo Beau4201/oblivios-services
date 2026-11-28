@@ -10,7 +10,10 @@ public record Habits(LabelHabit labels, boolean savesInternational, double calen
         boolean renamesDevice, boolean contactGroups, int favourites, boolean notes, Rhythm rhythm, double rankExponent,
         Activity activity, Tidiness tidiness, Origin origin) {
 
-    /** How the persona saves people. A nickname, signs and a word of context are never drawn: no source holds them. */
+    /**
+     * How the persona saves people. A word of context comes from its writer bundle (ADR-353). A nickname and signs are
+     * never drawn: no source holds them.
+     */
     public enum LabelHabit { GIVEN, FULL, NICKNAME, SIGNS, CONTEXT }
 
     public Habits {

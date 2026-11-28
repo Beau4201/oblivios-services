@@ -63,10 +63,11 @@ public final class Labels {
 
     /**
      * The label under which the persona saved the person, added to {@code taken}: the word for a parent or grandparent,
-     * else the habit's form; a label already taken gets what tells the two apart.
+     * else the habit's form; a label already taken gets what tells the two apart. {@code context} is the word of the
+     * persona's writer bundle for the person's friend group, empty where it has none.
      */
-    public static String label(WorldPerson person, Persona persona, LabelHabit habit, LanguagePack lang, Set<String> taken,
-            RandomGenerator r) {
+    public static String label(WorldPerson person, Persona persona, LabelHabit habit, String context, LanguagePack lang,
+            Set<String> taken, RandomGenerator r) {
         List<String> forms = new ArrayList<>();
         String full = person.usedFamily().isBlank() ? person.given() : person.given() + " " + person.usedFamily();
         if (elder(person.relation()) && !person.addressedAs().equals(person.given())) {
@@ -75,6 +76,9 @@ public final class Labels {
             forms.add(word + " " + person.given());
             forms.add(word + " " + person.usedFamily());
         } else if (habit == LabelHabit.FULL) {
+            forms.add(full);
+        } else if (habit == LabelHabit.CONTEXT && !context.isEmpty()) {
+            forms.add(person.given() + " " + context);
             forms.add(full);
         } else {
             forms.add(person.given());

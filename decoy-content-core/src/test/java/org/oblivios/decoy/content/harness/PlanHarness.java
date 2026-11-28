@@ -25,6 +25,10 @@ import java.util.TreeMap;
 import org.oblivios.decoy.content.PersonaInputs;
 import org.oblivios.decoy.content.Seed;
 import org.oblivios.decoy.content.TestSetup;
+import org.oblivios.decoy.content.bundle.Bundle;
+import org.oblivios.decoy.content.bundle.BundleRead;
+import org.oblivios.decoy.content.bundle.BundleReader;
+import org.oblivios.decoy.content.bundle.TestBundles;
 import org.oblivios.decoy.content.pool.TestPool;
 import org.oblivios.decoy.content.review.ReviewEdits;
 import org.oblivios.decoy.content.check.Checks;
@@ -55,10 +59,17 @@ public final class PlanHarness {
     private static final Map<String, String[]> PLACES = Map.of("NL", new String[] {"utrecht", "Europe/Amsterdam"});
     private static final int EXAMPLES = 3;
 
-    public record Config(List<PersonaClass> classes, int seeds, List<PoolConversation> pool, Instant now, boolean audit) {
+    public record Config(List<PersonaClass> classes, int seeds, List<PoolConversation> pool, List<Bundle> bundles,
+            Instant now, boolean audit) {
         public Config {
             classes = List.copyOf(classes);
             pool = List.copyOf(pool);
+            bundles = List.copyOf(bundles);
+        }
+
+        /** With the test bundles. */
+        public Config(List<PersonaClass> classes, int seeds, List<PoolConversation> pool, Instant now, boolean audit) {
+            this(classes, seeds, pool, TestBundles.all(), now, audit);
         }
     }
 
@@ -118,13 +129,14 @@ public final class PlanHarness {
 
     /** One plan of {@code profile} as the harness builds it, over a test pool of the seed's own. */
     public static ContentPlan plan(PersonaProfile profile, Seed seed) {
-        return build(profile, seed, TestPool.random(5000, Seed.of(17, 17)), NOW);
+        return build(profile, seed, TestPool.random(5000, Seed.of(17, 17)), TestBundles.all(), NOW);
     }
 
-    private static ContentPlan build(PersonaProfile profile, Seed seed, List<PoolConversation> pool, Instant now) {
+    private static ContentPlan build(PersonaProfile profile, Seed seed, List<PoolConversation> pool, List<Bundle> bundles,
+            Instant now) {
         return ContentPlanner.build(profile,
                 TestSetup.inputs(counts(), List.of(), List.of(), "AndroidWifi", camera(), ServerProbe.HONOURED, now), ReviewEdits.none(),
-                seed, pool, new IdentityRewriter(), new AcceptAllJudge());
+                seed, pool, bundles, new IdentityRewriter(), new AcceptAllJudge());
     }
 
     public static Report run(Config c) {
@@ -146,7 +158,7 @@ public final class PlanHarness {
             int[] count = cls == null ? null : classes.computeIfAbsent(cls, k -> new int[2]);
             ContentPlan p;
             try {
-                p = build(profile, seed, c.pool(), c.now());
+                p = build(profile, seed, c.pool(), c.bundles(), c.now());
             } catch (IllegalArgumentException e) {
                 refused++;
                 if (count != null) {
@@ -183,7 +195,10 @@ public final class PlanHarness {
         }
     }
 
-    /** {@code --seeds <n> --pool <file> --out <tsv> [--audit] [--language <tag>] [--country <cc>]}. */
+    /**
+     * {@code --seeds <n> --pool <file> --out <tsv> [--bundles <file>] [--audit] [--language <tag>] [--country <cc>]};
+     * without {@code --bundles} the plans take the test bundles.
+     */
     public static void main(String[] args) throws IOException {
         Map<String, String> a = new LinkedHashMap<>();
         for (int i = 0; i < args.length; i++) {
@@ -206,8 +221,16 @@ public final class PlanHarness {
         }
         String language = a.getOrDefault("language", "nl");
         String country = a.getOrDefault("country", "NL");
-        Config c = new Config(PersonaClass.all(language, country), Integer.parseInt(a.get("seeds")), read.conversations(), NOW,
-                a.containsKey("audit"));
+        List<Bundle> bundles = TestBundles.all();
+        if (a.containsKey("bundles")) {
+            try (Reader in = Files.newBufferedReader(Path.of(a.get("bundles")), StandardCharsets.UTF_8)) {
+                BundleRead found = BundleReader.read(in);
+                found.errors().forEach(System.err::println);
+                bundles = found.bundles();
+            }
+        }
+        Config c = new Config(PersonaClass.all(language, country), Integer.parseInt(a.get("seeds")), read.conversations(),
+                bundles, NOW, a.containsKey("audit"));
         Report r = run(c);
         Path out = Path.of(a.get("out"));
         if (out.getParent() != null) {

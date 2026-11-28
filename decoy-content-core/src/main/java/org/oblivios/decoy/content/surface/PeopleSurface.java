@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.surface;
 
+import org.oblivios.decoy.content.bundle.Bundle;
+import org.oblivios.decoy.content.bundle.BundleKind;
+import org.oblivios.decoy.content.bundle.BundleLine;
+import org.oblivios.decoy.content.persona.PersonaProfile.Fact;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -71,6 +75,32 @@ public final class PeopleSurface {
                     photos[i], w.relation(), w.birthDate().getYear(), w.gender(), w.group()));
         }
         return new People(own, contacts, log.calls(), threads, log.voicemails(), log.blocked());
+    }
+
+    /**
+     * The people with their contacts in the groups the persona's writer bundle names, for a persona whose habit uses
+     * groups: family, friends and work, each only where the bundle has a name for it (ADR-353).
+     */
+    public static People withGroups(People people, World world, Bundle words, Set<Fact> facts) {
+        if (!world.habits().contactGroups()) {
+            return people;
+        }
+        List<Contact> contacts = people.contacts().stream()
+                .map(c -> new Contact(c.id(), c.name(), c.number(), c.favourite(), group(words, c.relation(), facts),
+                        c.birthday(), c.lastContacted(), c.photo(), c.relation(), c.birthYear(), c.gender(), c.origin()))
+                .toList();
+        return new People(people.ownNumber(), contacts, people.calls(), people.threads(), people.voicemails(),
+                people.blocked());
+    }
+
+    private static String group(Bundle words, Relation relation, Set<Fact> facts) {
+        BundleKind kind = relation.isFamily() ? BundleKind.CONTACT_GROUP_FAMILY : switch (relation) {
+            case BEST_FRIEND, FRIEND, OLD_FRIEND -> BundleKind.CONTACT_GROUP_FRIENDS;
+            case COLLEAGUE, MANAGER, REPORT -> BundleKind.CONTACT_GROUP_WORK;
+            default -> null;
+        };
+        return kind == null ? null
+                : words.lines(kind, facts).stream().map(BundleLine::text).findFirst().orElse(null);
     }
 
     /**

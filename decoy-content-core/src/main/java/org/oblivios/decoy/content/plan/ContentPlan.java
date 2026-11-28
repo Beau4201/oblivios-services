@@ -26,7 +26,8 @@ import org.oblivios.decoy.content.surface.VaultPlan;
  * Everything the decoy shows, behind one life story. {@code conversations} are the pool conversations of the personal
  * and group threads; {@code reserve} the rewritten conversations kept back for the roll-forward. {@code warnings} gather
  * what the planner defaulted or dropped, for the setup to tell the owner. {@code dataVersions} holds the version of every
- * name file that was read and, as {@code pool}, a digest of the conversation pool, so that a plan can be built again.
+ * name file that was read, as {@code pool} a digest of the conversation pool and as {@code bundle} the id and a digest
+ * of the writer bundle, so that a plan can be built again.
  * {@code simNumber} is the setup's number of the SIM, the only number a view may state as the phone's own.
  */
 public record ContentPlan(Persona persona, World world, Chronicle chronicle, Timeline timeline, People people, CalendarPlan calendar, TravelPlan travel, DevicePlan device,

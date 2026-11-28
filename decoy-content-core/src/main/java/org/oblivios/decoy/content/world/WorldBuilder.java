@@ -40,6 +40,9 @@ import org.oblivios.decoy.content.persona.Question;
 import org.oblivios.decoy.content.story.PlaceKind;
 import org.oblivios.decoy.content.surface.Relation;
 import org.oblivios.decoy.content.world.Habits.LabelHabit;
+import org.oblivios.decoy.content.bundle.Bundle;
+import org.oblivios.decoy.content.bundle.BundleKind;
+import org.oblivios.decoy.content.bundle.BundleLine;
 
 /**
  * Builds the world of a persona: the people with their names by family and background, the places of its life, its
@@ -105,13 +108,21 @@ public final class WorldBuilder {
         this.city = PlaceData.require(pack.code(), p.inputs().city());
     }
 
-    /** Throws {@link IllegalArgumentException} for a country without number, name or place data. */
+    /** A world of which no contact is saved with a word of a writer bundle. */
     public static World build(Persona p, CountryPack pack, DataSet data, Draws draws) {
-        WorldBuilder builder = new WorldBuilder(p, pack, data, draws); // refuses the city
-        return builder.build(data.numbers());
+        return build(p, pack, data, null, draws);
     }
 
-    private World build(PhoneNumbers numbers) {
+    /**
+     * {@code words} is the persona's writer bundle, or {@code null}. Throws {@link IllegalArgumentException} for a
+     * country without number, name or place data.
+     */
+    public static World build(Persona p, CountryPack pack, DataSet data, Bundle words, Draws draws) {
+        WorldBuilder builder = new WorldBuilder(p, pack, data, draws); // refuses the city
+        return builder.build(data.numbers(), words);
+    }
+
+    private World build(PhoneNumbers numbers, Bundle words) {
         List<WorldPlace> places = places();
         List<Draft> drafts = new ArrayList<>();
         List<Circle.Member> circle = Circle.build(p, draws);
@@ -136,7 +147,7 @@ public final class WorldBuilder {
         for (Draft d : drafts) {
             people.add(person(d, people.size(), self, lang, numbers, phones, places));
         }
-        label(people, habits, lang);
+        label(people, habits, words, lang);
         String work = has(places, WORK) ? WORK : null;
         WorldPerson me = new WorldPerson(SELF, Relation.SELF, self.given, self.family, self.used, p.gender(), p.birthDate(),
                 p.background(), self.parentIds, self.partnerId, true, HOME, null, "", self.given, "", 0, null, work,
@@ -442,7 +453,7 @@ public final class WorldBuilder {
     }
 
     /** Saves everyone with a phone, the closest first; a name or word that two bear never stands alone. */
-    private void label(List<WorldPerson> people, Habits habits, LanguagePack lang) {
+    private void label(List<WorldPerson> people, Habits habits, Bundle words, LanguagePack lang) {
         List<String> alone = new ArrayList<>();
         for (WorldPerson w : people) {
             if (w.phone() != null) {
@@ -455,11 +466,20 @@ public final class WorldBuilder {
         for (int i = 0; i < people.size(); i++) {
             WorldPerson w = people.get(i);
             if (w.phone() != null) {
-                String label = Labels.label(w, p, habits.labels(), lang, taken,
+                String label = Labels.label(w, p, habits.labels(), context(words, w), lang, taken,
                         draws.stream("world.person." + w.id() + ".label"));
                 people.set(i, named(w, label, w.addressedAs()));
             }
         }
+    }
+
+    /** The bundle's word for the friend group of the person, empty where it has none. */
+    private String context(Bundle words, WorldPerson w) {
+        if (words == null || w.group() == null) {
+            return "";
+        }
+        return words.lines(BundleKind.contextOf(w.group()), p.facts()).stream()
+                .map(BundleLine::text).findFirst().orElse("");
     }
 
     // ---- places, choices, pets, habits -------------------------------------------------------------------
@@ -581,7 +601,8 @@ public final class WorldBuilder {
 
     private Habits habits() {
         Spreads s = data.spreads();
-        LabelHabit labels = chance(s, "habit.labels.FULL") ? LabelHabit.FULL : LabelHabit.GIVEN;
+        LabelHabit labels = chance(s, "habit.labels.FULL") ? LabelHabit.FULL
+                : chance(s, "habit.labels.CONTEXT") ? LabelHabit.CONTEXT : LabelHabit.GIVEN;
         int roll = habit("habit.fontScale").nextInt(100);
         double small = s.value("habit.fontScale.small.percent");
         double large = small + s.value("habit.fontScale.large.percent");
@@ -597,7 +618,7 @@ public final class WorldBuilder {
         return new Habits(labels, chance(s, "habit.savesInternational"), drawn(s, "habit.calendarShare"),
                 drawn(s, "habit.photoShare"), chance(s, "habit.screenshots"), chance(s, "habit.paymentTexts"),
                 drawn(s, "habit.callBackShare"), drawn(s, "habit.unreadShare"), chance(s, "habit.dnd"), fontScale,
-                chance(s, "habit.renamesDevice"), false, favourites, chance(s, "habit.notes"), rhythm(s),
+                chance(s, "habit.renamesDevice"), chance(s, "habit.contactGroups"), favourites, chance(s, "habit.notes"), rhythm(s),
                 drawn(s, "habit.rankExponent"), activity, tidiness, answer(Question.BIRTH_YEAR));
     }
 

@@ -32,7 +32,21 @@ class LabelsTest {
     }
 
     private static String label(WorldPerson w, LabelHabit habit, Set<String> taken) {
-        return Labels.label(w, PERSONA, habit, OWN_WORDS, taken, Seed.of(2, 2).stream("label"));
+        return Labels.label(w, PERSONA, habit, "", OWN_WORDS, taken, Seed.of(2, 2).stream("label"));
+    }
+
+    @Test
+    void theContextHabitAddsTheWordWhereThereIsOne() {
+        WorldPerson friend = person(Relation.FRIEND, Gender.MALE, "Daan", "Bakker", "Daan");
+        Set<String> taken = new HashSet<>();
+        assertEquals("Daan zzsport",
+                Labels.label(friend, PERSONA, LabelHabit.CONTEXT, "zzsport", OWN_WORDS, taken, Seed.of(2, 2).stream("label")));
+        assertEquals("Daan Bakker",
+                Labels.label(friend, PERSONA, LabelHabit.CONTEXT, "zzsport", OWN_WORDS, new HashSet<>(Set.of("daan zzsport",
+                        "daan")), Seed.of(2, 2).stream("label")));
+        assertEquals("Daan", label(friend, LabelHabit.CONTEXT, new HashSet<>()));
+        assertEquals("Daan",
+                Labels.label(friend, PERSONA, LabelHabit.GIVEN, "zzsport", OWN_WORDS, new HashSet<>(), Seed.of(2, 2).stream("label")));
     }
 
     @Test

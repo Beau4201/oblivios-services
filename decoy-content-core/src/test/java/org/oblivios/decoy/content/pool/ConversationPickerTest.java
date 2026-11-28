@@ -369,11 +369,11 @@ class ConversationPickerTest {
                 "'PXL_'yyyyMMdd_HHmmssSSS'.jpg'", true);
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> ContentPlanner.build(PersonaProfile.open(in), org.oblivios.decoy.content.TestSetup.inputs(new VolumeCounts(months), List.of(), List.of(), null, cam, ServerProbe.HONOURED, NOW),
                 org.oblivios.decoy.content.review.ReviewEdits.none(), Seed.of(1, 1), english,
-                new IdentityRewriter(), new AcceptAllJudge()));
+                org.oblivios.decoy.content.bundle.TestBundles.all(), new IdentityRewriter(), new AcceptAllJudge()));
         assertEquals("no conversation pool for nl", e.getMessage());
         ContentPlan ok = ContentPlanner.build(PersonaProfile.open(in), org.oblivios.decoy.content.TestSetup.inputs(new VolumeCounts(months), List.of(), List.of(), null, cam,
                 ServerProbe.HONOURED, NOW),
-                org.oblivios.decoy.content.review.ReviewEdits.none(), Seed.of(1, 1), POOL, new IdentityRewriter(), new AcceptAllJudge());
+                org.oblivios.decoy.content.review.ReviewEdits.none(), Seed.of(1, 1), POOL, org.oblivios.decoy.content.bundle.TestBundles.all(), new IdentityRewriter(), new AcceptAllJudge());
         assertFalse(ok.conversations().isEmpty());
     }
 

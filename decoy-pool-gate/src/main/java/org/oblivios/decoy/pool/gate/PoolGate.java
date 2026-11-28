@@ -38,7 +38,9 @@ import org.oblivios.decoy.content.pool.PoolReader;
 public final class PoolGate {
     private static final double DUPLICATE = 0.5;
     private static final String USAGE = "PoolGate <in-dir> <out-file> --taxonomy <file> --min <k>"
-            + " --names <scan-names-<language>.txt>... [--deny <names-file>] [--reject <ids-file>] [--sample <n> <sample-file>]";
+            + " --names <scan-names-<language>.txt>... [--deny <names-file>] [--reject <ids-file>] [--sample <n> <sample-file>]\n"
+            + "PoolGate --bundles <in-file-or-dir> <out-file> --names <scan-names-<language>.txt>... [--deny <names-file>]"
+            + " [--reject <ids-file>]";
 
     private PoolGate() {}
 
@@ -47,7 +49,7 @@ public final class PoolGate {
     }
 
     private record Options(Path in, Path out, Path taxonomy, int min, List<Path> names, Path deny, Path reject, int sample,
-            Path sampleFile) {}
+            Path sampleFile, Path bundles) {}
 
     static int run(String[] args, PrintStream out, PrintStream err) {
         Options o;
@@ -58,7 +60,7 @@ public final class PoolGate {
             return 2;
         }
         try {
-            return gate(o, out);
+            return o.bundles() == null ? gate(o, out) : BundleRun.gate(o.bundles(), o.out(), names(o), deny(o), rejected(o), out);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -73,8 +75,10 @@ public final class PoolGate {
         Path sampleFile = null;
         int sample = 0;
         Integer min = null;
+        Path bundles = null;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
+                case "--bundles" -> bundles = Path.of(args[++i]);
                 case "--taxonomy" -> taxonomy = Path.of(args[++i]);
                 case "--min" -> min = Integer.valueOf(args[++i]);
                 case "--names" -> names.add(Path.of(args[++i]));
@@ -92,10 +96,34 @@ public final class PoolGate {
                 }
             }
         }
+        if (bundles != null) {
+            if (plain.size() != 1 || taxonomy != null || min != null || sampleFile != null) {
+                throw new IllegalArgumentException("--bundles takes one output file and no option of the conversation gate");
+            }
+            return new Options(null, Path.of(plain.get(0)), null, 0, names, deny, reject, 0, null, bundles);
+        }
         if (plain.size() != 2 || taxonomy == null || min == null) {
             throw new IllegalArgumentException("an input folder, an output file, --taxonomy and --min are needed");
         }
-        return new Options(Path.of(plain.get(0)), Path.of(plain.get(1)), taxonomy, min, names, deny, reject, sample, sampleFile);
+        return new Options(Path.of(plain.get(0)), Path.of(plain.get(1)), taxonomy, min, names, deny, reject, sample, sampleFile,
+                null);
+    }
+
+    private static Map<String, EntityScan.Names> names(Options o) throws IOException {
+        Map<String, EntityScan.Names> scan = new HashMap<>();
+        for (Path file : o.names()) {
+            EntityScan.Names list = EntityScan.Names.read(file);
+            scan.put(list.language(), list);
+        }
+        return scan;
+    }
+
+    private static Set<String> deny(Options o) throws IOException {
+        return o.deny() == null ? Set.of() : denied(o.deny());
+    }
+
+    private static Set<String> rejected(Options o) throws IOException {
+        return o.reject() == null ? Set.of() : firstWords(o.reject());
     }
 
     private static int gate(Options o, PrintStream out) throws IOException {
@@ -110,11 +138,7 @@ public final class PoolGate {
         kept = filter(kept, "situation", dropped, out, c -> situations.contains(c.situation()) ? null : "unknown situation " + c.situation());
         kept = filter(kept, "language", dropped, out,
                 c -> LanguageCheck.isLanguage(c, c.language()) ? null : "does not read as " + c.language());
-        Map<String, EntityScan.Names> scan = new HashMap<>();
-        for (Path file : o.names()) {
-            EntityScan.Names list = EntityScan.Names.read(file);
-            scan.put(list.language(), list);
-        }
+        Map<String, EntityScan.Names> scan = names(o);
         for (PoolConversation c : kept) {
             if (!scan.containsKey(c.language())) {
                 out.println("no name list for language " + c.language() + ": give --names scan-names-" + c.language() + ".txt");
@@ -125,12 +149,12 @@ public final class PoolGate {
             List<String> found = EntityScan.findings(c, scan.get(c.language()));
             return found.isEmpty() ? null : found.get(0);
         });
-        Set<String> deny = o.deny() == null ? Set.of() : denied(o.deny());
+        Set<String> deny = deny(o);
         int longest = Words.longest(deny);
         kept = filter(kept, "denied", dropped, out, c -> c.messages().stream()
                 .flatMap(m -> Words.found(Words.of(m.text().toLowerCase(Locale.ROOT)), deny, longest).stream())
                 .findFirst().orElse(null));
-        Set<String> rejected = o.reject() == null ? Set.of() : firstWords(o.reject());
+        Set<String> rejected = rejected(o);
         kept = filter(kept, "rejected", dropped, out, c -> rejected.contains(c.id()) ? "rejected by the judge" : null);
         List<PoolConversation> unique = NearDuplicates.dedupe(kept, DUPLICATE);
         Set<String> uniqueIds = unique.stream().map(PoolConversation::id).collect(Collectors.toSet());

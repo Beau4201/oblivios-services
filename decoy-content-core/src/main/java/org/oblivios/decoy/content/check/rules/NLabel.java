@@ -68,8 +68,13 @@ public final class NLabel implements OriginRule {
                     || label.equals(word + " " + w.usedFamily().toLowerCase(Locale.ROOT));
         }
         if (label.matches(java.util.regex.Pattern.quote(full) + "( \\d+)?")) {
-            return habit == LabelHabit.FULL || sharedGiven || label.equals(given);
+            // under the habit of context a full name stands where the name with its word was taken
+            return habit == LabelHabit.FULL || sharedGiven || label.equals(given)
+                    || habit == LabelHabit.CONTEXT && w.group() != null;
         }
-        return habit == LabelHabit.GIVEN && label.equals(given);
+        if (habit == LabelHabit.CONTEXT && w.group() != null && label.startsWith(given + " ")) {
+            return true; // the word behind the name is the writer bundle's, which the views do not show
+        }
+        return habit != LabelHabit.FULL && label.equals(given);
     }
 }

@@ -19,6 +19,9 @@ import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.oblivios.decoy.content.bundle.Bundle;
+import org.oblivios.decoy.content.bundle.BundleRead;
+import org.oblivios.decoy.content.bundle.BundleReader;
 import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.pool.PoolConversation;
 import org.oblivios.decoy.content.pool.PoolMessage;
@@ -118,6 +121,40 @@ class PoolGateTest {
             }
         }
         return new Result(status, bytes.toString(StandardCharsets.UTF_8), kept);
+    }
+
+    @Test
+    void bundleWithFindingsIsDropped() throws IOException {
+        Path in = Files.createDirectories(dir.resolve("raw"));
+        Files.writeString(in.resolve("batch-0001.bundle"), "#format 1\n" + bundle("ok", "zz {PERSON}\\nyy") + bundle("named", "zz Sanne")
+                + bundle("dated", "zz 20:15") + bundle("denied", "zz qqclub") + bundle("judged", "zz"));
+        // a second file: its ids count together with those of the first
+        Files.writeString(in.resolve("batch-0002.bundle"), "#format 1\n" + bundle("ok", "yy") + bundle("two", "yy"));
+        Path names = Files.writeString(dir.resolve("scan-names-nl.txt"), "given\tSanne\n");
+        Path deny = Files.writeString(dir.resolve("deny.txt"), "QQClub\n");
+        Path reject = Files.writeString(dir.resolve("reject.txt"), "judged stiff\n");
+        Path out = dir.resolve("out.bundle");
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        PrintStream print = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+
+        int status = PoolGate.run(new String[] {"--bundles", in.toString(), out.toString(), "--names", names.toString(),
+            "--deny", deny.toString(), "--reject", reject.toString()}, print, print);
+
+        String report = bytes.toString(StandardCharsets.UTF_8);
+        assertEquals(0, status, report);
+        try (Reader r = Files.newBufferedReader(out)) {
+            BundleRead read = BundleReader.read(r);
+            assertEquals(List.of(), read.errors());
+            assertEquals(List.of("ok", "two"), read.bundles().stream().map(Bundle::id).toList(), report);
+            assertEquals("zz {PERSON}\nyy", read.bundles().get(0).lines().get(0).text());
+        }
+        for (String line : List.of("schema 1", "bundle 2", "denied 1", "rejected 1", "kept 2")) {
+            assertTrue(report.lines().anyMatch(line::equals), line + " not in:\n" + report);
+        }
+    }
+
+    private static String bundle(String id, String text) {
+        return "#bundle id=" + id + " lang=nl age=20-40 requires=-\nNOTE_TODO " + text + "\n\n";
     }
 
     @Test
