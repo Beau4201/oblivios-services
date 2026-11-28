@@ -124,10 +124,11 @@ class PoolGateTest {
     }
 
     @Test
-    void bundleWithFindingsIsDropped() throws IOException {
+    void aFaultyLineIsRemovedAndItsBundleKept() throws IOException {
         Path in = Files.createDirectories(dir.resolve("raw"));
-        Files.writeString(in.resolve("batch-0001.bundle"), "#format 1\n" + bundle("ok", "zz {PERSON}\\nyy") + bundle("named", "zz Sanne\nNOTE_TODO zz 21:15")
-                + bundle("dated", "zz 20:15") + bundle("denied", "zz qqclub") + bundle("judged", "zz"));
+        Files.writeString(in.resolve("batch-0001.bundle"), "#format 1\n" + bundle("ok", "zz {PERSON}\\nyy")
+                + bundle("named", "zz Sanne\nNOTE_TODO qqkeep") + bundle("dated", "zz 20:15")
+                + bundle("denied", "zz qqclub\nNOTE_TODO qqstays") + bundle("judged", "zz"));
         // a second file: its ids count together with those of the first
         Files.writeString(in.resolve("batch-0002.bundle"), "#format 1\n" + bundle("ok", "yy") + bundle("two", "yy"));
         Path names = Files.writeString(dir.resolve("scan-names-nl.txt"), "given\tSanne\n");
@@ -145,13 +146,16 @@ class PoolGateTest {
         try (Reader r = Files.newBufferedReader(out)) {
             BundleRead read = BundleReader.read(r);
             assertEquals(List.of(), read.errors());
-            assertEquals(List.of("ok", "two"), read.bundles().stream().map(Bundle::id).toList(), report);
+            // a bundle with no line left is none
+            assertEquals(List.of("ok", "named", "denied", "two"), read.bundles().stream().map(Bundle::id).toList(), report);
             assertEquals("zz {PERSON}\nyy", read.bundles().get(0).lines().get(0).text());
+            assertEquals(List.of("qqkeep"), read.bundles().get(1).lines().stream().map(l -> l.text()).toList());
+            assertEquals(List.of("qqstays"), read.bundles().get(2).lines().stream().map(l -> l.text()).toList());
             assertEquals("MALE", read.bundles().get(0).gender().name());
         }
-        // every finding is reported, so that a repair sees all of them; the bundle counts once
-        assertTrue(report.lines().anyMatch(l -> l.startsWith("also named: line 2 ")), report);
-        for (String line : List.of("schema 1", "bundle 2", "denied 1", "rejected 1", "kept 2")) {
+        assertTrue(report.lines().anyMatch(l -> l.startsWith("removed bundle named line 1 (NOTE_TODO): ")), report);
+        for (String line : List.of("schema 1", "bundle 2", "denied 1", "rejected 1", "kept 4",
+                "dropped empty dated: no line left")) {
             assertTrue(report.lines().anyMatch(line::equals), line + " not in:\n" + report);
         }
     }

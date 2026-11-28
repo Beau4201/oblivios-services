@@ -24,8 +24,9 @@ import org.oblivios.decoy.content.bundle.BundleReader;
 import org.oblivios.decoy.content.lang.LanguagePack;
 
 /**
- * {@code PoolGate --bundles <file or folder> <out-file>}: reads every {@code *.bundle} file, drops each bundle that
- * fails a gate whole, and writes the rest to one bundle file.
+ * {@code PoolGate --bundles <file or folder> <out-file>}: reads every {@code *.bundle} file, removes each line that
+ * fails a gate, and writes the bundles to one bundle file. A bundle falls whole when the reader refuses it, when no line
+ * of it is left, or when {@code --reject} names it. In the counts, {@code bundle} and {@code denied} are lines.
  */
 final class BundleRun {
     private BundleRun() {}
@@ -56,19 +57,31 @@ final class BundleRun {
                     return 2;
                 }
                 EntityScan.Names names = scan.get(b.lang());
-                List<String> found = BundleGate.findings(b, LanguagePack.of(b.lang()), t -> EntityScan.findings(t, names));
-                String denied = b.lines().stream()
-                        .flatMap(l -> Words.found(Words.of(l.text().toLowerCase(Locale.ROOT)), deny, longest).stream())
-                        .findFirst().orElse(null);
-                if (!found.isEmpty()) {
-                    drop("bundle", b.id() + ": " + found.get(0), dropped, print);
-                    found.stream().skip(1).forEach(f -> print.println("also " + b.id() + ": " + f)); // a repair needs all
-                } else if (denied != null) {
-                    drop("denied", b.id() + ": " + denied, dropped, print);
-                } else if (rejected.contains(b.id())) {
-                    drop("rejected", b.id() + ": rejected by the judge", dropped, print);
+                LanguagePack pack = LanguagePack.of(b.lang());
+                List<BundleLine> good = new ArrayList<>();
+                for (int i = 0; i < b.lines().size(); i++) {
+                    BundleLine line = b.lines().get(i);
+                    // every finding is about one line, so each line is held to the gate alone and only it goes (ADR-363)
+                    List<String> found = BundleGate.findings(with(b, List.of(line)), pack,
+                            t -> EntityScan.findings(t, names));
+                    String denied = Words.found(Words.of(line.text().toLowerCase(Locale.ROOT)), deny, longest).stream()
+                            .findFirst().orElse(null);
+                    String at = b.id() + " line " + (i + 1) + " (" + line.kind() + "): ";
+                    if (!found.isEmpty()) {
+                        count("bundle", "removed", at + found.get(0).substring(found.get(0).indexOf("): ") + 3),
+                                dropped, print);
+                    } else if (denied != null) {
+                        count("denied", "removed", at + denied, dropped, print);
+                    } else {
+                        good.add(line);
+                    }
+                }
+                if (rejected.contains(b.id())) {
+                    drop("rejected", b.id() + ": rejected in the reading", dropped, print);
+                } else if (good.isEmpty()) {
+                    print.println("dropped empty " + b.id() + ": no line left");
                 } else {
-                    kept.add(b);
+                    kept.add(with(b, good));
                 }
             }
         }
@@ -78,9 +91,17 @@ final class BundleRun {
         return kept.isEmpty() ? 1 : 0;
     }
 
+    private static Bundle with(Bundle b, List<BundleLine> lines) {
+        return new Bundle(b.id(), b.lang(), b.gender(), b.ageMin(), b.ageMax(), b.requires(), lines);
+    }
+
     private static void drop(String gate, String what, Map<String, Integer> dropped, PrintStream print) {
+        count(gate, "dropped", what, dropped, print);
+    }
+
+    private static void count(String gate, String done, String what, Map<String, Integer> dropped, PrintStream print) {
         dropped.merge(gate, 1, Integer::sum);
-        print.println("dropped " + gate + " " + what);
+        print.println(done + " " + gate + " " + what);
     }
 
     private static String write(List<Bundle> bundles) {
