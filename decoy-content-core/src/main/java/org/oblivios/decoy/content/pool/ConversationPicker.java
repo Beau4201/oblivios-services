@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.pool;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
@@ -25,6 +26,7 @@ import org.oblivios.decoy.content.Draws;
 import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.country.Sender;
 import org.oblivios.decoy.content.country.SenderKind;
+import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.persona.PersonaProfile.Fact;
 import org.oblivios.decoy.content.persona.PersonaProfile.FriendGroup;
@@ -352,6 +354,7 @@ public final class ConversationPicker {
 
         FilledConversation fill(PoolConversation c, List<Contact> members, List<LocalDate> starts) {
             RandomGenerator r = seed.stream("fill." + c.id());
+            RandomGenerator delays = seed.stream("fill.sent." + c.id());
             ZoneId zone = t.zone();
             LocalDate start = starts.get(r.nextInt(starts.size()));
             int lo = wakeMinute() - minMinute(c);
@@ -396,7 +399,12 @@ public final class ConversationPicker {
                 x.appendTail(sb);
                 boolean incoming = m.side() != 'A';
                 String from = c.isGroup() && incoming ? members.get(m.side() - 'B').id() : null;
-                out.add(new SmsMessage(at, incoming, sb.toString(), true, from));
+                // no conversation is an event of the chronicle yet (plan Task 26), so its origin is its first person
+                // a stream of its own, so the slots of the conversation draw what they drew without it
+                Instant sent = incoming ? at.minusMillis(delays.nextLong(800, 6_000)) : at;
+                out.add(new SmsMessage(at, sent, incoming, sb.toString(), true, from,
+                        incoming ? SmsMessage.MessageStatus.RECEIVED : SmsMessage.MessageStatus.SENT, null,
+                        Origin.world(members.get(0).id())));
             }
             List<String> ids = members.stream().map(Contact::id).toList();
             return new FilledConversation(c.id(), c.situation(), c.group(), ids, c.requires(), out, false);

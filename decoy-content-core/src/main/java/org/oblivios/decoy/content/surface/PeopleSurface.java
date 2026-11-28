@@ -3,8 +3,6 @@ package org.oblivios.decoy.content.surface;
 
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -18,12 +16,11 @@ import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.Draws;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.country.CountryPack;
-import org.oblivios.decoy.content.country.Sender;
-import org.oblivios.decoy.content.country.SenderKind;
 import org.oblivios.decoy.content.data.PhoneNumbers;
+import org.oblivios.decoy.content.data.ServiceTexts;
+import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.pool.FilledConversation;
-import org.oblivios.decoy.content.story.Timeline;
 import org.oblivios.decoy.content.world.World;
 import org.oblivios.decoy.content.world.WorldPerson;
 
@@ -36,10 +33,9 @@ public final class PeopleSurface {
      * calls, the voicemail and the blocked numbers are a view of the chronicle. Throws
      * {@link IllegalArgumentException} for a country without number data: no number is invented.
      */
-    public static People generate(Persona p, World world, Chronicle chronicle, Timeline t, CountryPack c, Draws s) {
+    public static People generate(Persona p, World world, Chronicle chronicle, CountryPack c, Draws s) {
         PhoneNumbers phones = PhoneNumbers.of(c.code());
         RandomGenerator r = s.stream("people");
-        ZoneId zone = p.inputs().zone();
         LanguagePack lang = LanguagePack.of(p.language());
         LanguagePack service = LanguagePack.forService(c, lang.tag());
         List<WorldPerson> circle = world.people().stream().filter(w -> w.phone() != null).toList();
@@ -59,23 +55,10 @@ public final class PeopleSurface {
             photos[i] = r.nextInt(100) < 15 ? PhotoKind.INITIALS : PhotoKind.NONE;
         }
 
-        LocalTime earliest = t.wakeTime();
-        LocalTime latest = LocalTime.of(23, 30);
         CallLog log = CallLog.of(world, chronicle, phones, s);
 
         // personal and group threads come from the conversation pool (withConversations); only service threads are made here
-        List<SmsThread> threads = new ArrayList<>();
-        for (SenderKind kind : List.of(SenderKind.BANK, SenderKind.OPERATOR, SenderKind.PARCEL, SenderKind.SHOP)) {
-            List<Sender> senders = c.senders(kind);
-            if (!senders.isEmpty()) {
-                Sender sender = senders.get(r.nextInt(senders.size()));
-                threads.add(serviceThread(sender, kind, service, r, t, zone, earliest, latest, true));
-            }
-        }
-        if (c.senders(SenderKind.BANK).isEmpty() && c.senders(SenderKind.OPERATOR).isEmpty() && !c.senders(SenderKind.GLOBAL).isEmpty()) {
-            Sender g = c.senders(SenderKind.GLOBAL).get(r.nextInt(c.senders(SenderKind.GLOBAL).size()));
-            threads.add(serviceThread(g, SenderKind.GLOBAL, service, r, t, zone, earliest, latest, true));
-        }
+        List<SmsThread> threads = ServiceMessages.of(world, chronicle, c, ServiceTexts.of(c, service.tag()), s);
 
         Map<String, Instant> lastCall = new HashMap<>();
         for (Call call : log.calls()) {
@@ -105,13 +88,9 @@ public final class PeopleSurface {
             } else {
                 List<SmsMessage> msgs = new ArrayList<>(f.messages());
                 msgs.sort(Comparator.comparing(SmsMessage::at));
-                List<String> numbers = new ArrayList<>();
-                List<String> titles = new ArrayList<>();
-                for (String id : f.contactIds()) {
-                    numbers.add(byId.get(id).number());
-                    titles.add(byId.get(id).name().trim().split("\\s+")[0]);
-                }
-                groups.add(new SmsThread(String.join(";", numbers), String.join(", ", titles), null, msgs, f.contactIds()));
+                List<String> numbers = f.contactIds().stream().map(id -> byId.get(id).number()).toList();
+                groups.add(new SmsThread(String.join(";", numbers), null, msgs, f.contactIds(),
+                        Origin.world(f.contactIds().get(0))));
             }
         }
         List<SmsThread> threads = new ArrayList<>(people.threads());
@@ -122,7 +101,7 @@ public final class PeopleSurface {
                 continue;
             }
             msgs.sort(Comparator.comparing(SmsMessage::at));
-            threads.add(new SmsThread(c.number(), c.name(), null, msgs, List.of()));
+            threads.add(new SmsThread(c.number(), null, msgs, List.of(), Origin.world(c.id())));
             lastSms.put(c.id(), msgs.get(msgs.size() - 1).at());
         }
         threads.addAll(groups);
@@ -135,31 +114,6 @@ public final class PeopleSurface {
                     c.birthYear(), c.gender(), c.origin()));
         }
         return new People(people.ownNumber(), contacts, people.calls(), threads, people.voicemails(), people.blocked());
-    }
-
-    private static SmsThread serviceThread(Sender sender, SenderKind kind, LanguagePack lang, RandomGenerator r, Timeline t,
-            ZoneId zone, LocalTime earliest, LocalTime latest, boolean withCode) {
-        List<SmsMessage> msgs = new ArrayList<>();
-        int n = 3 + r.nextInt(10);
-        boolean wantsCode = kind == SenderKind.BANK || kind == SenderKind.OPERATOR || kind == SenderKind.GLOBAL;
-        int customer = 10_000_000 + r.nextInt(90_000_000); // one customer number per operator, as in life
-        for (int k = 0; k < n; k++) {
-            boolean code = wantsCode && withCode && (k == 0 || r.nextInt(100) < 50);
-            msgs.add(new SmsMessage(Events.randomInstant(r, t.phoneStart(), t.now(), zone, earliest, latest), true,
-                    serviceText(kind, lang, code, customer, r), true, null));
-        }
-        msgs.sort(Comparator.comparing(SmsMessage::at));
-        return new SmsThread(sender.name(), sender.name(), kind, msgs, List.of());
-    }
-
-    private static String serviceText(SenderKind kind, LanguagePack lang, boolean code, int customer, RandomGenerator r) {
-        int six = 100000 + r.nextInt(900000);
-        if (code) {
-            return lang.format("sms.service.code", Map.of("code", String.valueOf(six)));
-        }
-        // a transaction text carries its own reference: a thread of one sentence repeated is the same on every phone and on no real one
-        int ref = 10_000_000 + r.nextInt(90_000_000);
-        return lang.format("sms.service." + kind.name(), Map.of("ref", String.valueOf(ref), "customer", String.valueOf(customer)));
     }
 
     private static String freshNumber(PhoneNumbers phones, RandomGenerator r, Set<String> used) {

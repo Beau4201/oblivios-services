@@ -39,9 +39,8 @@ class TextsHaveSourcesTest {
                 "calendar.lunch", "calendar.notes", "device.keyboard.layouts", "device.keyboard.words",
                 "device.name", "mail.closing", "mail.greeting", "place.cafe", "place.home",
                 "place.supermarket", "place.work", "presumes.CAR", "presumes.CAT", "presumes.DOG",
-                "presumes.SCHOOL_CHILDREN", "presumes.WORKS", "sms.service.code", "wifi.guest"));
+                "presumes.SCHOOL_CHILDREN", "presumes.WORKS", "wifi.guest"));
         for (String sender : List.of("BANK", "OPERATOR", "PARCEL", "SHOP", "GLOBAL")) {
-            language.add("sms.service." + sender);
             for (int n = 1; n <= 3; n++) {
                 language.add("mail." + sender + "." + n + ".subject");
                 language.add("mail." + sender + "." + n + ".body");

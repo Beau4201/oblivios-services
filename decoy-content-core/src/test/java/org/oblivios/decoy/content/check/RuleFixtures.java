@@ -362,7 +362,17 @@ public final class RuleFixtures {
     }
 
     public static SmsThread thread(String address, String body) {
-        return new SmsThread(address, address, null, List.of(new SmsMessage(ago(3, 0), true, body, true, null)), List.of());
+        return smsThread(address, null, List.of(sms(ago(3, 0), true, body, null)), List.of());
+    }
+
+    /** A read message, sent a moment before it came when it is incoming. */
+    public static SmsMessage sms(Instant at, boolean incoming, String body, String from) {
+        return new SmsMessage(at, incoming ? at.minusSeconds(2) : at, incoming, body, true, from,
+                incoming ? SmsMessage.MessageStatus.RECEIVED : SmsMessage.MessageStatus.SENT, null, Origin.world("self"));
+    }
+
+    public static SmsThread smsThread(String address, SenderKind kind, List<SmsMessage> messages, List<String> members) {
+        return new SmsThread(address, kind, messages, members, Origin.world("self"));
     }
 
     public static Place home(ContentPlan p) {
@@ -432,7 +442,7 @@ public final class RuleFixtures {
         CASES.put("R-BIRTHDAY", () -> planted(with(bare(), new CalendarPlan(List.of(new CalEvent("Nobody Known", Instant.parse("1980-03-14T00:00:00Z"),
                 true)), List.of(), List.of()))));
         CASES.put("R-GROUP-MEMBER", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)),
-                List.of(), List.of(new SmsThread("a;b", "a, b", null, List.of(new SmsMessage(ago(3, 0), true, "hello", true, "c1")),
+                List.of(), List.of(smsThread("a;b", null, List.of(sms(ago(3, 0), true, "hello", "c1")),
                         List.of("c1", "nobody")))))));
         CASES.put("N-NUMBER", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", "+318001234", Relation.FRIEND)),
                 List.of(), List.of()))));
@@ -527,7 +537,7 @@ public final class RuleFixtures {
     public static ContentPlan serviceText(SenderKind kind, String body, Instant at, Event... story) {
         String name = sender(kind);
         return with(bare(), chronicle(story), people(List.of(), List.of(),
-                List.of(new SmsThread(name, name, kind, List.of(new SmsMessage(at, true, body, true, null)), List.of()))));
+                List.of(smsThread(name, kind, List.of(sms(at, true, body, null)), List.of()))));
     }
 
     /**
@@ -597,7 +607,7 @@ public final class RuleFixtures {
     /** A one-to-one conversation with the contact, one outgoing message of the persona. */
     public static FilledConversation conversation(String contactId, Set<Fact> requires, boolean rewritten, String body) {
         return new FilledConversation("pool-1", "chat", null, List.of(contactId), requires,
-                List.of(new SmsMessage(ago(4, 0), false, body, true, null)), rewritten);
+                List.of(sms(ago(4, 0), false, body, null)), rewritten);
     }
 
     public static ContentPlan sites(List<String> domains) {

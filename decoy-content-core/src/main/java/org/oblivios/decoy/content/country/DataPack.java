@@ -4,6 +4,7 @@ package org.oblivios.decoy.content.country;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,6 +20,7 @@ public final class DataPack implements CountryPack {
             "code", "language", "family.child", "family.married", "senders.BANK", "senders.PARCEL",
             "senders.OPERATOR", "senders.SHOP", "senders.SHOP.online", "supermarkets", "senders.GLOBAL", "holidays", "wifi", "amount",
             "mms.groups", "sites.GLOBAL", "sites.LOCAL");
+    private static final String SENDER_ID = "sender.id.";
 
     private final String code;
     private final String language;
@@ -35,7 +37,7 @@ public final class DataPack implements CountryPack {
 
     public DataPack(Properties p) {
         for (String key : p.stringPropertyNames()) {
-            if (!KEYS.contains(key)) {
+            if (!KEYS.contains(key) && !key.startsWith(SENDER_ID)) {
                 throw new IllegalStateException("unknown key '" + key + "' in country pack " + p.getProperty("code"));
             }
         }
@@ -46,12 +48,18 @@ public final class DataPack implements CountryPack {
         language = p.getProperty("language", "").trim();
         childForms = weights(p, "family.child", NameForm.Child.class);
         marriedForms = weights(p, "family.married", NameForm.Married.class);
+        Set<String> unnamed = new HashSet<>(p.stringPropertyNames());
+        unnamed.removeIf(key -> !key.startsWith(SENDER_ID));
         for (SenderKind kind : SenderKind.values()) {
             List<Sender> out = new ArrayList<>();
             for (String name : list(p, "senders." + kind.name())) {
-                out.add(new Sender(name, kind));
+                unnamed.remove(SENDER_ID + name);
+                out.add(new Sender(name, p.getProperty(SENDER_ID + name, "").trim(), kind));
             }
             senders.put(kind, List.copyOf(out));
+        }
+        if (!unnamed.isEmpty()) {
+            throw new IllegalStateException(unnamed + " names no sender of pack " + code);
         }
         supermarkets = list(p, "supermarkets");
         onlineShops = list(p, "senders.SHOP.online");

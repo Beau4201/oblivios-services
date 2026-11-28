@@ -173,8 +173,8 @@ class MailAndRollForwardTest {
             List<SmsMessage> m = new ArrayList<>();
             Instant base = NOW.minus(Duration.ofDays(100));
             for (int k = 0; k < 20; k++) {
-                m.add(new SmsMessage(base.plus(Duration.ofMinutes(3L * k)), k % 2 == 1, "see you soon " + c.name().split(" ")[0] + " " + k,
-                        true, null));
+                m.add(org.oblivios.decoy.content.check.RuleFixtures.sms(base.plus(Duration.ofMinutes(3L * k)), k % 2 == 1,
+                        "see you soon " + c.name().split(" ")[0] + " " + k, null));
             }
             out.add(new FilledConversation("r" + i, "test", null, List.of(c.id()), Set.of(), m, true));
         }

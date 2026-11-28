@@ -178,7 +178,7 @@ class ContentPlanValidatorTest {
     void smsFromUnknownSender() {
         ContentPlan p = plan(3);
         List<SmsThread> threads = new ArrayList<>(p.people().threads());
-        threads.add(new SmsThread("Mallory Bank", "Mallory Bank", null, List.of(new SmsMessage(NOW.minus(Duration.ofDays(3)), true, "hello", true, null)), List.of()));
+        threads.add(RuleFixtures.smsThread("Mallory Bank", null, List.of(RuleFixtures.sms(NOW.minus(Duration.ofDays(3)), true, "hello", null)), List.of()));
         assertOnly("R-SMS-SENDER", with(p, withPeople(p.people(), null, threads), null, null, null, null));
     }
 
@@ -306,7 +306,7 @@ class ContentPlanValidatorTest {
         Map<String, ContentPlan> planted = new java.util.LinkedHashMap<>();
         planted.put("call", swap(p, new People(pe.ownNumber(), pe.contacts(), plus(pe.calls(), RuleFixtures.call(number, late, 5, CallType.INCOMING)), pe.threads(), pe.voicemails(), pe.blocked())));
         planted.put("sms", swap(p, new People(pe.ownNumber(), pe.contacts(), pe.calls(),
-                plus(pe.threads(), new SmsThread(number, "x", null, List.of(new SmsMessage(late, true, "hi", true, null)), List.of())), pe.voicemails(), pe.blocked())));
+                plus(pe.threads(), RuleFixtures.smsThread(number, null, List.of(RuleFixtures.sms(late, true, "hi", null)), List.of())), pe.voicemails(), pe.blocked())));
         planted.put("voicemail", swap(p, new People(pe.ownNumber(), pe.contacts(), pe.calls(), pe.threads(), plus(pe.voicemails(), RuleFixtures.voicemail(number, late, 5)), pe.blocked())));
         Contact c0 = pe.contacts().get(0);
         List<Contact> contacts = new ArrayList<>(pe.contacts());
@@ -385,11 +385,15 @@ class ContentPlanValidatorTest {
         for (int i = 0; i < messages.size(); i++) {
             SmsMessage m = messages.get(i);
             if (m.incoming() == incoming) {
-                messages.set(i, new SmsMessage(m.at(), m.incoming(), body, m.read(), m.from()));
+                messages.set(i, saying(m, body));
                 return new FilledConversation(c.poolId(), c.situation(), c.group(), c.contactIds(), c.requires(), messages, c.rewritten());
             }
         }
         throw new AssertionError("no such message in " + c.poolId());
+    }
+
+    private static SmsMessage saying(SmsMessage m, String body) {
+        return new SmsMessage(m.at(), m.sent(), m.incoming(), body, m.read(), m.from(), m.status(), m.mediaKey(), m.origin());
     }
 
     private static FilledConversation requiring(FilledConversation c, Set<Fact> requires, boolean rewritten) {
@@ -403,8 +407,8 @@ class ContentPlanValidatorTest {
         SmsThread t = threads.get(0);
         List<SmsMessage> messages = new ArrayList<>(t.messages());
         SmsMessage m = messages.get(0);
-        messages.set(0, new SmsMessage(m.at(), m.incoming(), "see you at {PLACE_CAFE}", m.read(), m.from()));
-        threads.set(0, new SmsThread(t.address(), t.title(), t.senderKind(), messages, t.members()));
+        messages.set(0, saying(m, "see you at {PLACE_CAFE}"));
+        threads.set(0, new SmsThread(t.address(), t.senderKind(), messages, t.members(), t.origin()));
         assertOnly("R-SLOT", with(p, withPeople(p.people(), null, threads), null, null, null, null));
         FilledConversation held = said(p.reserve().get(0), true, "{TIME} then");
         assertOnly("R-SLOT", withPool(p, null, replaced(p.reserve(), 0, held), null));
@@ -457,8 +461,8 @@ class ContentPlanValidatorTest {
 
     private static ContentPlan withGroup(ContentPlan p, List<String> members, boolean incoming, String from) {
         List<SmsThread> threads = new ArrayList<>(p.people().threads());
-        threads.add(new SmsThread("a;b", "a, b", null,
-                List.of(new SmsMessage(NOW.minus(Duration.ofDays(3)), incoming, "hello", true, from)), members));
+        threads.add(RuleFixtures.smsThread("a;b", null,
+                List.of(RuleFixtures.sms(NOW.minus(Duration.ofDays(3)), incoming, "hello", from)), members));
         return with(p, withPeople(p.people(), null, threads), null, null, null, null);
     }
 

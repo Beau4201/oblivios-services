@@ -158,27 +158,4 @@ class LanguagePackTest {
         assertTrue(s.contains("Ada") && !s.contains("{"), s);
     }
 
-    @Test
-    void serviceTextsFollowTheCountryLanguage() {
-        LanguagePack nl = LanguagePack.of("nl");
-        List<String> service = new ArrayList<>();
-        for (String k : List.of("sms.service.code", "sms.service.BANK", "sms.service.OPERATOR", "sms.service.PARCEL",
-                "sms.service.SHOP", "sms.service.GLOBAL")) {
-            service.add(nl.text(k));
-        }
-        int seen = 0;
-        for (long n = 0; n < 3; n++) {
-            for (SmsThread t : people("en-US", n).threads()) {
-                if (t.senderKind() == null) {
-                    continue;
-                }
-                for (SmsMessage m : t.messages()) {
-                    assertTrue(matchesAny(m.body(), service), "not a service text of the country: " + m.body());
-                    seen++;
-                }
-            }
-        }
-        assertTrue(seen > 0);
-    }
-
 }

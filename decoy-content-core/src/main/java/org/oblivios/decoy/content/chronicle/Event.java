@@ -26,4 +26,9 @@ public record Event(String id, EventKind kind, Instant start, Instant end, ZoneI
         traces = Set.copyOf(traces);
         details = Map.copyOf(details);
     }
+
+    /** The company of the event, empty where it names none. */
+    public String company() {
+        return details.getOrDefault("company", "");
+    }
 }

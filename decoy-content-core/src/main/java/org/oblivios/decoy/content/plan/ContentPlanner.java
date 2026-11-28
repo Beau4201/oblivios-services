@@ -92,7 +92,7 @@ public final class ContentPlanner {
         Chronicle chronicle = ChronicleBuilder.complete(ChronicleBuilder.frame(persona, world, data, volume, now, draws),
                 List.of(), world, data, draws);
         Timeline timeline = Timeline.of(chronicle, world, LanguagePack.of(persona.language()));
-        People generated = PeopleSurface.generate(persona, world, chronicle, timeline, pack, draws);
+        People generated = PeopleSurface.generate(persona, world, chronicle, pack, draws);
         StyleBook styles = Styles.book(persona, generated, draws);
         Picked picked = ConversationPicker.pick(persona, generated, styles, timeline, pack, pool, draws, rewriter, judge);
         List<FilledConversation> conversations = new ArrayList<>();

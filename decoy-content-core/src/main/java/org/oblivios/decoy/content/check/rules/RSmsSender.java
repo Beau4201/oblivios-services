@@ -24,7 +24,12 @@ public final class RSmsSender implements ExaminerRule {
         Set<String> known = new HashSet<>();
         v.people().contacts().forEach(c -> known.add(c.number()));
         for (SenderKind kind : SenderKind.values()) {
-            pack.senders(kind).forEach(s -> known.add(s.name()));
+            pack.senders(kind).forEach(s -> {
+                known.add(s.name());
+                if (!s.id().isEmpty()) {
+                    known.add(s.id());
+                }
+            });
         }
         v.people().threads().forEach(t -> {
             if (t.members().isEmpty() && !known.contains(t.address())) { // a group thread is checked by its members

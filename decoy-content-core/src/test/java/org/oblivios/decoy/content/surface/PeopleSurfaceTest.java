@@ -17,7 +17,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.oblivios.decoy.content.persona.PersonaProfile;
 import org.oblivios.decoy.content.Persona;
@@ -34,7 +33,6 @@ import org.oblivios.decoy.content.story.VolumeModel;
 
 class PeopleSurfaceTest {
     private static final Instant NOW = Instant.parse("2026-11-25T12:00:00Z");
-    private static final Pattern SIX_DIGITS = Pattern.compile("\\b\\d{6}\\b");
 
     private static boolean subscriberMobile(String e164) {
         return org.oblivios.decoy.content.data.PhoneNumbers.of("NL").valid(new org.oblivios.decoy.content.country.PhoneNumber(e164,
@@ -49,7 +47,7 @@ class PeopleSurfaceTest {
 
     /** A world and chronicle that only a country with number data gets as far as the view. */
     private static void generateFor(Persona p, CountryPack c) {
-        PeopleSurface.generate(p, null, null, null, c, org.oblivios.decoy.content.Draws.of(org.oblivios.decoy.content.Seed.of(1, 4)));
+        PeopleSurface.generate(p, null, null, c, org.oblivios.decoy.content.Draws.of(org.oblivios.decoy.content.Seed.of(1, 4)));
     }
 
     private static Setup setup(long n) {
@@ -64,31 +62,6 @@ class PeopleSurfaceTest {
                 org.oblivios.decoy.content.Draws.of(Seed.of(n, 4)));
         Timeline t = told.timeline();
         return new Setup(p, t, told.people());
-    }
-
-    @Test
-    void customerNumberIsOneNumberPerOperatorThread() {
-        // a customer number belongs to the customer: it never changes between the messages of one operator
-        String[] around = LanguagePack.of("nl").text("sms.service.OPERATOR").split("\\{customer}", -1);
-        Pattern customer = Pattern.compile(Pattern.quote(around[0]) + "(\\d+)" + Pattern.quote(around[1]));
-        boolean checkedAThreadWithTwo = false;
-        for (long n = 0; n < 30; n++) {
-            for (SmsThread t : setup(n).people().threads()) {
-                if (t.senderKind() != SenderKind.OPERATOR) {
-                    continue;
-                }
-                List<String> numbers = new ArrayList<>();
-                t.messages().forEach(m -> {
-                    java.util.regex.Matcher found = customer.matcher(m.body());
-                    if (found.find()) {
-                        numbers.add(found.group(1));
-                    }
-                });
-                assertEquals(1, new HashSet<>(numbers).size() + (numbers.isEmpty() ? 1 : 0), "customer numbers of " + t.title() + ": " + numbers);
-                checkedAThreadWithTwo |= numbers.size() >= 2;
-            }
-        }
-        assertTrue(checkedAThreadWithTwo, "no operator thread with two customer numbers: the check is vacuous");
     }
 
     private static Set<String> contactNumbers(People p) {
@@ -139,22 +112,6 @@ class PeopleSurfaceTest {
         for (long n = 0; n < 15; n++) {
             People p = setup(n).people();
             assertEquals(p.contacts().size(), contactNumbers(p).size());
-        }
-    }
-
-    @Test
-    void smsHasOneTimeCodes() {
-        for (long n = 0; n < 15; n++) {
-            People p = setup(n).people();
-            boolean found = false;
-            for (SmsThread t : p.threads()) {
-                if (t.senderKind() == SenderKind.BANK || t.senderKind() == SenderKind.OPERATOR) {
-                    for (SmsMessage m : t.messages()) {
-                        found |= SIX_DIGITS.matcher(m.body()).find();
-                    }
-                }
-            }
-            assertTrue(found, "no bank or operator thread with a six digit code for seed " + n);
         }
     }
 

@@ -235,10 +235,10 @@ class ExaminerRulesTest {
         String name = RuleFixtures.sender(SenderKind.PARCEL);
         List<SmsMessage> texts = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
-            texts.add(new SmsMessage(ago(3 + i, 0), true, "x", true, null));
+            texts.add(RuleFixtures.sms(ago(3 + i, 0), true, "x", null));
         }
         People people = new People(bare().simNumber(), List.of(), List.of(),
-                List.of(new SmsThread(name, name, SenderKind.PARCEL, texts, List.of())), List.of(), List.of());
+                List.of(RuleFixtures.smsThread(name, SenderKind.PARCEL, texts, List.of())), List.of(), List.of());
         assertEquals(1, count(with(bare(), people), "G-TIDY"));
         String site = name.toLowerCase(Locale.ROOT).replace(" ", "") + ".nl";
         BrowserPlan seen = new BrowserPlan(List.of(new Visit(site, "https://" + site + "/", ago(4, 0))), List.of(), List.of());

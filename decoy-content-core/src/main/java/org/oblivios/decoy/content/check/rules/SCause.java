@@ -3,6 +3,7 @@ package org.oblivios.decoy.content.check.rules;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,7 @@ import org.oblivios.decoy.content.check.OriginRule;
 import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.PlanStory;
 import org.oblivios.decoy.content.check.Violation;
+import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.country.Sender;
 import org.oblivios.decoy.content.country.SenderKind;
 import org.oblivios.decoy.content.origin.Origin;
@@ -61,23 +63,29 @@ public final class SCause implements OriginRule {
                 fault(faults, "payment texts of events without a purchase", e);
             }
         }
-        List<String> shops = Checks.packOf(story.persona()).senders(SenderKind.SHOP).stream().map(Sender::name).toList();
+        CountryPack pack = Checks.packOf(story.persona());
+        List<String> shops = pack.senders(SenderKind.SHOP).stream().map(Sender::name).toList();
+        Map<String, String> companies = new HashMap<>(); // a thread shows the sender id, an event names the company
+        for (SenderKind kind : SenderKind.values()) {
+            pack.senders(kind).stream().filter(s -> !s.id().isEmpty()).forEach(s -> companies.put(s.id(), s.name()));
+        }
         for (SmsThread t : v.people().threads()) {
             if (t.senderKind() == null) {
                 continue;
             }
+            String company = companies.getOrDefault(t.address(), t.address());
             for (SmsMessage m : t.messages()) {
                 if (!m.incoming()) {
                     continue;
                 }
                 if (t.senderKind() == SenderKind.PARCEL) {
                     if (events.stream().noneMatch(e -> e.traces().contains(Trace.PARCEL_SMS)
-                            && of(e, t.address(), m.at().minus(PARCEL), m.at().plus(PARCEL)))) {
+                            && of(e, company, m.at().minus(PARCEL), m.at().plus(PARCEL)))) {
                         fault(faults, "parcel texts without a delivery", t.address() + " at " + m.at());
                     }
                 } else if (t.senderKind() != SenderKind.SHOP && CODE.matcher(m.body()).find()
                         && events.stream().noneMatch(e -> e.traces().contains(Trace.CODE_SMS)
-                                && of(e, t.address(), m.at().minus(CODE_AFTER), m.at()))) {
+                                && of(e, company, m.at().minus(CODE_AFTER), m.at()))) {
                     fault(faults, "codes without a log-in", t.address() + " at " + m.at());
                 }
             }

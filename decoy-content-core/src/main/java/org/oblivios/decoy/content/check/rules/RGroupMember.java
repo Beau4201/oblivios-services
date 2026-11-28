@@ -27,7 +27,7 @@ public final class RGroupMember implements ExaminerRule {
         for (SmsThread t : v.people().threads()) {
             for (String member : t.members()) {
                 if (!ids.contains(member)) {
-                    out.add(new Violation(id(), "group " + t.title() + " holds " + member + ", which is no contact"));
+                    out.add(new Violation(id(), "group " + t.address() + " holds " + member + ", which is no contact"));
                 }
             }
             if (t.members().isEmpty()) {
@@ -36,7 +36,7 @@ public final class RGroupMember implements ExaminerRule {
             for (SmsMessage m : t.messages()) {
                 // an immutable list refuses a null in contains, so the missing sender is tested first
                 if (m.incoming() && (m.from() == null || !t.members().contains(m.from()))) {
-                    out.add(new Violation(id(), "group " + t.title() + " has a message at " + m.at() + " from " + m.from() + ", which is no member"));
+                    out.add(new Violation(id(), "group " + t.address() + " has a message at " + m.at() + " from " + m.from() + ", which is no member"));
                 }
             }
         }

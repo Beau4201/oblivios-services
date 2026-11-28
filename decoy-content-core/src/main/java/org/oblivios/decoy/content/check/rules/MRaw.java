@@ -34,7 +34,6 @@ public final class MRaw implements ExaminerRule {
     public void check(PhoneViews v, Persona persona, CountryPack pack, Instant now, List<Violation> out) {
         List<String> texts = new ArrayList<>();
         for (SmsThread t : v.people().threads()) {
-            texts.add(t.title());
             t.messages().forEach(m -> texts.add(m.body()));
         }
         v.calendar().events().stream().map(CalEvent::title).forEach(texts::add);

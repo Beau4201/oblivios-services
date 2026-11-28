@@ -53,7 +53,7 @@ public final class TestSetup {
         var timeline = org.oblivios.decoy.content.story.Timeline.of(chronicle, world,
                 org.oblivios.decoy.content.lang.LanguagePack.of(p.language()));
         return new Told(timeline,
-                org.oblivios.decoy.content.surface.PeopleSurface.generate(p, world, chronicle, timeline, c, view));
+                org.oblivios.decoy.content.surface.PeopleSurface.generate(p, world, chronicle, c, view));
     }
 
     public static DeviceFacts device() {
