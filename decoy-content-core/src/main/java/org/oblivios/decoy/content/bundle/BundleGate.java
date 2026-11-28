@@ -4,6 +4,7 @@ package org.oblivios.decoy.content.bundle;
 import java.time.Month;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
+import java.util.Currency;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
@@ -33,6 +34,7 @@ public final class BundleGate {
 
     public static List<String> findings(Bundle bundle, LanguagePack lang, Function<String, List<String>> names) {
         List<Pattern> days = days(lang);
+        Pattern sum = sum(lang);
         List<String> out = new ArrayList<>();
         for (int i = 0; i < bundle.lines().size(); i++) {
             BundleLine line = bundle.lines().get(i);
@@ -44,6 +46,16 @@ public final class BundleGate {
                     out.add(at + "the slot " + slot.group() + " is not one of this kind");
                 }
             }
+            if (line.kind().store() != BundleKind.Store.MAIL) { // a mail repeats its day in the subject and the body
+                for (BundleKind.Slot s : line.kind().slots()) {
+                    String written = "{" + s.name() + "}";
+                    if (line.text().indexOf(written) != line.text().lastIndexOf(written)) {
+                        out.add(at + "the slot " + written + " twice, and a slot has one value");
+                    }
+                }
+            }
+            sum.matcher(plain).results().findFirst()
+                    .ifPresent(m -> out.add(at + "a sum outside a slot: " + m.group()));
             if (plain.indexOf('{') >= 0 || plain.indexOf('}') >= 0) {
                 out.add(at + "a brace that is no slot");
             }
@@ -61,6 +73,16 @@ public final class BundleGate {
                     .ifPresent(m -> out.add(at + "a day, date or time outside a slot: " + m.group()));
         }
         return out;
+    }
+
+    /** A figure beside a currency sign, or before the platform's name of a currency in the language. */
+    private static Pattern sum(LanguagePack lang) {
+        Locale locale = Locale.forLanguageTag(lang.tag());
+        String names = Stream.of("EUR", "GBP", "USD")
+                .map(c -> Pattern.quote(Currency.getInstance(c).getDisplayName(locale)))
+                .collect(Collectors.joining("|"));
+        return Pattern.compile("\\p{Sc}\\s?\\d+|\\b\\d+\\s?(\\p{Sc}|(" + names + ")(?!\\p{L}))",
+                Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     }
 
     /** The weekdays of the language, and a number beside one of the platform's month names of the language. */

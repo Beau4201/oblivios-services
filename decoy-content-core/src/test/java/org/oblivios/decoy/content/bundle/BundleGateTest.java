@@ -82,6 +82,27 @@ class BundleGateTest {
     }
 
     @Test
+    void aSlotTwiceInALineFailsExceptInAMail() {
+        one("{PERSON} twice", findings(BundleKind.CALENDAR_MEETUP, "zz {PERSON} yy {PERSON}"));
+        one("{TIME} twice", findings(BundleKind.NOTE_TODO, "zz {TIME}\nyy {TIME}"));
+        // a mail names its day in the subject and again in the body
+        assertEquals(List.of(), findings(BundleKind.MAIL_APPOINTMENT, "zz {DAY}\nyy {DAY}"));
+    }
+
+    @Test
+    void aSumInFiguresFails() {
+        for (String text : List.of("zz 20 euro", "zz 20Euro yy", "zz € 20", "zz 20€", "zz $5")) {
+            one("a sum", findings(BundleKind.NOTE_TODO, text));
+        }
+        assertEquals(List.of(), findings(BundleKind.NOTE_TODO, "zz 10 km\n500 gram\nzzeuro 3 yy"));
+    }
+
+    @Test
+    void aMailAboutAnAppointmentMayNameThePet() {
+        assertEquals(List.of(), findings(BundleKind.MAIL_APPOINTMENT, "zz {PET}"));
+    }
+
+    @Test
     void findingsNameTheLine() {
         Bundle b = new Bundle("a", "nl", 20, 40, Set.of(), List.of(
                 new BundleLine(BundleKind.NOTE_TODO, "zz", Set.of()),
