@@ -67,6 +67,12 @@ class BundleGateTest {
     }
 
     @Test
+    void aTagInTheTextFails() {
+        // a writer once set a tag after the text (2026-11-28): the reader takes it as words the phone would show
+        one("a tag inside the text", findings(BundleKind.NOTE_PACKING, "zz\nyy [presumes=WORKS]"));
+    }
+
+    @Test
     void unknownFactTagFails() {
         BundleRead r = BundleReader.read(new StringReader(
                 "#format 1\n#bundle id=a lang=nl gender=FEMALE age=20-40 requires=-\nNOTE_TODO [presumes=YACHT] zz\n"));

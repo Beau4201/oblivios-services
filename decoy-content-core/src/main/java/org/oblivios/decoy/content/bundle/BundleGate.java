@@ -59,6 +59,9 @@ public final class BundleGate {
             if (plain.indexOf('{') >= 0 || plain.indexOf('}') >= 0) {
                 out.add(at + "a brace that is no slot");
             }
+            if (plain.contains("[presumes")) {
+                out.add(at + "a tag inside the text");
+            }
             if (line.text().contains("{CHILD}") && Stream.of(bundle.requires(), line.presumes(), line.kind().requires())
                     .noneMatch(facts -> facts.contains(Fact.CHILDREN))) {
                 out.add(at + "{CHILD} without the fact CHILDREN");
