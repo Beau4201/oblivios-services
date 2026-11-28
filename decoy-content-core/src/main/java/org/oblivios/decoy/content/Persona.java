@@ -647,6 +647,11 @@ public record Persona(PersonaInputs inputs, Gender gender, LocalDate birthDate, 
         if (parentsAlive()) {
             f.add(Fact.PARENTS_ALIVE);
         }
+        for (ParentAnswer parent : parents) {
+            if (parent.alive()) {
+                f.add(parent.gender() == Gender.FEMALE ? Fact.MOTHER_ALIVE : Fact.FATHER_ALIVE);
+            }
+        }
         if (friendGroups.contains(FriendGroup.SPORT)) {
             f.add(Fact.SPORT);
         }

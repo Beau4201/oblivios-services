@@ -407,6 +407,18 @@ class PersonaProfileTest {
     }
 
     @Test
+    void parentFactsFollowTheSetup() {
+        // a line that names a mother or a father is shown only while the setup has that parent alive
+        ParentAnswer mother = new ParentAnswer(Gender.FEMALE, true, null);
+        ParentAnswer father = new ParentAnswer(Gender.MALE, false, null);
+        Set<Fact> one = derive(3, with(b -> b.parents(List.of(mother, father)))).facts();
+        assertTrue(one.contains(Fact.MOTHER_ALIVE));
+        assertFalse(one.contains(Fact.FATHER_ALIVE));
+        Set<Fact> none = derive(3, with(b -> b.parents(List.of()).housing(PersonaProfile.Housing.RENT))).facts();
+        assertFalse(none.contains(Fact.MOTHER_ALIVE) || none.contains(Fact.FATHER_ALIVE));
+    }
+
+    @Test
     void stagesFollowTheFacts() {
         Persona parent = derive(4, with(b -> b.birthYear(YEAR - 38).children(aged(2, 9))));
         assertTrue(parent.stages().contains(Stage.PARENT_SMALL));

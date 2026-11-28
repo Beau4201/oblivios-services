@@ -26,7 +26,8 @@ class BundleInPlanTest {
         int contexts = 0;
         for (long n = 0; n < 60; n++) {
             ContentPlan p = plan(n);
-            assertTrue(p.dataVersions().get("bundle").startsWith("test-1 "), p.dataVersions().toString());
+            String own = p.persona().gender().name().equals("FEMALE") ? "test-1 " : "test-3 "; // test.bundle: one per gender
+            assertTrue(p.dataVersions().get("bundle").startsWith(own), p.dataVersions().toString());
             boolean groups = p.world().habits().contactGroups();
             grouped += groups ? 1 : 0;
             plain += groups ? 0 : 1;

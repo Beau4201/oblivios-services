@@ -85,7 +85,8 @@ final class BundleRun {
     private static String write(List<Bundle> bundles) {
         StringBuilder out = new StringBuilder("#format 1\n");
         for (Bundle b : bundles) {
-            out.append("#bundle id=").append(b.id()).append(" lang=").append(b.lang()).append(" age=").append(b.ageMin())
+            out.append("#bundle id=").append(b.id()).append(" lang=").append(b.lang()).append(" gender=")
+                    .append(b.gender()).append(" age=").append(b.ageMin())
                     .append('-').append(b.ageMax()).append(" requires=").append(facts(b.requires(), "-")).append('\n');
             for (BundleLine l : b.lines()) {
                 out.append(l.kind()).append(' ');

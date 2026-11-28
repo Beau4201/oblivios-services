@@ -20,6 +20,7 @@ import org.oblivios.decoy.content.data.DataSet;
 import org.oblivios.decoy.content.harness.PlanHarness;
 import org.oblivios.decoy.content.persona.PersonaProfile;
 import org.oblivios.decoy.content.persona.PersonaProfile.Fact;
+import org.oblivios.decoy.content.persona.PersonaProfile.Gender;
 import org.oblivios.decoy.content.persona.PersonaProfile.Transport;
 
 class BundlePickerTest {
@@ -34,7 +35,11 @@ class BundlePickerTest {
     }
 
     private static Bundle bundle(String id, String lang, int from, int to, Fact... requires) {
-        return new Bundle(id, lang, from, to, Set.of(requires), List.of(new BundleLine(BundleKind.NOTE_TODO, "zz", Set.of())));
+        return bundle(id, lang, P.gender(), from, to, requires);
+    }
+
+    private static Bundle bundle(String id, String lang, Gender gender, int from, int to, Fact... requires) {
+        return new Bundle(id, lang, gender, from, to, Set.of(requires), List.of(new BundleLine(BundleKind.NOTE_TODO, "zz", Set.of())));
     }
 
     @Test
@@ -42,7 +47,8 @@ class BundlePickerTest {
         int age = P.age();
         List<Bundle> all = List.of(bundle("lang", "en", 0, 99), bundle("young", "nl", 0, age - 1),
                 bundle("old", "nl", age + 1, 99), bundle("car", "nl", 0, 99, Fact.CAR),
-                bundle("fits", "nl", age, age, Fact.BIKE));
+                bundle("fits", "nl", age, age, Fact.BIKE),
+                bundle("gender", "nl", P.gender() == Gender.MALE ? Gender.FEMALE : Gender.MALE, 0, 99));
         for (int n = 0; n < 30; n++) {
             assertEquals("fits", BundlePicker.pick(all, P, Draws.of(Seed.of(n, n))).id());
         }
@@ -52,12 +58,12 @@ class BundlePickerTest {
     void noFittingBundleIsRefused() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> BundlePicker.pick(List.of(bundle("lang", "en", 0, 99)), P, Draws.of(Seed.of(1, 1))));
-        assertEquals("no writer bundle fits language nl, age " + P.age(), e.getMessage());
+        assertEquals("no writer bundle fits language nl, " + P.gender() + ", age " + P.age(), e.getMessage());
     }
 
     @Test
     void aLineThePersonaCannotShowIsNotOne() {
-        Bundle b = new Bundle("a", "nl", 0, 99, Set.of(), List.of(
+        Bundle b = new Bundle("a", "nl", Gender.FEMALE, 0, 99, Set.of(), List.of(
                 new BundleLine(BundleKind.NOTE_TODO, "xx", Set.of(Fact.DOG)),
                 new BundleLine(BundleKind.NOTE_TODO, "yy", Set.of()),
                 new BundleLine(BundleKind.CONTACT_GROUP_WORK, "zz", Set.of())));

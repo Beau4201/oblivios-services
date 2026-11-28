@@ -6,9 +6,11 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import org.oblivios.decoy.content.persona.PersonaProfile.Fact;
+import org.oblivios.decoy.content.persona.PersonaProfile.Gender;
 
 /** The short writing of one invented writer: {@code requires} are the facts the writer has (ADR-340). */
-public record Bundle(String id, String lang, int ageMin, int ageMax, Set<Fact> requires, List<BundleLine> lines) {
+public record Bundle(String id, String lang, Gender gender, int ageMin, int ageMax, Set<Fact> requires,
+        List<BundleLine> lines) {
     public Bundle {
         requires = ordered(requires);
         lines = List.copyOf(lines);

@@ -19,7 +19,7 @@ class BundleGateTest {
             text -> text.contains("Zzyx") ? List.of("the name Zzyx") : List.of();
 
     private static List<String> findings(BundleKind kind, String text, Fact... presumes) {
-        return findings(new Bundle("a", "nl", 20, 40, Set.of(), List.of(new BundleLine(kind, text, Set.of(presumes)))));
+        return findings(new Bundle("a", "nl", org.oblivios.decoy.content.persona.PersonaProfile.Gender.FEMALE, 20, 40, Set.of(), List.of(new BundleLine(kind, text, Set.of(presumes)))));
     }
 
     private static List<String> findings(Bundle b) {
@@ -69,7 +69,7 @@ class BundleGateTest {
     @Test
     void unknownFactTagFails() {
         BundleRead r = BundleReader.read(new StringReader(
-                "#format 1\n#bundle id=a lang=nl age=20-40 requires=-\nNOTE_TODO [presumes=YACHT] zz\n"));
+                "#format 1\n#bundle id=a lang=nl gender=FEMALE age=20-40 requires=-\nNOTE_TODO [presumes=YACHT] zz\n"));
         assertEquals(List.of(), r.bundles());
         one("YACHT", r.errors());
     }
@@ -104,7 +104,7 @@ class BundleGateTest {
 
     @Test
     void findingsNameTheLine() {
-        Bundle b = new Bundle("a", "nl", 20, 40, Set.of(), List.of(
+        Bundle b = new Bundle("a", "nl", org.oblivios.decoy.content.persona.PersonaProfile.Gender.FEMALE, 20, 40, Set.of(), List.of(
                 new BundleLine(BundleKind.NOTE_TODO, "zz", Set.of()),
                 new BundleLine(BundleKind.NOTE_TODO, "zz Zzyx", Set.of())));
         one("line 2 (NOTE_TODO)", findings(b));

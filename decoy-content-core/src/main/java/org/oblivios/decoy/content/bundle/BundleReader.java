@@ -13,13 +13,14 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.oblivios.decoy.content.persona.PersonaProfile.Fact;
+import org.oblivios.decoy.content.persona.PersonaProfile.Gender;
 
 /**
  * Reads a bundle file, format version 1 (UTF-8):
  *
  * <pre>
  * #format 1
- * #bundle id=&lt;id&gt; lang=&lt;tag&gt; age=&lt;from&gt;-&lt;to&gt; requires=&lt;FACT,...|-&gt;
+ * #bundle id=&lt;id&gt; lang=&lt;tag&gt; gender=&lt;FEMALE|MALE&gt; age=&lt;from&gt;-&lt;to&gt; requires=&lt;FACT,...|-&gt;
  * &lt;KIND&gt; [presumes=&lt;FACT,...&gt;] &lt;text&gt;
  * </pre>
  *
@@ -32,7 +33,8 @@ public final class BundleReader {
     public static final int MAX_LINES = 300;
     private static final String FORMAT = "#format 1";
     private static final Pattern HEADER = Pattern.compile(
-            "#bundle id=([a-z0-9-]{1,32}) lang=([a-z]{2,3}) age=(\\d{1,3})-(\\d{1,3}) requires=([A-Z_,]+|-)");
+            "#bundle id=([a-z0-9-]{1,32}) lang=([a-z]{2,3}) gender=(FEMALE|MALE) age=(\\d{1,3})-(\\d{1,3})"
+                    + " requires=([A-Z_,]+|-)");
     private static final Pattern LINE = Pattern.compile("([A-Z_]+) (?:\\[presumes=([A-Z_,]*)\\] )?(.+)");
 
     private final List<Bundle> bundles = new ArrayList<>();
@@ -81,16 +83,17 @@ public final class BundleReader {
     private void header(String text, int number) {
         Matcher m = HEADER.matcher(text);
         if (!m.matches()) {
-            fault(number, "header is not '#bundle id=<id> lang=<tag> age=<from>-<to> requires=<FACT,...|->'");
+            fault(number,
+                    "header is not '#bundle id=<id> lang=<tag> gender=<FEMALE|MALE> age=<from>-<to> requires=<FACT,...|->'");
             return;
         }
         head = m;
-        if (Integer.parseInt(m.group(3)) > Integer.parseInt(m.group(4))) {
-            fault(number, "age band " + m.group(3) + "-" + m.group(4) + " ends before it starts");
+        if (Integer.parseInt(m.group(4)) > Integer.parseInt(m.group(5))) {
+            fault(number, "age band " + m.group(4) + "-" + m.group(5) + " ends before it starts");
         } else if (!ids.add(m.group(1))) {
             fault(number, "id " + m.group(1) + " used twice");
         } else {
-            requires = facts(m.group(5).equals("-") ? "" : m.group(5), number);
+            requires = facts(m.group(6).equals("-") ? "" : m.group(6), number);
         }
     }
 
@@ -150,8 +153,8 @@ public final class BundleReader {
             if (lines.isEmpty()) {
                 fault(headLine, "bundle " + head.group(1) + " holds no line");
             } else {
-                bundles.add(new Bundle(head.group(1), head.group(2), Integer.parseInt(head.group(3)),
-                        Integer.parseInt(head.group(4)), requires, lines));
+                bundles.add(new Bundle(head.group(1), head.group(2), Gender.valueOf(head.group(3)),
+                        Integer.parseInt(head.group(4)), Integer.parseInt(head.group(5)), requires, lines));
             }
         }
         head = null;

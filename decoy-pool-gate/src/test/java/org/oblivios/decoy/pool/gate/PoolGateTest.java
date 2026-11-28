@@ -147,6 +147,7 @@ class PoolGateTest {
             assertEquals(List.of(), read.errors());
             assertEquals(List.of("ok", "two"), read.bundles().stream().map(Bundle::id).toList(), report);
             assertEquals("zz {PERSON}\nyy", read.bundles().get(0).lines().get(0).text());
+            assertEquals("MALE", read.bundles().get(0).gender().name());
         }
         for (String line : List.of("schema 1", "bundle 2", "denied 1", "rejected 1", "kept 2")) {
             assertTrue(report.lines().anyMatch(line::equals), line + " not in:\n" + report);
@@ -154,7 +155,7 @@ class PoolGateTest {
     }
 
     private static String bundle(String id, String text) {
-        return "#bundle id=" + id + " lang=nl age=20-40 requires=-\nNOTE_TODO " + text + "\n\n";
+        return "#bundle id=" + id + " lang=nl gender=MALE age=20-40 requires=-\nNOTE_TODO " + text + "\n\n";
     }
 
     @Test

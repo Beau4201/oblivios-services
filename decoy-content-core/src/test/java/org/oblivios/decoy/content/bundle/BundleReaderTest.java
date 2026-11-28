@@ -15,11 +15,12 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.oblivios.decoy.content.persona.PersonaProfile.Fact;
+import org.oblivios.decoy.content.persona.PersonaProfile.Gender;
 
 class BundleReaderTest {
     /** The table the brief script reads; it lies in the sibling checkout, as the pool tools do. */
     private static final Path TABLE = Path.of("../../oblivios-foundation/tools/decoy-pool/bundle-kinds.tsv");
-    private static final String HEAD = "#format 1\n#bundle id=a-1 lang=nl age=20-40 requires=CAR,WORKS\n";
+    private static final String HEAD = "#format 1\n#bundle id=a-1 lang=nl gender=FEMALE age=20-40 requires=CAR,WORKS\n";
 
     private static BundleRead read(String text) {
         return BundleReader.read(new StringReader(text));
@@ -29,7 +30,7 @@ class BundleReaderTest {
     void readsABundle() {
         BundleRead r = read(HEAD + "NOTE_SHOPPING zz\\nyy\nCALENDAR_GYM [presumes=PARTNER] xx {TIME}\n");
         assertEquals(List.of(), r.errors());
-        assertEquals(List.of(new Bundle("a-1", "nl", 20, 40, Set.of(Fact.CAR, Fact.WORKS), List.of(
+        assertEquals(List.of(new Bundle("a-1", "nl", Gender.FEMALE, 20, 40, Set.of(Fact.CAR, Fact.WORKS), List.of(
                 new BundleLine(BundleKind.NOTE_SHOPPING, "zz\nyy", Set.of()),
                 new BundleLine(BundleKind.CALENDAR_GYM, "xx {TIME}", Set.of(Fact.PARTNER))))), r.bundles());
     }
@@ -48,14 +49,16 @@ class BundleReaderTest {
 
     @Test
     void badBundleIsSkippedAndTheRestRead() {
-        String good = "#bundle id=good lang=nl age=20-40 requires=-\nNOTE_TODO x\n";
-        for (String bad : List.of("#bundle id=A! lang=nl age=20-40 requires=-\nNOTE_TODO x\n",
-                "#bundle id=b lang=nl age=40-20 requires=-\nNOTE_TODO x\n",
-                "#bundle id=b lang=nl age=20-40 requires=NOPE\nNOTE_TODO x\n",
-                "#bundle id=b lang=nl age=20-40\nNOTE_TODO x\n",
-                "#bundle id=b lang=nl age=20-40 requires=-\nNOTE_NOPE x\n",
-                "#bundle id=b lang=nl age=20-40 requires=-\nNOTE_TODO\n",
-                "#bundle id=b lang=nl age=20-40 requires=-\n",
+        String good = "#bundle id=good lang=nl gender=MALE age=20-40 requires=-\nNOTE_TODO x\n";
+        for (String bad : List.of("#bundle id=A! lang=nl gender=MALE age=20-40 requires=-\nNOTE_TODO x\n",
+                "#bundle id=b lang=nl gender=MALE age=40-20 requires=-\nNOTE_TODO x\n",
+                "#bundle id=b lang=nl gender=MALE age=20-40 requires=NOPE\nNOTE_TODO x\n",
+                "#bundle id=b lang=nl gender=MALE age=20-40\nNOTE_TODO x\n",
+                "#bundle id=b lang=nl age=20-40 requires=-\nNOTE_TODO x\n",
+                "#bundle id=b lang=nl gender=OTHER age=20-40 requires=-\nNOTE_TODO x\n",
+                "#bundle id=b lang=nl gender=MALE age=20-40 requires=-\nNOTE_NOPE x\n",
+                "#bundle id=b lang=nl gender=MALE age=20-40 requires=-\nNOTE_TODO\n",
+                "#bundle id=b lang=nl gender=MALE age=20-40 requires=-\n",
                 good)) {
             BundleRead r = read("#format 1\n" + good + "\n" + bad);
             assertEquals(List.of("good"), r.bundles().stream().map(Bundle::id).toList(), bad);
@@ -65,7 +68,7 @@ class BundleReaderTest {
 
     @Test
     void aFileWithoutItsFormatLineGivesNothing() {
-        BundleRead r = read("#bundle id=a lang=nl age=20-40 requires=-\nNOTE_TODO x\n");
+        BundleRead r = read("#bundle id=a lang=nl gender=MALE age=20-40 requires=-\nNOTE_TODO x\n");
         assertEquals(List.of(), r.bundles());
         assertEquals(1, r.errors().size());
     }
