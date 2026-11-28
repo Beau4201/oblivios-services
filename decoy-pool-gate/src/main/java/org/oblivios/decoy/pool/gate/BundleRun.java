@@ -62,6 +62,7 @@ final class BundleRun {
                         .findFirst().orElse(null);
                 if (!found.isEmpty()) {
                     drop("bundle", b.id() + ": " + found.get(0), dropped, print);
+                    found.stream().skip(1).forEach(f -> print.println("also " + b.id() + ": " + f)); // a repair needs all
                 } else if (denied != null) {
                     drop("denied", b.id() + ": " + denied, dropped, print);
                 } else if (rejected.contains(b.id())) {

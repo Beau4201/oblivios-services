@@ -126,7 +126,7 @@ class PoolGateTest {
     @Test
     void bundleWithFindingsIsDropped() throws IOException {
         Path in = Files.createDirectories(dir.resolve("raw"));
-        Files.writeString(in.resolve("batch-0001.bundle"), "#format 1\n" + bundle("ok", "zz {PERSON}\\nyy") + bundle("named", "zz Sanne")
+        Files.writeString(in.resolve("batch-0001.bundle"), "#format 1\n" + bundle("ok", "zz {PERSON}\\nyy") + bundle("named", "zz Sanne\nNOTE_TODO zz 21:15")
                 + bundle("dated", "zz 20:15") + bundle("denied", "zz qqclub") + bundle("judged", "zz"));
         // a second file: its ids count together with those of the first
         Files.writeString(in.resolve("batch-0002.bundle"), "#format 1\n" + bundle("ok", "yy") + bundle("two", "yy"));
@@ -149,6 +149,8 @@ class PoolGateTest {
             assertEquals("zz {PERSON}\nyy", read.bundles().get(0).lines().get(0).text());
             assertEquals("MALE", read.bundles().get(0).gender().name());
         }
+        // every finding is reported, so that a repair sees all of them; the bundle counts once
+        assertTrue(report.lines().anyMatch(l -> l.startsWith("also named: line 2 ")), report);
         for (String line : List.of("schema 1", "bundle 2", "denied 1", "rejected 1", "kept 2")) {
             assertTrue(report.lines().anyMatch(line::equals), line + " not in:\n" + report);
         }
