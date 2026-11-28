@@ -55,7 +55,7 @@ class OriginRulesTest {
     /** A night from {@code from} to {@code to} and one outgoing call of the persona at {@code call}. */
     private static ContentPlan night(String from, String to, String call) {
         return with(bare(), chronicle(event("night", EventKind.SLEEP, Instant.parse(from), Instant.parse(to))),
-                people(List.of(), List.of(new Call(number(1), Instant.parse(call), 60, CallType.OUTGOING)), List.of()));
+                people(List.of(), List.of(RuleFixtures.call(number(1), Instant.parse(call), 60, CallType.OUTGOING)), List.of()));
     }
 
     @Test
@@ -146,9 +146,19 @@ class OriginRulesTest {
 
     @Test
     void itemWithoutOriginIsReported() {
-        ContentPlan p = with(bare(), people(List.of(), List.of(new Call(number(1), ago(2, 0), 30, CallType.INCOMING)), List.of()));
+        ContentPlan p = with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)), List.of(), List.of()));
         List<Violation> found = planted(p).only("G-ORIGIN");
-        assertTrue(found.stream().anyMatch(v -> v.detail().contains("Call")), "found " + found);
+        assertTrue(found.stream().anyMatch(v -> v.detail().contains("Contact")), "found " + found);
+    }
+
+    /** A number that is no contact is in the log only with an event that caused it. */
+    @Test
+    void aStrangersNumberNeedsAnEvent() {
+        Event spam = caused("spam", EventKind.CALL, ago(3, 0), "", Origin.world("self"), Trace.CALL);
+        Call caused = new Call("+31699999999", ago(3, 0), 0, CallType.MISSED, Call.Presentation.ALLOWED, Origin.event("spam"));
+        assertEquals(0, count(with(bare(), chronicle(spam), people(List.of(), List.of(caused), List.of())), "R-CALL-CONTACT"));
+        Call uncaused = new Call("+31699999999", ago(3, 0), 0, CallType.MISSED, Call.Presentation.ALLOWED, Origin.world("self"));
+        assertEquals(1, count(with(bare(), chronicle(spam), people(List.of(), List.of(uncaused), List.of())), "R-CALL-CONTACT"));
     }
 
     @Test
@@ -169,7 +179,7 @@ class OriginRulesTest {
         }
         List<Call> toAcquaintance = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
-            toAcquaintance.add(new Call(number(12), ago(1 + i, i), 60, CallType.INCOMING));
+            toAcquaintance.add(RuleFixtures.call(number(12), ago(1 + i, i), 60, CallType.INCOMING));
         }
         List<Violation> found = planted(with(bare(), people(contacts, toAcquaintance, List.of()))).only("C-CLOSENESS");
         assertTrue(found.stream().anyMatch(v -> v.detail().contains("acquaintances")), "found " + found);
@@ -178,10 +188,10 @@ class OriginRulesTest {
         List<Call> close = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
             for (int k = 0; k <= (i == 0 ? 5 : 1); k++) {
-                close.add(new Call(number(i), ago(1 + k, i), 60, CallType.OUTGOING));
+                close.add(RuleFixtures.call(number(i), ago(1 + k, i), 60, CallType.OUTGOING));
             }
         }
-        close.add(new Call(number(12), ago(3, 1), 60, CallType.INCOMING));
+        close.add(RuleFixtures.call(number(12), ago(3, 1), 60, CallType.INCOMING));
         assertEquals(0, count(with(bare(), people(contacts, close, List.of())), "C-CLOSENESS"));
     }
 

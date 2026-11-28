@@ -136,7 +136,7 @@ class ContentPlanValidatorTest {
     }
 
     private static People withPeople(People p, List<Call> calls, List<SmsThread> threads) {
-        return new People(p.ownNumber(), p.contacts(), calls != null ? calls : p.calls(), threads != null ? threads : p.threads(), p.voicemails());
+        return new People(p.ownNumber(), p.contacts(), calls != null ? calls : p.calls(), threads != null ? threads : p.threads(), p.voicemails(), p.blocked());
     }
 
     private static void assertOnly(String rule, ContentPlan planted) {
@@ -170,7 +170,7 @@ class ContentPlanValidatorTest {
     void callToUnknownNumber() {
         ContentPlan p = plan(2);
         List<Call> calls = new ArrayList<>(p.people().calls());
-        calls.add(new Call("+31699999999", NOW.minus(Duration.ofDays(3)), 60, CallType.OUTGOING));
+        calls.add(RuleFixtures.call("+31699999999", NOW.minus(Duration.ofDays(3)), 60, CallType.OUTGOING));
         assertOnly("R-CALL-CONTACT", with(p, withPeople(p.people(), calls, null), null, null, null, null));
     }
 
@@ -304,15 +304,15 @@ class ContentPlanValidatorTest {
         People pe = p.people();
         String number = pe.contacts().get(0).number();
         Map<String, ContentPlan> planted = new java.util.LinkedHashMap<>();
-        planted.put("call", swap(p, new People(pe.ownNumber(), pe.contacts(), plus(pe.calls(), new Call(number, late, 5, CallType.INCOMING)), pe.threads(), pe.voicemails())));
+        planted.put("call", swap(p, new People(pe.ownNumber(), pe.contacts(), plus(pe.calls(), RuleFixtures.call(number, late, 5, CallType.INCOMING)), pe.threads(), pe.voicemails(), pe.blocked())));
         planted.put("sms", swap(p, new People(pe.ownNumber(), pe.contacts(), pe.calls(),
-                plus(pe.threads(), new SmsThread(number, "x", null, List.of(new SmsMessage(late, true, "hi", true, null)), List.of())), pe.voicemails())));
-        planted.put("voicemail", swap(p, new People(pe.ownNumber(), pe.contacts(), pe.calls(), pe.threads(), plus(pe.voicemails(), new Voicemail(number, late, 5)))));
+                plus(pe.threads(), new SmsThread(number, "x", null, List.of(new SmsMessage(late, true, "hi", true, null)), List.of())), pe.voicemails(), pe.blocked())));
+        planted.put("voicemail", swap(p, new People(pe.ownNumber(), pe.contacts(), pe.calls(), pe.threads(), plus(pe.voicemails(), RuleFixtures.voicemail(number, late, 5)), pe.blocked())));
         Contact c0 = pe.contacts().get(0);
         List<Contact> contacts = new ArrayList<>(pe.contacts());
         contacts.set(0, new Contact(c0.id(), c0.name(), c0.number(), c0.favourite(), c0.group(), c0.birthday(), late, c0.photo(),
                 c0.relation(), c0.birthYear(), c0.gender(), c0.origin()));
-        planted.put("last contact", swap(p, new People(pe.ownNumber(), contacts, pe.calls(), pe.threads(), pe.voicemails())));
+        planted.put("last contact", swap(p, new People(pe.ownNumber(), contacts, pe.calls(), pe.threads(), pe.voicemails(), pe.blocked())));
         planted.put("note", swap(p, new CalendarPlan(p.calendar().events(), p.calendar().alarms(), plus(p.calendar().notes(), new Note("x", late, false)))));
         planted.put("trip", swap(p, new TravelPlan(plus(p.travel().trips(), new Trip("tx", List.of(p.world().places().get(0)),
                 TravelMode.CAR, late, late.plus(Duration.ofDays(1)), p.chronicle().zone(), Origin.answer("TRIPS"))))));

@@ -124,7 +124,7 @@ class ExaminerRulesTest {
         List<Call> calls = new ArrayList<>();
         for (int i = 0; i < 10; i++) {
             Instant at = NOW.minus(Duration.ofDays(i + 1)).minusSeconds(3_600L * i);
-            calls.add(new Call(number(1), exact ? at : at.minusSeconds(13).minusMillis(250 + i), 60, CallType.INCOMING));
+            calls.add(RuleFixtures.call(number(1), exact ? at : at.minusSeconds(13).minusMillis(250 + i), 60, CallType.INCOMING));
         }
         return calls;
     }
@@ -150,11 +150,27 @@ class ExaminerRulesTest {
     @Test
     void voicemailWithoutMissedCallIsReported() {
         Instant at = ago(6, 0);
-        People alone = new People(bare().people().ownNumber(), one(), List.of(), List.of(), List.of(new Voicemail(number(1), at, 20)));
+        People alone = new People(bare().people().ownNumber(), one(), List.of(), List.of(), List.of(RuleFixtures.voicemail(number(1), at, 20)), List.of());
         assertEquals(1, count(with(bare(), alone), "C-CALLS"));
-        People missed = new People(bare().people().ownNumber(), one(), List.of(new Call(number(1), at.minusSeconds(90), 0, CallType.MISSED)),
-                List.of(), List.of(new Voicemail(number(1), at, 20)));
+        People missed = new People(bare().people().ownNumber(), one(), List.of(RuleFixtures.call(number(1), at.minusSeconds(90), 0, CallType.MISSED)),
+                List.of(), List.of(RuleFixtures.voicemail(number(1), at, 20)), List.of());
         assertEquals(0, count(with(bare(), missed), "C-CALLS"));
+    }
+
+    @Test
+    void missedCallsThatNobodyReturnsAreReported() {
+        List<Call> never = RuleFixtures.missed(10, false);
+        assertEquals(1, count(with(bare(), people(one(), never, List.of())), "C-CALLS"));
+        assertEquals(0, count(with(bare(), people(one(), RuleFixtures.missed(10, true), List.of())), "C-CALLS"));
+        assertEquals(0, count(with(bare(), people(one(), never.subList(0, 9), List.of())), "C-CALLS"), "too few to judge");
+    }
+
+    @Test
+    void monthlyMinutesOutsideTheRangeAreReported() {
+        assertEquals(1, count(with(bare(), people(one(), outgoing(90, 3600), List.of())), "C-VOLUME"));
+        assertEquals(1, count(with(bare(), people(one(), outgoing(90, 1), List.of())), "C-VOLUME"));
+        assertEquals(0, count(with(bare(), people(one(), outgoing(90, 120), List.of())), "C-VOLUME"));
+        assertEquals(0, count(with(bare(), people(one(), outgoing(30, 3600), List.of())), "C-VOLUME"), "too short a log to judge");
     }
 
     @Test
@@ -168,7 +184,7 @@ class ExaminerRulesTest {
     /** The N-NUMBER reports of the bare plan with these contacts and the SIM's number as its own. */
     private static List<String> numberReports(String own, String contactNumber) {
         People people = new People(own, List.of(contact("c1", "Sam Example", contactNumber, Relation.FRIEND)), List.of(),
-                List.of(), List.of());
+                List.of(), List.of(), List.of());
         return planted(with(bare(), people)).only("N-NUMBER").stream().map(Violation::detail).toList();
     }
 
@@ -187,9 +203,9 @@ class ExaminerRulesTest {
     @Test
     void everyViewOfANumberIsRead() {
         People people = new People(bare().simNumber(), List.of(),
-                List.of(new Call("+3199001", ago(3, 0), 5, CallType.INCOMING)),
+                List.of(RuleFixtures.call("+3199001", ago(3, 0), 5, CallType.INCOMING)),
                 List.of(thread("+3199002", "x"), thread("Bank", "x"), thread(number(1) + ";+3199003", "x")),
-                List.of(new Voicemail("+3199004", ago(4, 0), 20)));
+                List.of(RuleFixtures.voicemail("+3199004", ago(4, 0), 20)), List.of());
         assertEquals(4, count(with(bare(), people), "N-NUMBER"));
     }
 
@@ -222,7 +238,7 @@ class ExaminerRulesTest {
             texts.add(new SmsMessage(ago(3 + i, 0), true, "x", true, null));
         }
         People people = new People(bare().simNumber(), List.of(), List.of(),
-                List.of(new SmsThread(name, name, SenderKind.PARCEL, texts, List.of())), List.of());
+                List.of(new SmsThread(name, name, SenderKind.PARCEL, texts, List.of())), List.of(), List.of());
         assertEquals(1, count(with(bare(), people), "G-TIDY"));
         String site = name.toLowerCase(Locale.ROOT).replace(" ", "") + ".nl";
         BrowserPlan seen = new BrowserPlan(List.of(new Visit(site, "https://" + site + "/", ago(4, 0))), List.of(), List.of());

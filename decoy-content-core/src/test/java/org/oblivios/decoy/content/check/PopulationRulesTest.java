@@ -30,4 +30,27 @@ class PopulationRulesTest {
         assertEquals(1, planted(List.of(birthdays(1000))).only("G-SPREAD").size());
         assertEquals(0, planted(List.of(birthdays(999))).only("G-SPREAD").size(), "too few birthdays to judge");
     }
+
+    @Test
+    void equalSharesOverAllContactsAreReported() {
+        assertTrue(!planted(RuleFixtures.equalShares(12)).only("N-SHARE").isEmpty());
+        assertEquals(List.of(), planted(RuleFixtures.equalShares(4)).only("N-SHARE"), "too few personas to judge");
+    }
+
+    @Test
+    void theSameRhythmInEveryPersonaIsReported() {
+        assertEquals(1, planted(RuleFixtures.rhythms(6, false)).only("N-RHYTHM").size());
+        assertEquals(List.of(), planted(RuleFixtures.rhythms(6, true)).only("N-RHYTHM"), "each keeps its own hours");
+    }
+
+    @Test
+    void instantsWithoutBurstsAreReported() {
+        assertEquals(1, planted(List.of(RuleFixtures.evenCalls(300))).only("N-BURST").size());
+        assertEquals(List.of(), planted(List.of(RuleFixtures.burstCalls(300))).only("N-BURST"));
+    }
+
+    @Test
+    void everyCallOfOneLengthIsReported() {
+        assertTrue(!planted(RuleFixtures.minuteCalls(5)).only("N-CALLSHAPE").isEmpty());
+    }
 }

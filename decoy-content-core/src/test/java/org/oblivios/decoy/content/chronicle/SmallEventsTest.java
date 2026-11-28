@@ -54,7 +54,9 @@ class SmallEventsTest {
     }
 
     private static List<Event> small(Chronicle c, EventKind kind) {
-        return c.events().stream().filter(e -> e.layer() == Event.Layer.SMALL && e.kind() == kind).toList();
+        return c.events().stream().filter(e -> e.layer() == Event.Layer.SMALL && e.kind() == kind)
+                // the calls with practices, shops and strangers name no person and follow no habit of the persona
+                .filter(e -> kind != EventKind.CALL || !e.people().isEmpty()).toList();
     }
 
     private static double weeks(Chronicle c) {

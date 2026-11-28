@@ -45,6 +45,8 @@ final class SmallEvents {
     private static final int LONGEST_VISIT = 45;
     private static final Duration THERE_AND_BACK = Duration.ofMinutes(10);
     private static final int VISIT_TRIES = 20;
+    private static final int OFFICE_OPENS = 9;
+    private static final int OFFICE_CLOSES = 17;
     private static final double AT_THE_SUPERMARKET = 0.7;
     private static final int LONGEST_DELIVERY_DAYS = 4;
     private static final int FIRST_DELIVERY_HOUR = 9;
@@ -53,6 +55,11 @@ final class SmallEvents {
     /** Two calls or messages closer than this belong together. */
     private static final Duration SAME_BURST = Duration.ofMinutes(10);
     private static final double SAME_THREAD = 0.8;
+    /**
+     * Added to every rank of closeness. A plain power law gives the closest person too much beside the next two to hold
+     * both shares of {@code N-SHARE} ({@code [assumption]}, set with the range of the exponent).
+     */
+    private static final int FLATTER_HEAD = 1;
 
     private final Chronicle before;
     private final World world;
@@ -93,7 +100,56 @@ final class SmallEvents {
         made.contacts(EventKind.CALL, "small.calls.perWeek", world.habits().activity().calls(),
                 world.habits().callBackShare(), free);
         made.contacts(EventKind.MESSAGE, "small.messages.perWeek", world.habits().activity().texts(), SAME_THREAD, free);
+        made.venueCalls(free);
+        made.spamCalls(free);
         return made.out;
+    }
+
+    /**
+     * Calls with the practices and shops of the life, on a working day in office hours. What the persona and the place
+     * have to say is not drawn: the call is all the story holds.
+     */
+    private void venueCalls(Availability free) {
+        List<WorldPlace> venues = world.places().stream()
+                .filter(p -> p.kind() == PlaceKind.DOCTOR || p.kind() == PlaceKind.DENTIST || p.kind() == PlaceKind.SHOP)
+                .toList();
+        if (venues.isEmpty()) {
+            return;
+        }
+        // five working days of seven carry the whole year's calls
+        double perDay = rate("calls.venues.perYear", 1) / 365 * 7 / 5;
+        for (LocalDate day : days) {
+            if (weekend(day) || marked(day, EventKind.PUBLIC_HOLIDAY) || trip(day) != null) {
+                continue;
+            }
+            RandomGenerator r = draws.stream("small.venueCall." + day);
+            if (r.nextDouble() >= perDay) {
+                continue;
+            }
+            for (int tries = 0; tries < VISIT_TRIES; tries++) {
+                Instant at = day.atTime(r.nextInt(OFFICE_OPENS, OFFICE_CLOSES), 0).atZone(home).toInstant()
+                        .plusMillis(r.nextInt(3_600_000));
+                if (free.free(at)) {
+                    WorldPlace venue = venues.get(r.nextInt(venues.size()));
+                    event(EventKind.CALL, day, at, at, home, venue.id(), List.of(), venue.name(), Origin.world(venue.id()));
+                    break;
+                }
+            }
+        }
+    }
+
+    /** Calls nobody asked for, at any time the persona is free. */
+    private void spamCalls(Availability free) {
+        double perDay = rate("calls.spam.perMonth", 1) * 12 / 365;
+        for (LocalDate day : days) {
+            RandomGenerator r = draws.stream("small.spamCall." + day);
+            if (r.nextDouble() >= perDay) {
+                continue;
+            }
+            for (Instant at : Bursts.times(1, day, zone(day), world.habits().rhythm(), free, r)) {
+                event(EventKind.CALL, day, at, at, zone(day), "", List.of(), "", Origin.world(world.self().id()));
+            }
+        }
     }
 
     private void shopVisits() {
@@ -207,7 +263,7 @@ final class SmallEvents {
         double[] upTo = new double[reachable.size()];
         double sum = 0;
         for (int i = 0; i < upTo.length; i++) {
-            sum += Math.pow(i + 1, -world.habits().rankExponent());
+            sum += Math.pow(i + 1 + FLATTER_HEAD, -world.habits().rankExponent());
             upTo[i] = sum;
         }
         double perDay = rate(key, activity) / 7;

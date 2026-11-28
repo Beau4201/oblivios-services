@@ -4,6 +4,7 @@ package org.oblivios.decoy.content.check.rules;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
+import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.PopulationRule;
 import org.oblivios.decoy.content.check.Violation;
@@ -22,7 +23,7 @@ public final class GSpread implements PopulationRule {
     }
 
     @Override
-    public void check(List<PhoneViews> plans, List<Violation> out) {
+    public void check(List<PhoneViews> plans, List<Persona> personas, List<Violation> out) {
         List<LocalDate> days = plans.stream().flatMap(v -> v.people().contacts().stream()).map(Contact::birthday).filter(Objects::nonNull)
                 .toList();
         if (days.size() >= MIN_BIRTHDAYS && days.stream().noneMatch(d -> d.getDayOfMonth() >= 29)) {

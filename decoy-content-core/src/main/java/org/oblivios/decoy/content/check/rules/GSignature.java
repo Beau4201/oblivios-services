@@ -14,6 +14,7 @@ import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
+import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.PopulationRule;
 import org.oblivios.decoy.content.check.Violation;
@@ -56,7 +57,7 @@ public final class GSignature implements PopulationRule {
     }
 
     @Override
-    public void check(List<PhoneViews> plans, List<Violation> out) {
+    public void check(List<PhoneViews> plans, List<Persona> personas, List<Violation> out) {
         if (plans.size() < MIN_PLANS) {
             return;
         }

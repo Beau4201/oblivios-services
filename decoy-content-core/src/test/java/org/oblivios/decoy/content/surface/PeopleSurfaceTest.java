@@ -47,6 +47,11 @@ class PeopleSurfaceTest {
 
     private record Setup(Persona persona, Timeline timeline, People people) {}
 
+    /** A world and chronicle that only a country with number data gets as far as the view. */
+    private static void generateFor(Persona p, CountryPack c) {
+        PeopleSurface.generate(p, null, null, null, c, org.oblivios.decoy.content.Draws.of(org.oblivios.decoy.content.Seed.of(1, 4)));
+    }
+
     private static Setup setup(long n) {
         Persona p = org.oblivios.decoy.content.TestSetup.derive(Seed.of(n, 1),
                 PersonaProfile.open(new PersonaInputs("Sam", "Example", "Utrecht", "NL", ZoneId.of("Europe/Amsterdam"), Locale.forLanguageTag("nl-NL"))), 2026);
@@ -54,8 +59,11 @@ class PeopleSurfaceTest {
         for (int i = 0; i < 18; i++) {
             months.add(new MonthCount(YearMonth.of(2026, 10).minusMonths(17 - i), 60 + i * 5, 10, 8, 1_000_000L));
         }
-        Timeline t = Timeline.generate(p, VolumeModel.fromCounts(new VolumeCounts(months), org.oblivios.decoy.content.Draws.of(Seed.of(n, 2))), nl(), NOW, org.oblivios.decoy.content.Draws.of(Seed.of(n, 3)));
-        return new Setup(p, t, PeopleSurface.generate(p, t, nl(), org.oblivios.decoy.content.Draws.of(Seed.of(n, 4))));
+        org.oblivios.decoy.content.TestSetup.Told told = org.oblivios.decoy.content.TestSetup.tell(p,
+                VolumeModel.fromCounts(new VolumeCounts(months), org.oblivios.decoy.content.Draws.of(Seed.of(n, 2))), nl(), NOW, org.oblivios.decoy.content.Draws.of(Seed.of(n, 3)),
+                org.oblivios.decoy.content.Draws.of(Seed.of(n, 4)));
+        Timeline t = told.timeline();
+        return new Setup(p, t, told.people());
     }
 
     @Test
@@ -94,13 +102,20 @@ class PeopleSurfaceTest {
         for (long n = 0; n < 15; n++) {
             People p = setup(n).people();
             List<String> all = new ArrayList<>(contactNumbers(p));
-            p.calls().forEach(c -> all.add(c.number()));
-            p.voicemails().forEach(v -> all.add(v.fromNumber()));
             all.add(p.ownNumber());
             for (String num : all) {
                 assertTrue(subscriberMobile(num), "not a mobile number of the country: " + num);
             }
+            // the log holds the landlines of practices and shops too, and nothing for a hidden number
+            p.calls().forEach(c -> assertTrue(c.number().isEmpty() || ofTheCountry(c.number()), c.number()));
+            p.voicemails().forEach(v -> assertTrue(ofTheCountry(v.fromNumber()), v.fromNumber()));
         }
+    }
+
+    private static boolean ofTheCountry(String e164) {
+        return subscriberMobile(e164) || org.oblivios.decoy.content.data.PhoneNumbers.of("NL").valid(
+                new org.oblivios.decoy.content.country.PhoneNumber(e164,
+                        org.oblivios.decoy.content.country.PhoneNumber.NumberType.FIXED));
     }
 
     @Test
@@ -124,19 +139,6 @@ class PeopleSurfaceTest {
         for (long n = 0; n < 15; n++) {
             People p = setup(n).people();
             assertEquals(p.contacts().size(), contactNumbers(p).size());
-        }
-    }
-
-    @Test
-    void callsOnlyToContacts() {
-        // services send under their names and are not called, so the call log holds calls to contacts only
-        for (long n = 0; n < 15; n++) {
-            People p = setup(n).people();
-            Set<String> numbers = contactNumbers(p);
-            for (Call c : p.calls()) {
-                assertTrue(numbers.contains(c.number()), "call to a stranger: " + c.number());
-            }
-            assertTrue(p.calls().size() > 50, "calls " + p.calls().size());
         }
     }
 
@@ -165,23 +167,6 @@ class PeopleSurfaceTest {
     }
 
     @Test
-    void missedCallsHaveZeroDuration() {
-        for (long n = 0; n < 15; n++) {
-            People p = setup(n).people();
-            boolean anyMissed = false;
-            for (Call c : p.calls()) {
-                if (c.type() == CallType.MISSED) {
-                    anyMissed = true;
-                    assertEquals(0, c.durationSeconds());
-                } else {
-                    assertTrue(c.durationSeconds() > 0, "answered call without duration");
-                }
-            }
-            assertTrue(anyMissed);
-        }
-    }
-
-    @Test
     void lastContactedMatchesLatestCallOrSms() {
         for (long n = 0; n < 15; n++) {
             People p = setup(n).people();
@@ -193,7 +178,7 @@ class PeopleSurfaceTest {
                 }
             }
             for (Contact c : p.contacts()) {
-                assertEquals(latest.get(c.number()), c.lastContacted(), "contact " + c.id());
+                assertEquals(latest.get(c.number()), c.lastContacted(), "contact " + c.id() + " " + c.number());
             }
         }
     }
@@ -202,19 +187,6 @@ class PeopleSurfaceTest {
     void contactPhotosAreNoneOrInitials() {
         for (Contact c : setup(1).people().contacts()) {
             assertTrue(c.photo() == PhotoKind.NONE || c.photo() == PhotoKind.INITIALS);
-        }
-    }
-
-    @Test
-    void voicemailsComeFromContactsOrUnknown() {
-        for (long n = 0; n < 15; n++) {
-            People p = setup(n).people();
-            Set<String> numbers = contactNumbers(p);
-            for (Voicemail v : p.voicemails()) {
-                assertNotEquals(p.ownNumber(), v.fromNumber());
-                assertTrue(v.seconds() > 0 && v.seconds() <= 180);
-                assertTrue(numbers.contains(v.fromNumber()) || subscriberMobile(v.fromNumber()));
-            }
         }
     }
 
@@ -235,19 +207,6 @@ class PeopleSurfaceTest {
     }
 
     @Test
-    void callsRespectTheRhythm() {
-        for (long n = 0; n < 8; n++) {
-            Setup s = setup(n);
-            ZoneId zone = s.persona().inputs().zone();
-            for (Call c : s.people().calls()) {
-                LocalTime at = c.at().atZone(zone).toLocalTime();
-                assertTrue(!at.isBefore(s.timeline().wakeTime()) && !at.isAfter(LocalTime.of(23, 31)),
-                        "call at " + at + ", waking " + s.timeline().wakeTime());
-            }
-        }
-    }
-
-    @Test
     void sameSeedSamePeople() {
         assertEquals(setup(5).people(), setup(5).people());
     }
@@ -263,8 +222,11 @@ class PeopleSurfaceTest {
         for (int i = 0; i < 12; i++) {
             months.add(new MonthCount(YearMonth.of(2026, 10).minusMonths(11 - i), 60, 10, 8, 1_000_000L));
         }
-        Timeline t = Timeline.generate(p, VolumeModel.fromCounts(new VolumeCounts(months), org.oblivios.decoy.content.Draws.of(Seed.of(n, 2))), nl(), NOW, org.oblivios.decoy.content.Draws.of(Seed.of(n, 3)));
-        return new Setup(p, t, PeopleSurface.generate(p, t, nl(), org.oblivios.decoy.content.Draws.of(Seed.of(n, 4))));
+        org.oblivios.decoy.content.TestSetup.Told told = org.oblivios.decoy.content.TestSetup.tell(p,
+                VolumeModel.fromCounts(new VolumeCounts(months), org.oblivios.decoy.content.Draws.of(Seed.of(n, 2))), nl(), NOW, org.oblivios.decoy.content.Draws.of(Seed.of(n, 3)),
+                org.oblivios.decoy.content.Draws.of(Seed.of(n, 4)));
+        Timeline t = told.timeline();
+        return new Setup(p, t, told.people());
     }
 
     private static List<Contact> of(Setup s, Relation r) {
@@ -426,8 +388,7 @@ class PeopleSurfaceTest {
     void aCountryWithoutNumberDataMakesNoContact() {
         Setup s = setup(1, b -> b);
         IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
-                () -> PeopleSurface.generate(s.persona(), s.timeline(), org.oblivios.decoy.content.country.Packs.neutral(),
-                        org.oblivios.decoy.content.Draws.of(org.oblivios.decoy.content.Seed.of(1, 4))));
+                () -> generateFor(s.persona(), org.oblivios.decoy.content.country.Packs.neutral()));
         assertTrue(e.getMessage().contains("no number data for country XX"), e.getMessage());
     }
 

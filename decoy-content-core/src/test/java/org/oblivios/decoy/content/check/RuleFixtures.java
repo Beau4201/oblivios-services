@@ -76,6 +76,7 @@ import org.oblivios.decoy.content.surface.Trip;
 import org.oblivios.decoy.content.surface.UsagePlan;
 import org.oblivios.decoy.content.surface.VaultPlan;
 import org.oblivios.decoy.content.surface.Visit;
+import org.oblivios.decoy.content.surface.Voicemail;
 import org.oblivios.decoy.content.surface.WifiNetwork;
 import org.oblivios.decoy.content.world.World;
 import org.oblivios.decoy.content.world.WorldPerson;
@@ -93,9 +94,11 @@ public final class RuleFixtures {
     private static ContentPlan base;
 
     /** The inputs of every planted case; a case changes only the persona or the views. */
-    public record Planted(List<PhoneViews> plans, Persona persona, PlanStory story, CountryPack pack, Instant now) {
+    public record Planted(List<PhoneViews> plans, List<Persona> personas, Persona persona, PlanStory story, CountryPack pack,
+            Instant now) {
         public Planted {
             plans = List.copyOf(plans);
+            personas = List.copyOf(personas);
         }
 
         public PhoneViews views() {
@@ -106,7 +109,7 @@ public final class RuleFixtures {
         public List<Violation> report(Set<String> off) {
             List<Violation> out = new ArrayList<>(Checks.examine(views(), persona, pack, now, off));
             out.addAll(Checks.origins(views(), story, off));
-            out.addAll(Checks.population(plans, off));
+            out.addAll(Checks.population(plans, personas, off));
             return out;
         }
 
@@ -171,7 +174,7 @@ public final class RuleFixtures {
     /** The base plan with this persona and every view, the travel plan and the conversations empty. */
     public static ContentPlan bare(Persona persona) {
         ContentPlan b = base();
-        return new ContentPlan(persona, b.world(), b.chronicle(), b.timeline(), new People(b.people().ownNumber(), List.of(), List.of(), List.of(), List.of()),
+        return new ContentPlan(persona, b.world(), b.chronicle(), b.timeline(), new People(b.people().ownNumber(), List.of(), List.of(), List.of(), List.of(), List.of()),
                 new CalendarPlan(List.of(), List.of(), List.of()), new TravelPlan(List.of()), b.device(),
                 new NetworkPlan(List.of(), List.of()), new UsagePlan(List.of(), Map.of()), new AppsPlan(List.of()),
                 new BrowserPlan(List.of(), List.of(), List.of()), new VaultPlan(List.of()), new TracesPlan(List.of(), Map.of()),
@@ -242,18 +245,106 @@ public final class RuleFixtures {
 
     /** The checker inputs of one plan. */
     public static Planted planted(ContentPlan p) {
-        return new Planted(List.of(PhoneViews.of(p)), p.persona(), PlanStory.of(p), Checks.packOf(p.persona()), p.timeline().now());
+        return new Planted(List.of(PhoneViews.of(p)), List.of(p.persona()), p.persona(), PlanStory.of(p), Checks.packOf(p.persona()),
+                p.timeline().now());
     }
 
     /** The checker inputs of several plans; the first gives the persona and the story. */
     public static Planted planted(List<ContentPlan> plans) {
         ContentPlan first = plans.get(0);
-        return new Planted(plans.stream().map(PhoneViews::of).toList(), first.persona(), PlanStory.of(first),
+        return new Planted(plans.stream().map(PhoneViews::of).toList(), plans.stream().map(ContentPlan::persona).toList(),
+                first.persona(), PlanStory.of(first),
                 Checks.packOf(first.persona()), first.timeline().now());
     }
 
     public static People people(List<Contact> contacts, List<Call> calls, List<SmsThread> threads) {
-        return new People(base().people().ownNumber(), contacts, calls, threads, List.of());
+        return new People(base().people().ownNumber(), contacts, calls, threads, List.of(), List.of());
+    }
+
+    /** A call of the log that names an event nobody planted. */
+    public static Call call(String number, Instant at, int seconds, CallType type) {
+        return new Call(number, at, seconds, type, Call.Presentation.ALLOWED, Origin.event("planted"));
+    }
+
+    public static Voicemail voicemail(String number, Instant at, int seconds) {
+        return new Voicemail(number, at, seconds, Origin.event("planted"));
+    }
+
+    /** {@code n} missed calls from the number of index 1, a day apart, each called back after ten minutes or never. */
+    public static List<Call> missed(int n, boolean returned) {
+        List<Call> calls = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            calls.add(call(number(1), ago(2 + i, i), 0, CallType.MISSED));
+            if (returned) {
+                calls.add(call(number(1), ago(2 + i, i).plusSeconds(600), 40, CallType.OUTGOING));
+            }
+        }
+        return calls;
+    }
+
+    /** The bare plan of {@code persona} with these calls and nothing else. */
+    private static ContentPlan callPlan(Persona persona, List<Call> calls) {
+        List<Contact> contacts = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            contacts.add(contact("c" + i, "Name " + i, number(i), Relation.FRIEND));
+        }
+        return with(bare(persona), people(contacts, calls, List.of()));
+    }
+
+    /** {@code plans} phones that call each of 20 contacts equally often. */
+    public static List<ContentPlan> equalShares(int plans) {
+        List<Call> calls = new ArrayList<>();
+        for (int i = 0; i < 100; i++) {
+            calls.add(call(number(i % 20), ago(1 + i, i % 20), 60, CallType.OUTGOING));
+        }
+        return java.util.Collections.nCopies(plans, callPlan(base().persona(), calls));
+    }
+
+    /**
+     * {@code plans} phones with 200 calls each, all at one hour of the day: the same hour for every phone, or with
+     * {@code own} an hour of its own.
+     */
+    public static List<ContentPlan> rhythms(int plans, boolean own) {
+        List<ContentPlan> out = new ArrayList<>();
+        for (int p = 0; p < plans; p++) {
+            List<Call> calls = new ArrayList<>();
+            for (int i = 0; i < 200; i++) {
+                Instant day = NOW.truncatedTo(java.time.temporal.ChronoUnit.DAYS).minus(Duration.ofDays(200 - i));
+                calls.add(call(number(1), day.plus(Duration.ofHours(own ? 7 + p : 12)).plusSeconds(i), 60, CallType.OUTGOING));
+            }
+            out.add(callPlan(base().persona(), calls));
+        }
+        return out;
+    }
+
+    /** {@code n} calls, one every six hours and a quarter. */
+    public static ContentPlan evenCalls(int n) {
+        List<Call> calls = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            calls.add(call(number(1), NOW.minus(Duration.ofMinutes(375L * (n - i))), 60, CallType.OUTGOING));
+        }
+        return callPlan(base().persona(), calls);
+    }
+
+    /** {@code n} calls in groups of five a minute apart, a few days between the groups. */
+    public static ContentPlan burstCalls(int n) {
+        List<Call> calls = new ArrayList<>();
+        java.util.random.RandomGenerator r = Seed.of(8, 8).stream("fixture.bursts");
+        Instant at = NOW.minus(Duration.ofDays(400));
+        for (int i = 0; i < n; i++) {
+            at = i % 5 == 0 ? at.plus(Duration.ofMinutes(1_440 + r.nextInt(5_000))) : at.plusSeconds(60 + r.nextInt(30));
+            calls.add(call(number(1), at, 30, CallType.OUTGOING));
+        }
+        return callPlan(base().persona(), calls);
+    }
+
+    /** {@code plans} phones of a persona of 24 on which every call lasts a minute. */
+    public static List<ContentPlan> minuteCalls(int plans) {
+        List<Call> calls = new ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            calls.add(call(number(1), ago(1 + i, i % 20), 60, CallType.OUTGOING));
+        }
+        return java.util.Collections.nCopies(plans, callPlan(persona(b -> b.birthYear(2002)), calls));
     }
 
     public static Contact contact(String id, String name, String number, Relation relation) {
@@ -327,7 +418,7 @@ public final class RuleFixtures {
         CASES.put("G-CLOCK", () -> {
             List<Call> calls = new ArrayList<>();
             for (int i = 0; i < 10; i++) {
-                calls.add(new Call(number(1), NOW.minus(Duration.ofDays(i + 1)).minusSeconds(3_600L * i), 60, CallType.INCOMING));
+                calls.add(RuleFixtures.call(number(1), NOW.minus(Duration.ofDays(i + 1)).minusSeconds(3_600L * i), 60, CallType.INCOMING));
             }
             return planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)), calls, List.of())));
         });
@@ -345,9 +436,11 @@ public final class RuleFixtures {
                         List.of("c1", "nobody")))))));
         CASES.put("N-NUMBER", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", "+318001234", Relation.FRIEND)),
                 List.of(), List.of()))));
+        CASES.put("C-VOLUME", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)),
+                outgoing(90, 3600), List.of()))));
         // origin
-        CASES.put("G-ORIGIN", () -> planted(with(bare(), people(List.of(), List.of(new Call(number(1), ago(2, 0), 30, CallType.INCOMING)),
-                List.of()))));
+        CASES.put("G-ORIGIN", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)),
+                List.of(), List.of()))));
         CASES.put("C-CLOSENESS", () -> {
             List<Contact> contacts = new ArrayList<>();
             contacts.add(contact("c0", "Partner Example", number(0), Relation.PARTNER));
@@ -356,7 +449,7 @@ public final class RuleFixtures {
             }
             List<Call> calls = new ArrayList<>();
             for (int i = 0; i < 20; i++) {
-                calls.add(new Call(number(12), ago(1 + i, i), 60, CallType.INCOMING));
+                calls.add(RuleFixtures.call(number(12), ago(1 + i, i), 60, CallType.INCOMING));
             }
             return planted(with(bare(), people(contacts, calls, List.of())));
         });
@@ -371,7 +464,7 @@ public final class RuleFixtures {
             Place home = home(base());
             return planted(with(bare(), new MediaPlan(List.of(photo(home.lat() + 1.0, home.lon(), ago(9, 0))), List.of())));
         });
-        CASES.put("R-CALL-CONTACT", () -> planted(with(bare(), people(List.of(), List.of(new Call("+31699999999", ago(3, 0), 60,
+        CASES.put("R-CALL-CONTACT", () -> planted(with(bare(), people(List.of(), List.of(RuleFixtures.call("+31699999999", ago(3, 0), 60,
                 CallType.OUTGOING)), List.of()))));
         CASES.put("R-WIFI-PLACE", () -> planted(with(bare(), new NetworkPlan(List.of(new WifiNetwork("Nowhere", new Place("Elsewhere", 10.0, 10.0,
                 PlaceKind.CAFE), ago(50, 0))), List.of()))));
@@ -383,7 +476,7 @@ public final class RuleFixtures {
         });
         CASES.put("R-UNREWRITTEN", () -> planted(with(bare(), conversation("c1", Set.of(), false, "hello"))));
         CASES.put("R-FUTURE", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)),
-                List.of(new Call(number(1), NOW.plus(Duration.ofDays(1)), 5, CallType.INCOMING)), List.of()))));
+                List.of(RuleFixtures.call(number(1), NOW.plus(Duration.ofDays(1)), 5, CallType.INCOMING)), List.of()))));
         CASES.put("R-SLOT", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)), List.of(),
                 List.of(thread(number(1), "see you at {PLACE_CAFE}"))))));
         CASES.put("R-REGISTER", () -> {
@@ -398,9 +491,13 @@ public final class RuleFixtures {
         CASES.put("G-SIGNATURE", () -> planted(List.of(sites(List.of("a.example", "b.example")), sites(List.of("a.example", "b.example")),
                 sites(List.of("a.example", "b.example")))));
         CASES.put("G-SPREAD", () -> planted(List.of(birthdays(1000))));
+        CASES.put("N-SHARE", () -> planted(equalShares(12)));
+        CASES.put("N-RHYTHM", () -> planted(rhythms(6, false)));
+        CASES.put("N-BURST", () -> planted(List.of(evenCalls(300))));
+        CASES.put("N-CALLSHAPE", () -> planted(minuteCalls(5)));
         CASES.put("T-ASLEEP", () -> planted(with(bare(), chronicle(event("night", EventKind.SLEEP, ago(3, 0), ago(3, -8))),
                 people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)),
-                        List.of(new Call(number(1), ago(3, -4), 60, CallType.OUTGOING)), List.of()))));
+                        List.of(RuleFixtures.call(number(1), ago(3, -4), 60, CallType.OUTGOING)), List.of()))));
         // King's Day 2026, a Monday
         CASES.put("T-DAY-KIND", () -> planted(with(bare(persona(b -> b.job(JobKind.OFFICE))), chronicle(event("work",
                 EventKind.WORK, Instant.parse("2026-04-27T07:00:00Z"), Instant.parse("2026-04-27T15:00:00Z"))))));
@@ -443,7 +540,7 @@ public final class RuleFixtures {
         for (int i = 0; i < contacts; i++) {
             saved.add(contact("c" + i, "Name " + i, number(i), Relation.FRIEND));
             if (i < used) {
-                calls.add(new Call(number(i), ago(2, i), 30, CallType.OUTGOING));
+                calls.add(RuleFixtures.call(number(i), ago(2, i), 30, CallType.OUTGOING));
             }
         }
         List<CalEvent> entries = new ArrayList<>();
@@ -469,7 +566,7 @@ public final class RuleFixtures {
     public static List<Call> outgoing(int n, int seconds) {
         List<Call> calls = new ArrayList<>();
         for (int i = 0; i < n; i++) {
-            calls.add(new Call(number(1), ago(1 + i, i), seconds, CallType.OUTGOING));
+            calls.add(RuleFixtures.call(number(1), ago(1 + i, i), seconds, CallType.OUTGOING));
         }
         return calls;
     }

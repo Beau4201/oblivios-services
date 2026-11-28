@@ -37,7 +37,8 @@ public final class NNumber implements ExaminerRule {
         }
         Set<String> numbers = new LinkedHashSet<>();
         v.people().contacts().forEach(c -> numbers.add(c.number()));
-        v.people().calls().forEach(c -> numbers.add(c.number()));
+        // a hidden number is stored as nothing
+        v.people().calls().stream().filter(c -> !c.number().isEmpty()).forEach(c -> numbers.add(c.number()));
         v.people().voicemails().forEach(m -> numbers.add(m.fromNumber()));
         for (SmsThread t : v.people().threads()) {
             for (String address : t.address().split(";")) {

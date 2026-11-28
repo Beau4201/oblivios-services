@@ -134,6 +134,7 @@ public final class PlanHarness {
         // shortcut: the views of every plan stay in memory for the population rules; count values per plan instead
         // when a run of 10,000 plans passes the heap
         List<PhoneViews> views = new ArrayList<>();
+        List<org.oblivios.decoy.content.Persona> personas = new ArrayList<>();
         int plans = 0;
         int refused = 0;
         int year = c.now().atZone(ZoneOffset.UTC).getYear();
@@ -166,8 +167,9 @@ public final class PlanHarness {
                 add(examples, v.ruleId(), v.detail());
             }
             views.add(PhoneViews.of(p));
+            personas.add(p.persona());
         }
-        for (Violation v : Checks.population(views, Set.of())) {
+        for (Violation v : Checks.population(views, personas, Set.of())) {
             byRule.merge(v.ruleId(), 1, Integer::sum);
             add(examples, v.ruleId(), v.detail());
         }

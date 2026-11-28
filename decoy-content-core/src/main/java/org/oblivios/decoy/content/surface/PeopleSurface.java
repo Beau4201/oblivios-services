@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.surface;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -17,16 +16,15 @@ import java.util.Set;
 import java.util.random.RandomGenerator;
 import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.Draws;
+import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.country.Sender;
 import org.oblivios.decoy.content.country.SenderKind;
-import org.oblivios.decoy.content.data.DataSet;
 import org.oblivios.decoy.content.data.PhoneNumbers;
 import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.pool.FilledConversation;
 import org.oblivios.decoy.content.story.Timeline;
 import org.oblivios.decoy.content.world.World;
-import org.oblivios.decoy.content.world.WorldBuilder;
 import org.oblivios.decoy.content.world.WorldPerson;
 
 /** Contacts, call log, SMS threads and voicemail, all of one life story. */
@@ -34,16 +32,11 @@ public final class PeopleSurface {
     private PeopleSurface() {}
 
     /**
-     * The people of a world built from the same draws. Throws {@link IllegalArgumentException} for a country without
-     * number data: no number is invented.
+     * The contacts are the world's people with a phone, the closest first, so the favourites are the closest people. The
+     * calls, the voicemail and the blocked numbers are a view of the chronicle. Throws
+     * {@link IllegalArgumentException} for a country without number data: no number is invented.
      */
-    public static People generate(Persona p, Timeline t, CountryPack c, Draws s) {
-        PhoneNumbers.of(c.code()); // refused for its numbers before the world refuses the city
-        return generate(p, WorldBuilder.build(p, c, DataSet.of(c.code()), s), t, c, s);
-    }
-
-    /** The contacts are the world's people with a phone, the closest first, so the favourites are the closest people. */
-    public static People generate(Persona p, World world, Timeline t, CountryPack c, Draws s) {
+    public static People generate(Persona p, World world, Chronicle chronicle, Timeline t, CountryPack c, Draws s) {
         PhoneNumbers phones = PhoneNumbers.of(c.code());
         RandomGenerator r = s.stream("people");
         ZoneId zone = p.inputs().zone();
@@ -68,17 +61,7 @@ public final class PeopleSurface {
 
         LocalTime earliest = t.wakeTime();
         LocalTime latest = LocalTime.of(23, 30);
-        long days = Math.max(1, Duration.between(t.phoneStart(), t.now()).toDays());
-        int callCount = (int) Math.min(1500, Math.max(60, days / 2));
-        List<Call> calls = new ArrayList<>();
-        for (int i = 0; i < callCount; i++) {
-            int who = pickContact(r, favourite);
-            int roll = r.nextInt(100);
-            CallType type = roll < 40 ? CallType.INCOMING : roll < 80 ? CallType.OUTGOING : CallType.MISSED;
-            int duration = type == CallType.MISSED ? 0 : (int) Math.min(3600, 5 + Math.abs(r.nextGaussian()) * 240);
-            calls.add(new Call(numbers[who], Events.randomInstant(r, t.phoneStart(), t.now(), zone, earliest, latest), duration, type));
-        }
-        calls.sort(Comparator.comparing(Call::at));
+        CallLog log = CallLog.of(world, chronicle, phones, s);
 
         // personal and group threads come from the conversation pool (withConversations); only service threads are made here
         List<SmsThread> threads = new ArrayList<>();
@@ -94,16 +77,8 @@ public final class PeopleSurface {
             threads.add(serviceThread(g, SenderKind.GLOBAL, service, r, t, zone, earliest, latest, true));
         }
 
-        List<Voicemail> voicemails = new ArrayList<>();
-        int vm = r.nextInt(5);
-        for (int i = 0; i < vm; i++) {
-            String from = r.nextInt(100) < 70 ? numbers[r.nextInt(count)] : freshNumber(phones, r, used);
-            voicemails.add(new Voicemail(from, Events.randomInstant(r, t.phoneStart(), t.now(), zone, earliest, latest), 5 + r.nextInt(116)));
-        }
-        voicemails.sort(Comparator.comparing(Voicemail::at));
-
         Map<String, Instant> lastCall = new HashMap<>();
-        for (Call call : calls) {
+        for (Call call : log.calls()) {
             lastCall.merge(call.number(), call.at(), (a, b) -> a.isAfter(b) ? a : b);
         }
         List<Contact> contacts = new ArrayList<>(count);
@@ -112,7 +87,7 @@ public final class PeopleSurface {
             contacts.add(new Contact(w.id(), w.label(), numbers[i], favourite[i], null, birthdays[i], lastCall.get(numbers[i]),
                     photos[i], w.relation(), w.birthDate().getYear(), w.gender(), w.group()));
         }
-        return new People(own, contacts, calls, threads, voicemails);
+        return new People(own, contacts, log.calls(), threads, log.voicemails(), log.blocked());
     }
 
     /**
@@ -159,7 +134,7 @@ public final class PeopleSurface {
             contacts.add(new Contact(c.id(), c.name(), c.number(), c.favourite(), c.group(), c.birthday(), last, c.photo(), c.relation(),
                     c.birthYear(), c.gender(), c.origin()));
         }
-        return new People(people.ownNumber(), contacts, people.calls(), threads, people.voicemails());
+        return new People(people.ownNumber(), contacts, people.calls(), threads, people.voicemails(), people.blocked());
     }
 
     private static SmsThread serviceThread(Sender sender, SenderKind kind, LanguagePack lang, RandomGenerator r, Timeline t,
@@ -185,17 +160,6 @@ public final class PeopleSurface {
         // a transaction text carries its own reference: a thread of one sentence repeated is the same on every phone and on no real one
         int ref = 10_000_000 + r.nextInt(90_000_000);
         return lang.format("sms.service." + kind.name(), Map.of("ref", String.valueOf(ref), "customer", String.valueOf(customer)));
-    }
-
-    /** Favourites are called about six times as often as the others. */
-    private static int pickContact(RandomGenerator r, boolean[] favourite) {
-        for (int attempt = 0; attempt < 8; attempt++) {
-            int i = r.nextInt(favourite.length);
-            if (favourite[i] || r.nextInt(6) == 0) {
-                return i;
-            }
-        }
-        return r.nextInt(favourite.length);
     }
 
     private static String freshNumber(PhoneNumbers phones, RandomGenerator r, Set<String> used) {

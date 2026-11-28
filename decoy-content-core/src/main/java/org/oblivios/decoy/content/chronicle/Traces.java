@@ -17,6 +17,7 @@ public final class Traces {
     private static final double PARCEL_BY_TEXT = 0.6;
     private static final double PARCEL_BY_MAIL = 0.5;
     private static final double CONFIRMATION_KEPT = 0.2;
+    private static final double COURIER_RINGS = 0.08;
 
     private Traces() {}
 
@@ -44,6 +45,9 @@ public final class Traces {
                 }
                 if (out.isEmpty() || r.nextDouble() < PARCEL_BY_MAIL) {
                     out.add(Trace.MAIL);
+                }
+                if (r.nextDouble() < COURIER_RINGS) {
+                    out.add(Trace.CALL);
                 }
             }
             case PAYMENT -> {

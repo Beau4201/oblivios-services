@@ -46,8 +46,11 @@ class StylesTest {
             months.add(new MonthCount(YearMonth.of(2026, 10).minusMonths(11 - i), 60, 10, 8, 1_000_000L));
         }
         CountryPack nl = Packs.load("NL").orElseThrow();
-        Timeline t = Timeline.generate(p, VolumeModel.fromCounts(new VolumeCounts(months), org.oblivios.decoy.content.Draws.of(Seed.of(n, 2))), nl, NOW, org.oblivios.decoy.content.Draws.of(Seed.of(n, 3)));
-        People people = PeopleSurface.generate(p, t, nl, org.oblivios.decoy.content.Draws.of(Seed.of(n, 4)));
+        org.oblivios.decoy.content.TestSetup.Told told = org.oblivios.decoy.content.TestSetup.tell(p,
+                VolumeModel.fromCounts(new VolumeCounts(months), org.oblivios.decoy.content.Draws.of(Seed.of(n, 2))), nl, NOW, org.oblivios.decoy.content.Draws.of(Seed.of(n, 3)),
+                org.oblivios.decoy.content.Draws.of(Seed.of(n, 4)));
+        Timeline t = told.timeline();
+        People people = told.people();
         return new Setup(p, people, Styles.book(p, people, org.oblivios.decoy.content.Draws.of(Seed.of(n, 5))));
     }
 
