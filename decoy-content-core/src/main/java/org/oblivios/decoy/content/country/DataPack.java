@@ -19,7 +19,7 @@ public final class DataPack implements CountryPack {
     private static final Set<String> KEYS = Set.of(
             "code", "language", "family.child", "family.married", "senders.BANK", "senders.PARCEL",
             "senders.OPERATOR", "senders.SHOP", "senders.TRANSPORT", "senders.SHOP.online", "supermarkets", "senders.GLOBAL", "holidays", "wifi", "amount",
-            "mms.groups", "sites.GLOBAL", "sites.LOCAL");
+            "mms.groups");
     private static final String SENDER_ID = "sender.id.";
 
     private final String code;
@@ -33,7 +33,6 @@ public final class DataPack implements CountryPack {
     private final List<String> wifi;
     private final String amount;
     private final int[] mmsGroups;
-    private final List<String> sites;
 
     public DataPack(Properties p) {
         for (String key : p.stringPropertyNames()) {
@@ -74,9 +73,6 @@ public final class DataPack implements CountryPack {
         }
         holidays = List.copyOf(rules);
         wifi = list(p, "wifi");
-        List<String> allSites = new ArrayList<>(list(p, "sites.GLOBAL"));
-        allSites.addAll(list(p, "sites.LOCAL"));
-        sites = List.copyOf(allSites);
         amount = p.getProperty("amount", "{n}").trim();
         if (!amount.contains("{n}")) {
             throw new IllegalStateException("amount pattern of pack " + code + " has no {n}");
@@ -198,10 +194,5 @@ public final class DataPack implements CountryPack {
     @Override
     public int[] mmsGroups() {
         return mmsGroups.clone();
-    }
-
-    @Override
-    public List<String> sites() {
-        return sites;
     }
 }

@@ -41,11 +41,11 @@ class TextsHaveSourcesTest {
             language.forEach(k -> out.add("lang/" + tag + ".properties#" + k));
         }
         for (String k : List.of("senders.BANK", "senders.PARCEL", "senders.OPERATOR", "senders.SHOP",
-                "senders.SHOP.online", "supermarkets", "wifi", "amount", "mms.groups", "sites.LOCAL")) {
+                "senders.SHOP.online", "supermarkets", "wifi", "amount", "mms.groups")) {
             out.add("country/NL.properties#" + k);
         }
         for (String k : List.of("senders.GLOBAL", "senders.SHOP.online", "supermarkets", "holidays", "wifi", "amount",
-                "mms.groups", "sites.GLOBAL")) {
+                "mms.groups")) {
             out.add("country/XX.properties#" + k);
         }
         for (String k : List.of("sites", "notes", "wifi.work", "prefixes", "notifications", "bluetooth")) {

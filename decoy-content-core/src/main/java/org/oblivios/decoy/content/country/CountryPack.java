@@ -42,7 +42,4 @@ public interface CountryPack {
 
     /** The minimum and maximum number of group threads per decoy. */
     int[] mmsGroups();
-
-    /** Web sites of the browser history: the global ones first, then the country's own. */
-    List<String> sites();
 }
