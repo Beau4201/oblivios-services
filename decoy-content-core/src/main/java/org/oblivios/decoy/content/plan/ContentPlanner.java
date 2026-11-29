@@ -105,8 +105,7 @@ public final class ContentPlanner {
         conversations.addAll(picked.groups());
         People people = PeopleSurface.withConversations(generated, conversations);
 
-        LanguagePack lang = LanguagePack.of(persona.language());
-        CalendarPlan calendar = CalendarSurface.generate(people, timeline, pack, lang, draws);
+        CalendarPlan calendar = CalendarSurface.generate(persona, world, chronicle, people, pack, bundle, draws);
         TravelPlan travel = new TravelPlan(chronicle.trips());
         SurfaceContext ctx = new SurfaceContext(persona, timeline, people, pack, setup.apps(), setup.currentSsid(), now, draws);
         MediaPlan media = MediaSurface.generate(volume, timeline, travel, pack, setup.cam(), setup.chosen(), draws);

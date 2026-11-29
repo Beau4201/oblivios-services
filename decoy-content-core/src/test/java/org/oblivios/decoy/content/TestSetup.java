@@ -40,7 +40,8 @@ public final class TestSetup {
 
     /** A device as a test sees it; no value of it was read on a phone. */
     /** The timeline and the people of one world and one chronicle. */
-    public record Told(org.oblivios.decoy.content.story.Timeline timeline, org.oblivios.decoy.content.surface.People people) {}
+    public record Told(org.oblivios.decoy.content.story.Timeline timeline, org.oblivios.decoy.content.surface.People people,
+            org.oblivios.decoy.content.world.World world, org.oblivios.decoy.content.chronicle.Chronicle chronicle) {}
 
     /** What the planner does up to the people view, with the story drawn from {@code story}. */
     public static Told tell(Persona p, org.oblivios.decoy.content.story.VolumeModel volume, CountryPack c, java.time.Instant now,
@@ -53,7 +54,7 @@ public final class TestSetup {
         var timeline = org.oblivios.decoy.content.story.Timeline.of(chronicle, world,
                 org.oblivios.decoy.content.lang.LanguagePack.of(p.language()));
         return new Told(timeline,
-                org.oblivios.decoy.content.surface.PeopleSurface.generate(p, world, chronicle, c, view));
+                org.oblivios.decoy.content.surface.PeopleSurface.generate(p, world, chronicle, c, view), world, chronicle);
     }
 
     public static DeviceFacts device() {

@@ -154,7 +154,7 @@ class LanguagePackTest {
 
     @Test
     void formatFillsTheSlots() {
-        String s = LanguagePack.of("en").format("calendar.birthday", Map.of("name", "Ada"));
+        String s = LanguagePack.of("en").format("device.name", Map.of("name", "Ada"));
         assertTrue(s.contains("Ada") && !s.contains("{"), s);
     }
 

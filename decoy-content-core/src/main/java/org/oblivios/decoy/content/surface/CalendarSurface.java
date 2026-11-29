@@ -8,88 +8,482 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.FormatStyle;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.random.RandomGenerator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.oblivios.decoy.content.Draws;
+import org.oblivios.decoy.content.Persona;
+import org.oblivios.decoy.content.bundle.Bundle;
+import org.oblivios.decoy.content.bundle.BundleKind;
+import org.oblivios.decoy.content.bundle.BundleKind.Slot;
+import org.oblivios.decoy.content.bundle.BundleLine;
+import org.oblivios.decoy.content.chronicle.Chronicle;
+import org.oblivios.decoy.content.chronicle.Event;
+import org.oblivios.decoy.content.chronicle.EventKind;
+import org.oblivios.decoy.content.chronicle.Trace;
 import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.lang.LanguagePack;
-import org.oblivios.decoy.content.story.Timeline;
+import org.oblivios.decoy.content.origin.Origin;
+import org.oblivios.decoy.content.persona.ActivityAnswer;
+import org.oblivios.decoy.content.persona.PersonaProfile.Fact;
+import org.oblivios.decoy.content.world.World;
+import org.oblivios.decoy.content.world.WorldBuilder;
+import org.oblivios.decoy.content.world.WorldPerson;
+import org.oblivios.decoy.content.world.WorldPet;
+import org.oblivios.decoy.content.world.WorldPlace;
 
 /**
- * Calendar entries, alarms and notes of the story. Entries reach {@link #HORIZON_DAYS} days past now (a few
- * appointments and the coming public holidays, because a calendar with nothing ahead is a tell); nothing else of the
- * story lies after now (the validator rule R-FUTURE).
+ * The calendar, the alarms and the notes of the story, each a view of the chronicle worded by the persona's writer
+ * bundle. The calendar holds what the habit records ({@code Habits.calendarShare}) of the activities and the trips,
+ * every birthday of a contact as one yearly rule, and the public holidays; the activities that go on show for the
+ * coming weeks. Entries reach {@link #HORIZON_DAYS} days past now (a calendar with nothing ahead is a tell); nothing
+ * else of the story lies after now (the validator rule R-FUTURE). The alarms follow the sleep of the chronicle, so a
+ * shift worker's alarm follows the shift. A note is written before the event it serves, and only by a persona whose
+ * habit keeps notes. A kind the bundle holds no usable line for gives no entry; a line with a slot that the event
+ * cannot fill is not used for it. {@code [assumption]} where a share below has no source.
  */
 public final class CalendarSurface {
     /** How far ahead of now a calendar entry may lie; the checker allows exactly this. */
     public static final int HORIZON_DAYS = 90;
 
+    /** How many days ahead of now the activities that go on are shown, [assumption]. */
+    private static final int AHEAD_DAYS = 28;
+    /**
+     * The shares of the events that are served by a note, before the persona's own share of notes, [assumption]. A
+     * birthday is of any person of the world, so a share of a tenth gave 25 gift notes a persona.
+     */
+    private static final double GIFT_NOTE = 0.03;
+    private static final double PACKING_NOTE = 0.40;
+    private static final double LIST_NOTE = 0.01;
+    /** A sleep belongs to a day with an obligation when work, school or a child's bringing starts within this time of waking. */
+    private static final Duration OBLIGATION_WINDOW = Duration.ofHours(12);
+    private static final double ROUTINE_SHARE = 0.5;
+    private static final double OFF_DAY_ALARM = 0.2;
+    private static final double OFF_DAY_ENABLED = 0.5;
+    private static final Duration BEFORE_TRAVEL = Duration.ofMinutes(90);
+    private static final int[] REMINDERS = {10, 30, 60};
+    private static final Pattern SLOT = Pattern.compile("\\{([A-Z]+)}");
+
     private CalendarSurface() {}
 
-    /** {@code lang} is the persona's language; a holiday without a sourced name in the country's language gets no entry. */
-    public static CalendarPlan generate(People people, Timeline t, CountryPack c, LanguagePack lang, Draws s) {
-        RandomGenerator r = s.stream("calendar");
-        LanguagePack names = LanguagePack.forService(c, lang.tag());
-        ZoneId zone = t.zone();
-        LocalDate nowDate = LocalDate.ofInstant(t.now(), ZoneOffset.UTC);
-        LocalDate startDate = LocalDate.ofInstant(t.phoneStart(), zone);
-        List<CalEvent> events = new ArrayList<>();
+    /** A written text with the facts its line and its kind presume. */
+    private record Written(String text, Set<Fact> presumes) {}
 
-        for (Contact contact : people.contacts()) {
-            if (contact.birthday() != null) {
-                String title = lang.format("calendar.birthday", Map.of("name", contact.name()));
-                events.add(new CalEvent(title, contact.birthday().atStartOfDay(ZoneOffset.UTC).toInstant(), true));
+    public static CalendarPlan generate(Persona persona, World world, Chronicle chronicle, People people, CountryPack country,
+            Bundle words, Draws draws) {
+        View v = new View(persona, world, chronicle, people, country, words, draws);
+        List<CalEvent> events = new ArrayList<>();
+        v.birthdays(events);
+        v.holidays(events);
+        v.activities(events);
+        v.trips(events);
+        events.sort(Comparator.comparing(CalEvent::start).thenComparing(CalEvent::title));
+        List<Alarm> alarms = v.alarms();
+        List<Note> notes = v.notes();
+        return new CalendarPlan(events, alarms, notes);
+    }
+
+    private static final class View {
+        private final Persona persona;
+        private final World world;
+        private final Chronicle chronicle;
+        private final People people;
+        private final CountryPack country;
+        private final Bundle words;
+        private final Draws draws;
+        private final Set<Fact> facts;
+        private final ZoneId zone;
+        private final Instant now;
+        private final LanguagePack lang;
+        private final DateTimeFormatter clock;
+        private final Map<String, String> saved = new HashMap<>();
+        private final List<Integer> reminders;
+
+        View(Persona persona, World world, Chronicle chronicle, People people, CountryPack country, Bundle words, Draws draws) {
+            this.persona = persona;
+            this.world = world;
+            this.chronicle = chronicle;
+            this.people = people;
+            this.country = country;
+            this.words = words;
+            this.draws = draws;
+            this.facts = persona.facts();
+            this.zone = chronicle.zone();
+            this.now = chronicle.now();
+            this.lang = LanguagePack.of(persona.language());
+            this.clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.forLanguageTag(lang.tag()));
+            people.contacts().forEach(c -> saved.put(c.id(), c.name()));
+            this.reminders = List.of(REMINDERS[draws.stream("calendar.reminder").nextInt(REMINDERS.length)]);
+        }
+
+        // ---- the words ----------------------------------------------------------------------------------
+
+        /** The text of a line of {@code kind} that every slot of fills with a value, none of {@code not}; empty when none does. */
+        private Optional<Written> write(BundleKind kind, Map<Slot, String> values, RandomGenerator r, Set<String> not) {
+            List<Written> usable = new ArrayList<>();
+            for (BundleLine line : words.lines(kind, facts)) {
+                fill(line.text(), values).filter(t -> !not.contains(t)).ifPresent(t -> {
+                    Set<Fact> tag = EnumSet.noneOf(Fact.class);
+                    tag.addAll(kind.requires());
+                    tag.addAll(line.presumes());
+                    usable.add(new Written(t, tag));
+                });
+            }
+            return usable.isEmpty() ? Optional.empty() : Optional.of(usable.get(r.nextInt(usable.size())));
+        }
+
+        private static Optional<String> fill(String text, Map<Slot, String> values) {
+            Matcher m = SLOT.matcher(text);
+            StringBuilder out = new StringBuilder();
+            while (m.find()) {
+                Slot slot;
+                try {
+                    slot = Slot.valueOf(m.group(1));
+                } catch (IllegalArgumentException e) {
+                    return Optional.empty();
+                }
+                String value = values.get(slot);
+                if (value == null || value.isBlank()) {
+                    return Optional.empty();
+                }
+                m.appendReplacement(out, Matcher.quoteReplacement(value));
+            }
+            m.appendTail(out);
+            return Optional.of(out.toString());
+        }
+
+        private String time(Instant at, ZoneId in) {
+            return clock.format(at.atZone(in));
+        }
+
+        private String placeName(String placeId) {
+            return placeId == null || placeId.isEmpty() ? "" : world.place(placeId).map(WorldPlace::name).orElse("");
+        }
+
+        private String petName() {
+            return world.pets().stream().map(WorldPet::name).filter(n -> n != null && !n.isBlank()).findFirst().orElse("");
+        }
+
+        /** The saved name of a person, or the given name of one without a phone. */
+        private String nameOf(String id) {
+            return saved.getOrDefault(id, world.person(id).map(WorldPerson::given).orElse(""));
+        }
+
+        private static void put(Map<Slot, String> values, Slot slot, String value) {
+            if (value != null && !value.isBlank()) {
+                values.put(slot, value);
             }
         }
-        LocalDate horizonDate = nowDate.plusDays(HORIZON_DAYS);
-        for (int year = startDate.getYear(); year <= horizonDate.getYear(); year++) {
-            for (LocalDate h : c.publicHolidays(year)) {
-                String key = c.holidayKey(h).orElseThrow();
-                if (!h.isBefore(startDate) && !h.isAfter(horizonDate) && names.has(key)) {
-                    events.add(new CalEvent(names.text(key), h.atStartOfDay(ZoneOffset.UTC).toInstant(), false));
+
+        private static Instant round5(Instant at, ZoneId in) {
+            ZonedDateTime z = at.atZone(in);
+            return z.withMinute(z.getMinute() - z.getMinute() % 5).withSecond(0).withNano(0).toInstant();
+        }
+
+        private static Instant midnight(LocalDate day) {
+            return day.atStartOfDay(ZoneOffset.UTC).toInstant();
+        }
+
+        // ---- calendar entries ---------------------------------------------------------------------------
+
+        void birthdays(List<CalEvent> out) {
+            for (Contact contact : people.contacts()) {
+                if (contact.birthday() == null) {
+                    continue;
+                }
+                Map<Slot, String> values = new EnumMap<>(Slot.class);
+                put(values, Slot.PERSON, contact.name());
+                write(BundleKind.CALENDAR_BIRTHDAY, values, draws.stream("calendar.birthday." + contact.id()), Set.of())
+                        .ifPresent(w -> out.add(new CalEvent(w.text(), midnight(contact.birthday()),
+                                midnight(contact.birthday().plusDays(1)), true, "", "", List.of(), CalEvent.YEARLY, null,
+                                w.presumes(), Origin.world(contact.id()))));
+            }
+        }
+
+        /** The public holidays of the country in its language from the start of the phone to the horizon. */
+        void holidays(List<CalEvent> out) {
+            LanguagePack names = LanguagePack.forService(country, lang.tag());
+            LocalDate from = LocalDate.ofInstant(chronicle.phoneStart(), zone);
+            LocalDate to = LocalDate.ofInstant(now, ZoneOffset.UTC).plusDays(HORIZON_DAYS);
+            Origin self = Origin.world(world.self().id());
+            for (int year = from.getYear(); year <= to.getYear(); year++) {
+                for (LocalDate h : country.publicHolidays(year)) {
+                    String key = country.holidayKey(h).orElseThrow();
+                    if (!h.isBefore(from) && !h.isAfter(to) && names.has(key)) {
+                        out.add(new CalEvent(names.text(key), midnight(h), midnight(h.plusDays(1)), true, "", "", List.of(), "",
+                                null, Set.of(), self));
+                    }
                 }
             }
         }
-        List<String> titles = lang.list("calendar.appointments");
-        long days = Math.max(1, Duration.between(t.phoneStart(), t.now()).toDays());
-        int appointments = (int) Math.min(600, Math.max(45, days / 6));
-        int upcoming = 3 + r.nextInt(6);
-        for (int i = 0; i < appointments + upcoming; i++) {
-            String title = titles.get(r.nextInt(titles.size()));
-            if (r.nextInt(100) < 25 && !people.contacts().isEmpty()) {
-                String name = people.contacts().get(r.nextInt(people.contacts().size())).name();
-                title = lang.format("calendar.lunch", Map.of("name", name));
+
+        /** The answer of the persona that an activity event of the chronicle is the occurrence of. */
+        private Optional<ActivityAnswer> answerOf(Event e) {
+            ZonedDateTime at = e.start().atZone(e.zone());
+            // shortcut: an activity is found by its weekday and start, which holds while no two of one persona start at one time
+            return persona.activities().stream().filter(a -> a.day() == at.getDayOfWeek() && a.start().equals(at.toLocalTime())).findFirst();
+        }
+
+        private Optional<CalEvent> activityEntry(Event e, ActivityAnswer a, Instant planned, RandomGenerator r) {
+            Instant start = round5(planned, e.zone());
+            Map<Slot, String> values = new EnumMap<>(Slot.class);
+            put(values, Slot.TIME, time(start, e.zone()));
+            String place = placeName(e.placeId());
+            put(values, Slot.PLACE, place);
+            put(values, Slot.PET, petName());
+            if (a.group() != null) {
+                world.people().stream().filter(p -> p.group() == a.group() && p.phone() != null)
+                        .min(Comparator.comparingInt(WorldPerson::closeness)).ifPresent(p -> put(values, Slot.PERSON, nameOf(p.id())));
             }
-            // the last few lie ahead: from tomorrow to the horizon
-            Instant from = i < appointments ? t.phoneStart() : t.now().plus(Duration.ofDays(1));
-            Instant to = i < appointments ? t.now() : t.now().plus(Duration.ofDays(HORIZON_DAYS));
-            events.add(new CalEvent(title, Events.randomInstant(r, from, to, zone, LocalTime.of(8, 0), LocalTime.of(20, 0)), false));
-        }
-        events.sort(Comparator.comparing(CalEvent::start));
-
-        List<Alarm> alarms = new ArrayList<>();
-        Set<DayOfWeek> weekdays = EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.FRIDAY);
-        alarms.add(new Alarm(t.wakeTime().minusMinutes(5L * r.nextInt(7)), weekdays));
-        if (r.nextBoolean()) {
-            alarms.add(new Alarm(t.wakeTime().plusMinutes(60 + 5L * r.nextInt(25)), EnumSet.of(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)));
-        }
-        if (r.nextInt(100) < 30) {
-            alarms.add(new Alarm(LocalTime.of(12 + r.nextInt(6), 5 * r.nextInt(12)), EnumSet.of(DayOfWeek.values()[r.nextInt(7)])));
+            BundleKind kind = BundleKind.valueOf("CALENDAR_" + a.kind().name());
+            return write(kind, values, r, Set.of()).map(w -> new CalEvent(w.text(), start, start.plus(Duration.ofMinutes(a.minutes())),
+                    false, place, "", reminders, "", null, w.presumes(), Origin.event(e.id())));
         }
 
-        List<String> texts = lang.list("calendar.notes");
-        List<Note> notes = new ArrayList<>();
-        int noteCount = 3 + r.nextInt(10);
-        for (int i = 0; i < noteCount; i++) {
-            Instant created = Events.randomInstant(r, t.phoneStart(), t.now(), zone, LocalTime.of(7, 0), LocalTime.of(22, 0));
-            notes.add(new Note(texts.get(r.nextInt(texts.size())), created, r.nextInt(100) < 40));
+        void activities(List<CalEvent> out) {
+            Map<ActivityAnswer, Event> latest = new HashMap<>();
+            for (Event e : chronicle.events()) {
+                if (e.kind() != EventKind.ACTIVITY) {
+                    continue;
+                }
+                Optional<ActivityAnswer> a = answerOf(e);
+                a.ifPresent(x -> latest.merge(x, e, (p, q) -> q.start().isAfter(p.start()) ? q : p));
+                if (a.isPresent() && e.traces().contains(Trace.CALENDAR)) {
+                    activityEntry(e, a.get(), e.start(), draws.stream("calendar.event." + e.id())).ifPresent(out::add);
+                }
+            }
+            LocalDate today = LocalDate.ofInstant(now, zone);
+            for (Map.Entry<ActivityAnswer, Event> go : latest.entrySet()) {
+                ActivityAnswer a = go.getKey();
+                for (LocalDate d = today.plusDays(1); !d.isAfter(today.plusDays(AHEAD_DAYS)); d = d.plusDays(1)) {
+                    if (d.getDayOfWeek() != a.day()) {
+                        continue;
+                    }
+                    RandomGenerator r = draws.stream("calendar.ahead." + a.kind() + "." + a.start() + "." + d);
+                    if (r.nextDouble() < world.habits().calendarShare()) {
+                        activityEntry(go.getValue(), a, d.atTime(a.start()).atZone(zone).toInstant(), r).ifPresent(out::add);
+                    }
+                }
+            }
         }
-        notes.sort(Comparator.comparing(Note::created));
-        return new CalendarPlan(events, alarms, notes);
+
+        void trips(List<CalEvent> out) {
+            for (Trip trip : chronicle.trips()) {
+                Optional<Event> event = chronicle.event(trip.id());
+                if (event.isEmpty() || !event.get().traces().contains(Trace.CALENDAR)) {
+                    continue;
+                }
+                String place = trip.places().isEmpty() ? "" : trip.places().get(0).name();
+                // the trip names its own event as origin: T-AWAY reads an entry of that event as one of the span
+                Origin origin = Origin.event(trip.id());
+                Map<Slot, String> values = new EnumMap<>(Slot.class);
+                put(values, Slot.PLACE, place);
+                RandomGenerator r = draws.stream("calendar.trip." + trip.id());
+                LocalDate first = LocalDate.ofInstant(trip.from(), trip.zone());
+                LocalDate last = LocalDate.ofInstant(trip.to(), trip.zone());
+                write(BundleKind.CALENDAR_TRIP, values, r, Set.of()).ifPresent(w -> out.add(new CalEvent(w.text(), midnight(first),
+                        midnight(last.plusDays(1)), true, place, "", List.of(), "", null, w.presumes(), origin)));
+                for (Event leg : chronicle.events()) {
+                    if (leg.kind() != EventKind.TRAVEL_LEG || !leg.origin().equals(origin)) {
+                        continue;
+                    }
+                    Instant start = round5(leg.start(), leg.zone());
+                    Map<Slot, String> at = new EnumMap<>(values);
+                    put(at, Slot.TIME, time(start, leg.zone()));
+                    write(BundleKind.CALENDAR_TRAVEL, at, draws.stream("calendar.leg." + leg.id()), Set.of())
+                            .ifPresent(w -> out.add(new CalEvent(w.text(), start, leg.end().isBefore(start) ? start : leg.end(), false,
+                                    place, "", reminders, "", null, w.presumes(), origin)));
+                }
+            }
+        }
+
+        // ---- alarms -------------------------------------------------------------------------------------
+
+        private static int median(List<Integer> minutes) {
+            List<Integer> sorted = new ArrayList<>(minutes);
+            Collections.sort(sorted);
+            return sorted.get(sorted.size() / 2);
+        }
+
+        List<Alarm> alarms() {
+            RandomGenerator r = draws.stream("calendar.alarms");
+            int lead = 5 * r.nextInt(7);
+            // what a day asks of the persona: the first work, school or bringing that starts after waking
+            TreeMap<Instant, EventKind> obligations = new TreeMap<>();
+            for (Event e : chronicle.events()) {
+                if (e.kind() == EventKind.WORK || e.kind() == EventKind.SCHOOL || e.kind() == EventKind.BRING_CHILD) {
+                    obligations.put(e.start(), e.kind());
+                }
+            }
+            Map<DayOfWeek, List<Event>> sleeps = new EnumMap<>(DayOfWeek.class);
+            for (Event e : chronicle.events()) {
+                if (e.kind() == EventKind.SLEEP && e.placeId().equals(WorldBuilder.HOME)) {
+                    sleeps.computeIfAbsent(e.end().atZone(zone).getDayOfWeek(), d -> new ArrayList<>()).add(e);
+                }
+            }
+            // per alarm time, for the days that ask something of the persona and the days that do not: its days, the
+            // obligations it serves and the latest sleep of those days
+            Map<Integer, EnumSet<DayOfWeek>> routine = new LinkedHashMap<>();
+            Map<Integer, EnumSet<DayOfWeek>> off = new LinkedHashMap<>();
+            Map<Integer, Event> routineSleep = new HashMap<>();
+            Map<Integer, Event> offSleep = new HashMap<>();
+            Map<Integer, Map<EventKind, Integer>> asked = new HashMap<>();
+            for (DayOfWeek day : DayOfWeek.values()) {
+                List<Event> of = sleeps.getOrDefault(day, List.of());
+                if (of.isEmpty()) {
+                    continue;
+                }
+                int wake = median(of.stream().map(e -> e.end().atZone(zone).toLocalTime().toSecondOfDay() / 60).toList());
+                int at = Math.max(0, wake - wake % 5 - lead);
+                Map<EventKind, Integer> kinds = new EnumMap<>(EventKind.class);
+                int bound = 0;
+                for (Event s : of) {
+                    Map.Entry<Instant, EventKind> next = obligations.ceilingEntry(s.end());
+                    if (next != null && Duration.between(s.end(), next.getKey()).compareTo(OBLIGATION_WINDOW) <= 0) {
+                        bound++;
+                        kinds.merge(next.getValue(), 1, Integer::sum);
+                    }
+                }
+                Event latest = Collections.max(of, Comparator.comparing(Event::end));
+                boolean works = (double) bound / of.size() >= ROUTINE_SHARE;
+                (works ? routine : off).computeIfAbsent(at, k -> EnumSet.noneOf(DayOfWeek.class)).add(day);
+                (works ? routineSleep : offSleep).merge(at, latest, (p, q) -> q.end().isAfter(p.end()) ? q : p);
+                if (works) {
+                    kinds.forEach((k, n) -> asked.computeIfAbsent(at, x -> new EnumMap<>(EventKind.class)).merge(k, n, Integer::sum));
+                }
+            }
+            List<Alarm> out = new ArrayList<>();
+            for (Map.Entry<Integer, EnumSet<DayOfWeek>> group : routine.entrySet()) {
+                Map<EventKind, Integer> kinds = asked.getOrDefault(group.getKey(), Map.of());
+                EventKind main = kinds.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(EventKind.WORK);
+                BundleKind kind = main == EventKind.SCHOOL ? BundleKind.ALARM_SCHOOL
+                        : main == EventKind.BRING_CHILD ? BundleKind.ALARM_CHILD : BundleKind.ALARM_WORK;
+                out.add(alarm(group.getKey(), group.getValue(), true, kind, routineSleep.get(group.getKey()),
+                        draws.stream("calendar.alarm." + group.getKey())));
+            }
+            for (Map.Entry<Integer, EnumSet<DayOfWeek>> group : off.entrySet()) {
+                RandomGenerator d = draws.stream("calendar.alarm.off." + group.getKey());
+                if (d.nextDouble() < OFF_DAY_ALARM) {
+                    out.add(alarm(group.getKey(), group.getValue(), d.nextDouble() < OFF_DAY_ENABLED, null,
+                            offSleep.get(group.getKey()), d));
+                }
+            }
+            tripAlarms(out);
+            out.sort(Comparator.comparing(Alarm::time).thenComparing(a -> a.days().toString()));
+            return out;
+        }
+
+        private Alarm alarm(int minute, Set<DayOfWeek> days, boolean enabled, BundleKind kind, Event sleep, RandomGenerator r) {
+            Map<Slot, String> values = new EnumMap<>(Slot.class);
+            put(values, Slot.PET, petName());
+            world.people().stream().filter(p -> p.relation() == Relation.CHILD).findFirst().ifPresent(c -> put(values, Slot.CHILD, c.given()));
+            Written w = kind == null ? null : write(kind, values, r, Set.of()).orElse(null);
+            return new Alarm(LocalTime.ofSecondOfDay(minute * 60L), days, enabled, w == null ? "" : w.text(),
+                    w == null ? Set.of() : w.presumes(), Origin.event(sleep.id()));
+        }
+
+        /** A one-off alarm before a journey, left off because the journey is past. */
+        private void tripAlarms(List<Alarm> out) {
+            for (Trip trip : chronicle.trips()) {
+                Optional<Event> event = chronicle.event(trip.id());
+                if (event.isEmpty() || !event.get().traces().contains(Trace.CALENDAR) || trip.places().isEmpty()) {
+                    continue;
+                }
+                Map<Slot, String> values = new EnumMap<>(Slot.class);
+                put(values, Slot.PLACE, trip.places().get(0).name());
+                Instant leaves = round5(trip.from().minus(BEFORE_TRAVEL), zone);
+                write(BundleKind.ALARM_TRAVEL, values, draws.stream("calendar.alarm.trip." + trip.id()), Set.of())
+                        .ifPresent(w -> out.add(new Alarm(leaves.atZone(zone).toLocalTime(), Set.of(), false, w.text(), w.presumes(),
+                                Origin.event(trip.id()))));
+            }
+        }
+
+        // ---- notes --------------------------------------------------------------------------------------
+
+        List<Note> notes() {
+            if (!world.habits().notes()) {
+                return List.of();
+            }
+            double scale = world.habits().activity().notes();
+            Set<String> used = new HashSet<>();
+            List<Note> out = new ArrayList<>();
+            for (Event e : chronicle.events()) {
+                BundleKind kind;
+                double share;
+                switch (e.kind()) {
+                    case BIRTHDAY -> {
+                        kind = BundleKind.NOTE_GIFT;
+                        share = GIFT_NOTE;
+                    }
+                    case TRIP -> {
+                        kind = BundleKind.NOTE_PACKING;
+                        share = PACKING_NOTE;
+                    }
+                    case SHOP_VISIT -> {
+                        kind = BundleKind.NOTE_SHOPPING;
+                        share = LIST_NOTE;
+                    }
+                    default -> {
+                        continue;
+                    }
+                }
+                RandomGenerator r = draws.stream("calendar.note." + e.id());
+                if (r.nextDouble() >= Math.min(1, share * scale)) {
+                    continue;
+                }
+                note(e, kind, r, used).ifPresent(out::add);
+            }
+            out.sort(Comparator.comparing(Note::created));
+            return out;
+        }
+
+        private Optional<Note> note(Event e, BundleKind kind, RandomGenerator r, Set<String> used) {
+            Map<Slot, String> values = new EnumMap<>(Slot.class);
+            put(values, Slot.PET, petName());
+            if (kind == BundleKind.NOTE_GIFT && !e.people().isEmpty()) {
+                String who = e.people().get(0);
+                put(values, Slot.PERSON, nameOf(who));
+                world.person(who).filter(p -> p.relation() == Relation.CHILD).ifPresent(p -> put(values, Slot.CHILD, p.given()));
+            } else if (kind == BundleKind.NOTE_PACKING) {
+                chronicle.trips().stream().filter(t -> t.id().equals(e.id())).findFirst()
+                        .filter(t -> !t.places().isEmpty()).ifPresent(t -> put(values, Slot.PLACE, t.places().get(0).name()));
+            } else if (kind == BundleKind.NOTE_SHOPPING) {
+                put(values, Slot.PLACE, placeName(e.placeId()));
+            }
+            // written a few hours to a few days before the event, in the waking hours
+            Duration before = Duration.ofHours(kind == BundleKind.NOTE_SHOPPING ? 24 : 96);
+            Instant from = e.start().minus(before).isBefore(chronicle.phoneStart()) ? chronicle.phoneStart() : e.start().minus(before);
+            if (!from.isBefore(e.start())) {
+                return Optional.empty();
+            }
+            Instant created = Events.randomInstant(r, from, e.start(), zone, LocalTime.of(7, 0), LocalTime.of(22, 0))
+                    .plusMillis(r.nextInt(60_000));
+            if (!created.isBefore(e.start()) || created.isBefore(chronicle.phoneStart())) {
+                return Optional.empty();
+            }
+            boolean task = kind != BundleKind.NOTE_GIFT;
+            Instant edited = created.plusSeconds(task ? r.nextLong(0, 3 * 3600) : 0);
+            return write(kind, values, r, used).map(w -> {
+                used.add(w.text());
+                return new Note(w.text(), created, edited.isAfter(now) ? created : edited, task, w.presumes(), Origin.event(e.id()));
+            });
+        }
     }
 }

@@ -96,13 +96,16 @@ class ExaminerRulesTest {
     }
 
     @Test
-    void carWordWithoutACarIsReported() {
-        String word = firstWord("nl", "presumes.CAR");
-        CalendarPlan calendar = new CalendarPlan(List.of(new CalEvent(word, ago(5, 0), false)), List.of(), List.of());
+    void taggedTextIsJudgedByItsTag() {
+        java.util.Set<org.oblivios.decoy.content.persona.PersonaProfile.Fact> car = java.util.Set.of(org.oblivios.decoy.content.persona.PersonaProfile.Fact.CAR);
+        // whatever its words, a title tagged CAR is reported for a persona without a car, and a title of any words that is untagged is not
+        CalendarPlan tagged = new CalendarPlan(List.of(RuleFixtures.event("Tagged", ago(5, 0), false, car)), List.of(), List.of());
+        CalendarPlan untagged = new CalendarPlan(List.of(RuleFixtures.event("Car service", ago(5, 0), false)), List.of(), List.of());
         Persona noCar = persona(b -> b.transport(Transport.BIKE));
-        Persona car = persona(b -> b.transport(Transport.CAR));
-        assertEquals(1, count(with(bare(noCar), calendar), "F-PRESUMES"));
-        assertEquals(0, count(with(bare(car), calendar), "F-PRESUMES"));
+        Persona hasCar = persona(b -> b.transport(Transport.CAR));
+        assertEquals(1, count(with(bare(noCar), tagged), "F-PRESUMES"));
+        assertEquals(0, count(with(bare(hasCar), tagged), "F-PRESUMES"));
+        assertEquals(0, count(with(bare(noCar), untagged), "F-PRESUMES"));
     }
 
     @Test

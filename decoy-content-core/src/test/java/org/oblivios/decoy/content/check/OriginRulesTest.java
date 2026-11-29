@@ -197,9 +197,9 @@ class OriginRulesTest {
 
     @Test
     void appointmentDuringATripIsReported() {
-        CalendarPlan during = new CalendarPlan(List.of(new CalEvent("Meeting", ago(20, 0), false)), List.of(), List.of());
+        CalendarPlan during = new CalendarPlan(List.of(RuleFixtures.event("Meeting", ago(20, 0), false)), List.of(), List.of());
         assertEquals(1, count(with(bare(), trip(), during), "T-AWAY"));
-        CalendarPlan after = new CalendarPlan(List.of(new CalEvent("Meeting", ago(10, 0), false)), List.of(), List.of());
+        CalendarPlan after = new CalendarPlan(List.of(RuleFixtures.event("Meeting", ago(10, 0), false)), List.of(), List.of());
         assertEquals(0, count(with(bare(), trip(), after), "T-AWAY"));
     }
 

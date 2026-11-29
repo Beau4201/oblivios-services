@@ -30,10 +30,14 @@ class QuestionEffectTest {
      * Per question the {@link PhoneViews} components it drives, from the setup table of the design. Empty until the view
      * tasks convert their views; each adds its rows. A row the test shows false is a finding, never deleted to pass.
      */
-    private static final Map<Question, Set<String>> DRIVES = Map.of(Question.GENDER, Set.of("people"),
-            Question.BIRTH_YEAR, Set.of("people"), Question.PARENTS, Set.of("people"), Question.SIBLINGS, Set.of("people"),
-            Question.CIRCLE, Set.of("people"), Question.TRIPS, Set.of("media"), Question.JOB, Set.of("people"),
-            Question.WORK_PATTERN, Set.of("people"), Question.TEXTING, Set.of("people"));
+    private static final Map<Question, Set<String>> DRIVES = Map.ofEntries(Map.entry(Question.GENDER, Set.of("people")),
+            Map.entry(Question.BIRTH_YEAR, Set.of("people")), Map.entry(Question.PARENTS, Set.of("people")),
+            Map.entry(Question.SIBLINGS, Set.of("people")), Map.entry(Question.CIRCLE, Set.of("people")),
+            Map.entry(Question.TRIPS, Set.of("media", "calendar")), Map.entry(Question.JOB, Set.of("people", "calendar")),
+            Map.entry(Question.WORK_PATTERN, Set.of("people", "calendar")), Map.entry(Question.TEXTING, Set.of("people")),
+            Map.entry(Question.CHILDREN, Set.of("calendar")), Map.entry(Question.PETS, Set.of("calendar")),
+            Map.entry(Question.TRANSPORT, Set.of("calendar")), Map.entry(Question.ACTIVITIES, Set.of("calendar")));
+    // HOLIDAYS does not drive the calendar yet (ruling 141 (h)): the kept holidays have dates and no name in any language.
 
     private static Persona derive(PersonaProfile p) {
         PersonaInputs in = p.inputs();

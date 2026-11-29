@@ -416,7 +416,7 @@ public final class RuleFixtures {
                 contact("c2", "Sam Example", number(2), Relation.COLLEAGUE)), List.of(), List.of()))));
         CASES.put("F-PRESUMES", () -> {
             Persona noCar = persona(b -> b.transport(Transport.BIKE));
-            return planted(with(bare(noCar), new CalendarPlan(List.of(new CalEvent(firstWord("nl", "presumes.CAR"), ago(5, 0), false)),
+            return planted(with(bare(noCar), new CalendarPlan(List.of(event("Tagged", ago(5, 0), false, Set.of(Fact.CAR))),
                     List.of(), List.of())));
         });
         CASES.put("S-ONE", () -> {
@@ -440,7 +440,7 @@ public final class RuleFixtures {
         CASES.put("H-HARDWARE", () -> planted(with(bare(), new NetworkPlan(List.of(), List.of(new BluetoothPair("Speaker", "02:11:22:33:44:55",
                 ago(30, 0)))))));
         CASES.put("R-SMS-SENDER", () -> planted(with(bare(), people(List.of(), List.of(), List.of(thread("Mallory Example", "hello"))))));
-        CASES.put("R-BIRTHDAY", () -> planted(with(bare(), new CalendarPlan(List.of(new CalEvent("Nobody Known", Instant.parse("1980-03-14T00:00:00Z"),
+        CASES.put("R-BIRTHDAY", () -> planted(with(bare(), new CalendarPlan(List.of(RuleFixtures.event("Nobody Known", Instant.parse("1980-03-14T00:00:00Z"),
                 true)), List.of(), List.of()))));
         CASES.put("R-GROUP-MEMBER", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)),
                 List.of(), List.of(smsThread("a;b", null, List.of(sms(ago(3, 0), true, "hello", "c1")),
@@ -464,7 +464,7 @@ public final class RuleFixtures {
             }
             return planted(with(bare(), people(contacts, calls, List.of())));
         });
-        CASES.put("T-AWAY", () -> planted(with(bare(), trip(), new CalendarPlan(List.of(new CalEvent("Meeting", ago(20, 0), false)),
+        CASES.put("T-AWAY", () -> planted(with(bare(), trip(), new CalendarPlan(List.of(RuleFixtures.event("Meeting", ago(20, 0), false)),
                 List.of(), List.of()))));
         CASES.put("S-PHYSICAL", () -> {
             String online = Checks.packOf(base().persona()).onlineShops().get(0);
@@ -558,14 +558,29 @@ public final class RuleFixtures {
         List<Note> notes = new ArrayList<>();
         List<MediaItem> photos = new ArrayList<>();
         for (int i = 0; i < events; i++) {
-            entries.add(new CalEvent("Plan " + i, ago(30 + i, 0), false));
+            entries.add(RuleFixtures.event("Plan " + i, ago(30 + i, 0), false));
             if (i < full) {
-                notes.add(new Note("Plan " + i, ago(31 + i, 0), false));
+                notes.add(note("Plan " + i, ago(31 + i, 0), false));
                 photos.add(photo(52.09, 5.12, ago(30 + i, 0).plus(Duration.ofMinutes(20))));
             }
         }
         return with(bare(), people(saved, calls, List.of()), new CalendarPlan(entries, List.of(), notes),
                 new MediaPlan(photos, List.of()));
+    }
+
+    /** A calendar entry of the persona; {@code yearly} makes it an all-day birthday rule, else it lasts an hour. */
+    public static CalEvent event(String title, Instant start, boolean yearly) {
+        return event(title, start, yearly, Set.of());
+    }
+
+    /** As {@link #event(String, Instant, boolean)}, tagged with the facts it presumes. */
+    public static CalEvent event(String title, Instant start, boolean yearly, Set<Fact> presumes) {
+        return new CalEvent(title, start, start.plus(yearly ? Duration.ofDays(1) : Duration.ofHours(1)), yearly, "", "", List.of(),
+                yearly ? CalEvent.YEARLY : "", null, presumes, Origin.world("self"));
+    }
+
+    public static Note note(String text, Instant created, boolean task) {
+        return new Note(text, created, created, task, Set.of(), Origin.world("self"));
     }
 
     public static Chronicle chronicle(Event... events) {

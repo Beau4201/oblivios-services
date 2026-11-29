@@ -1,8 +1,30 @@
 #format 1
 #bundle id=test-1 lang=nl gender=FEMALE age=16-99 requires=-
 CALENDAR_GYM zzgym {TIME}
+CALENDAR_GYM [presumes=CAR] zzautogym {TIME}
+CALENDAR_TEAM_SPORT zzteam {TIME}
+CALENDAR_RUNNING zzrun {TIME}
+CALENDAR_SWIMMING zzswim {TIME}
+CALENDAR_MUSIC zzmusic {TIME}
+CALENDAR_CHOIR zzchoir {TIME}
+CALENDAR_FAITH zzfaith {TIME}
+CALENDAR_CLASS zzclass {TIME}
+CALENDAR_VOLUNTEERING zzvolunteer {TIME}
+CALENDAR_GAMING zzgame {TIME}
+CALENDAR_CLUB zzclub {TIME}
 CALENDAR_BIRTHDAY zzjarig {PERSON}
+CALENDAR_TRIP zztrip {PLACE}
+CALENDAR_TRAVEL zzreis {PLACE} {TIME}
+ALARM_WORK zzwerk {PET}
+ALARM_SCHOOL zzschool
+ALARM_CHILD zzkind {CHILD} {PET}
+ALARM_TRAVEL zzvlucht {PLACE}
 NOTE_SHOPPING zzlijst\nzzeen\nzztwee
+NOTE_SHOPPING zzlijst\nzzdrie\nzzvier
+NOTE_GIFT zzcadeau {PERSON}
+NOTE_GIFT zzidee {PERSON}
+NOTE_PACKING zzinpak {PLACE}
+NOTE_PACKING zzkoffer {PLACE}
 CALENDAR_FETCH_CHILD [presumes=CHILDREN] zzhalen {CHILD} {TIME}
 SEARCH_TRIP zzzoek {PLACE}
 CONTACT_GROUP_FAMILY zzfam
@@ -13,8 +35,30 @@ CALENDAR_GYM qqgym {TIME}
 
 #bundle id=test-3 lang=nl gender=MALE age=16-99 requires=-
 CALENDAR_GYM zzgym {TIME}
+CALENDAR_GYM [presumes=CAR] zzautogym {TIME}
+CALENDAR_TEAM_SPORT zzteam {TIME}
+CALENDAR_RUNNING zzrun {TIME}
+CALENDAR_SWIMMING zzswim {TIME}
+CALENDAR_MUSIC zzmusic {TIME}
+CALENDAR_CHOIR zzchoir {TIME}
+CALENDAR_FAITH zzfaith {TIME}
+CALENDAR_CLASS zzclass {TIME}
+CALENDAR_VOLUNTEERING zzvolunteer {TIME}
+CALENDAR_GAMING zzgame {TIME}
+CALENDAR_CLUB zzclub {TIME}
 CALENDAR_BIRTHDAY zzjarig {PERSON}
+CALENDAR_TRIP zztrip {PLACE}
+CALENDAR_TRAVEL zzreis {PLACE} {TIME}
+ALARM_WORK zzwerk {PET}
+ALARM_SCHOOL zzschool
+ALARM_CHILD zzkind {CHILD} {PET}
+ALARM_TRAVEL zzvlucht {PLACE}
 NOTE_SHOPPING zzlijst\nzzeen\nzztwee
+NOTE_SHOPPING zzlijst\nzzdrie\nzzvier
+NOTE_GIFT zzcadeau {PERSON}
+NOTE_GIFT zzidee {PERSON}
+NOTE_PACKING zzinpak {PLACE}
+NOTE_PACKING zzkoffer {PLACE}
 CALENDAR_FETCH_CHILD [presumes=CHILDREN] zzhalen {CHILD} {TIME}
 SEARCH_TRIP zzzoek {PLACE}
 CONTACT_GROUP_FAMILY zzfam

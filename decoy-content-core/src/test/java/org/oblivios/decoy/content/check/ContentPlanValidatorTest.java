@@ -187,7 +187,7 @@ class ContentPlanValidatorTest {
     void birthdayWithoutContact() {
         ContentPlan p = plan(4);
         List<CalEvent> events = new ArrayList<>(p.calendar().events());
-        events.add(new CalEvent("Birthday: Nobody Known", Instant.parse("1980-03-14T00:00:00Z"), true));
+        events.add(RuleFixtures.event("Birthday: Nobody Known", Instant.parse("1980-03-14T00:00:00Z"), true));
         assertOnly("R-BIRTHDAY", with(p, null, new CalendarPlan(events, p.calendar().alarms(), p.calendar().notes()), null, null, null));
     }
 
@@ -198,7 +198,7 @@ class ContentPlanValidatorTest {
         List<CalEvent> events = new ArrayList<>();
         for (CalEvent e : p.calendar().events()) {
             boolean mine = e.yearly() && e.title().contains(c.name()) && e.start().equals(c.birthday().atStartOfDay(java.time.ZoneOffset.UTC).toInstant());
-            events.add(mine ? new CalEvent(e.title(), move.apply(c.birthday()).atStartOfDay(java.time.ZoneOffset.UTC).toInstant(), true) : e);
+            events.add(mine ? RuleFixtures.event(e.title(), move.apply(c.birthday()).atStartOfDay(java.time.ZoneOffset.UTC).toInstant(), true) : e);
         }
         assertOnly("R-BIRTHDAY", with(p, null, new CalendarPlan(events, p.calendar().alarms(), p.calendar().notes()), null, null, null));
     }
@@ -314,7 +314,7 @@ class ContentPlanValidatorTest {
         contacts.set(0, new Contact(c0.id(), c0.name(), c0.number(), c0.favourite(), c0.group(), c0.birthday(), late, c0.photo(),
                 c0.relation(), c0.birthYear(), c0.gender(), c0.origin()));
         planted.put("last contact", swap(p, new People(pe.ownNumber(), contacts, pe.calls(), pe.threads(), pe.voicemails(), pe.blocked())));
-        planted.put("note", swap(p, new CalendarPlan(p.calendar().events(), p.calendar().alarms(), plus(p.calendar().notes(), new Note("x", late, false)))));
+        planted.put("note", swap(p, new CalendarPlan(p.calendar().events(), p.calendar().alarms(), plus(p.calendar().notes(), RuleFixtures.note("x", late, false)))));
         planted.put("trip", swap(p, new TravelPlan(plus(p.travel().trips(), new Trip("tx", List.of(p.world().places().get(0)),
                 TravelMode.CAR, late, late.plus(Duration.ofDays(1)), p.chronicle().zone(), Origin.answer("TRIPS"))))));
         planted.put("taken", swap(p, new MediaPlan(plus(p.media().items(), new MediaItem(MediaKind.DOCUMENT, "Scan_a.pdf", late, NOW.minus(Duration.ofHours(1)),
@@ -331,7 +331,7 @@ class ContentPlanValidatorTest {
         planted.put("install", swap(p, new AppsPlan(plus(p.apps().apps(), new AppEntry("org.example.late", late, "1.0.0", 1, 1)))));
         planted.put("visit", swap(p, new BrowserPlan(plus(p.browser().history(), new Visit("late.example", "https://late.example/", late)), p.browser().cookies(), p.browser().bookmarks())));
         planted.put("notification", swap(p, new TracesPlan(plus(p.traces().notifications(), new NotificationRecord("org.example.chat", "x", late)), p.traces().cacheDirTimes())));
-        planted.put("event", swap(p, new CalendarPlan(plus(p.calendar().events(), new CalEvent("Late", NOW.plus(Duration.ofDays(CalendarSurface.HORIZON_DAYS + 10)), false)), p.calendar().alarms(), p.calendar().notes())));
+        planted.put("event", swap(p, new CalendarPlan(plus(p.calendar().events(), RuleFixtures.event("Late", NOW.plus(Duration.ofDays(CalendarSurface.HORIZON_DAYS + 10)), false)), p.calendar().alarms(), p.calendar().notes())));
         for (Map.Entry<String, ContentPlan> e : planted.entrySet()) {
             List<Violation> found = ContentPlanValidator.check(e.getValue());
             assertEquals(Set.of("R-FUTURE"), ids(found), e.getKey() + ": " + found);
@@ -343,7 +343,7 @@ class ContentPlanValidatorTest {
         // a calendar entry may lie ahead, up to the horizon; past it is a contradiction
         ContentPlan p = plan(6);
         List<CalEvent> events = new ArrayList<>(p.calendar().events());
-        events.add(new CalEvent("Dentist", NOW.plus(Duration.ofDays(CalendarSurface.HORIZON_DAYS + 10)), false));
+        events.add(RuleFixtures.event("Dentist", NOW.plus(Duration.ofDays(CalendarSurface.HORIZON_DAYS + 10)), false));
         assertOnly("R-FUTURE", with(p, null, new CalendarPlan(events, p.calendar().alarms(), p.calendar().notes()), null, null, null));
     }
 
@@ -351,7 +351,7 @@ class ContentPlanValidatorTest {
     void upcomingAppointmentIsNoContradiction() {
         ContentPlan p = plan(6);
         List<CalEvent> events = new ArrayList<>(p.calendar().events());
-        events.add(new CalEvent("Dentist", NOW.plus(Duration.ofDays(CalendarSurface.HORIZON_DAYS - 1)), false));
+        events.add(RuleFixtures.event("Dentist", NOW.plus(Duration.ofDays(CalendarSurface.HORIZON_DAYS - 1)), false));
         assertTrue(ContentPlanValidator.check(with(p, null, new CalendarPlan(events, p.calendar().alarms(), p.calendar().notes()), null, null, null)).isEmpty());
     }
 
