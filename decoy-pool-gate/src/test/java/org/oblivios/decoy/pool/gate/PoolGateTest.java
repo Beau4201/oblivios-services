@@ -272,6 +272,18 @@ class PoolGateTest {
     }
 
     @Test
+    void theWriterRefusesAFormatTwoConversationInsteadOfLosingItsAnnotations() throws IOException {
+        PoolConversation c;
+        try (Reader in = new java.io.StringReader(good("ok", 2))) {
+            c = PoolReader.read(in).conversations().get(0);
+        }
+        PoolConversation annotated = new PoolConversation(c.id(), c.situation(), c.language(), c.group(), c.sides(), c.topics(),
+                c.requires(), c.mix(), c.messages(), 2, List.of());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> PoolWriter.write(annotated));
+        assertEquals(c.id(), PoolReader.read(new java.io.StringReader(PoolWriter.write(c))).conversations().get(0).id());
+    }
+
+    @Test
     void rejectListDropsItsIds() throws IOException {
         Path reject = Files.writeString(dir.resolve("reject.txt"), "b does not read as real\n\nzz not in the pool\n");
         Result r = gate(good("a", 1) + good("b", 2), "--reject", reject.toString());

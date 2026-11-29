@@ -10,7 +10,8 @@ import java.util.regex.Pattern;
 import org.oblivios.decoy.content.lang.LanguagePack;
 
 /**
- * The rules a pool conversation must meet (format version 1). A one-to-one conversation has two sides and 15 to 40
+ * The rules a pool conversation must meet (format versions 1 and 2; the annotations of format 2 are held to the rules of
+ * {@link #annotations}). A one-to-one conversation has two sides and 15 to 40
  * messages over days 0 to 2; a group has three to eight sides, a group kind and 15 to 60 messages over days 0 to 6, in
  * which the persona and at least two others write. Texts carry names, places and clubs only as slots, and no number,
  * address or link that could reach a real person.
@@ -18,6 +19,9 @@ import org.oblivios.decoy.content.lang.LanguagePack;
 public final class PoolSchema {
     /** A rule a conversation breaks; {@code message} is the index of the message, or -1 for the header. */
     record Problem(int message, String text) {}
+
+    /** The most annotations one conversation carries (format 2). */
+    static final int MAX_ANNOTATIONS = 200;
 
     private static final Pattern SITUATION = Pattern.compile("[a-z0-9-]+");
     private static final Pattern SLOT = Pattern.compile("\\{([^{}]*)}");
@@ -102,7 +106,72 @@ public final class PoolSchema {
             }
             text(m.text(), i, out);
         }
+        annotations(c, out);
         return out;
+    }
+
+    /**
+     * What the annotations (format 2) say about the conversation: the format and the count, a message that exists, a phrase
+     * that stands in its message, sides the conversation has, an event id once, a medium of an event that exists. Problems are
+     * reported on the header, with the number of the message in the text.
+     */
+    private static void annotations(PoolConversation c, List<Problem> out) {
+        if (c.format() != 1 && c.format() != 2) {
+            out.add(new Problem(-1, "format " + c.format() + " is neither 1 nor 2"));
+        } else if (c.format() == 1 && !c.annotations().isEmpty()) {
+            out.add(new Problem(-1, "annotations in a conversation of format 1"));
+        }
+        if (c.annotations().size() > MAX_ANNOTATIONS) {
+            out.add(new Problem(-1, c.annotations().size() + " annotations, the bound is " + MAX_ANNOTATIONS));
+        }
+        int sides = c.sides().size();
+        Set<String> events = new HashSet<>();
+        for (Annotation a : c.annotations()) {
+            if (a instanceof EventNote e && !events.add(e.id())) {
+                out.add(new Problem(-1, "annotation @" + e.message() + ": event id '" + e.id() + "' twice"));
+            }
+        }
+        for (Annotation a : c.annotations()) {
+            String at = "annotation @" + a.message() + " (" + a.getClass().getSimpleName() + "): ";
+            if (a.message() < 1 || a.message() > c.messages().size()) {
+                out.add(new Problem(-1, at + "the conversation has no message " + a.message()));
+                continue;
+            }
+            List<String> wrong = new ArrayList<>();
+            if (a instanceof TimeNote t) {
+                if (!c.messages().get(t.message() - 1).text().contains(t.phrase())) {
+                    wrong.add("the phrase '" + t.phrase() + "' is not in the message");
+                }
+            } else if (a instanceof PresenceNote p) {
+                side(p.side(), sides, wrong);
+            } else if (a instanceof EventNote e) {
+                if (e.by() != '\0') {
+                    side(e.by(), sides, wrong);
+                }
+                e.who().stream().filter(w -> w.length() == 1).forEach(w -> side(w.charAt(0), sides, wrong));
+            } else if (a instanceof ChangeNote ch) {
+                if (ch.who().length() == 1) {
+                    side(ch.who().charAt(0), sides, wrong);
+                }
+            } else if (a instanceof MoneyNote m) {
+                side(m.from(), sides, wrong);
+                if (m.to().length() == 1) {
+                    side(m.to().charAt(0), sides, wrong);
+                }
+            } else if (a instanceof MediaNote m) {
+                side(m.by(), sides, wrong);
+                if (!events.contains(m.event())) {
+                    wrong.add("no event '" + m.event() + "' in the conversation");
+                }
+            }
+            wrong.forEach(w -> out.add(new Problem(-1, at + w)));
+        }
+    }
+
+    private static void side(char letter, int sides, List<String> wrong) {
+        if (letter < 'A' || letter >= 'A' + sides) {
+            wrong.add("side " + letter + " is not a side of the conversation");
+        }
     }
 
     private static void text(String t, int i, List<Problem> out) {

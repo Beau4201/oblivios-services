@@ -7,9 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.StringReader;
+import java.time.DayOfWeek;
+import java.time.LocalTime;
+import java.time.Month;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.oblivios.decoy.content.chronicle.DayKind;
+import org.oblivios.decoy.content.chronicle.EventKind;
+import org.oblivios.decoy.content.chronicle.Trace;
 import org.oblivios.decoy.content.persona.PersonaProfile.Fact;
 import org.oblivios.decoy.content.persona.PersonaProfile.Gender;
 import org.oblivios.decoy.content.style.StyleVector.Register;
@@ -207,5 +214,180 @@ class PoolReaderTest {
         assertRejected(oneToOne("x", 15).replace(" mix=-", " mix=- colour=red"), "unknown key");
         assertRejected(oneToOne("x", 15).replace("sit=plan-a-drink", "sit=Plan_A"), "situation id");
         assertRejected(oneToOne("x", 15).replace("requires=CAR,DOG", "requires=CAR,UNICORN"), "unknown fact");
+    }
+
+    // ---- format 2 ----
+
+    private static final String FIRST = "morgen om kwart over drie haal ik hem op";
+
+    /** The school pick-up of the design. */
+    private static final String[] PICKUP = {
+        "@1 time \"morgen\" day=+1",
+        "@1 time \"kwart over drie\" day=+1 at=15:15",
+        "@1 event e1 FETCH_CHILD who=OWN_CHILD by=B where=SCHOOL day=+1 at=15:15 until=18:30",
+        "@1 days kind=SCHOOL_DAY",
+        "@3 presence B where=SCHOOL day=+1 until=14:00",
+        "@8 event e2 ACTIVITY who=OWN_CHILD day=+1 at=16:30"
+    };
+
+    /** One one-to-one conversation (language tag nl) of 15 messages, the first with the text {@code first}, then the annotation lines. */
+    private static String conv(String id, String first, String... notes) {
+        StringBuilder sb = new StringBuilder("#conv id=" + id + " sit=school-pickup lang=nl group=- rel=-/FRIEND age=30-39/30-39 "
+                + "gender=FEMALE/MALE reg=CASUAL/CASUAL topics=school requires=- mix=-\n");
+        for (int i = 0; i < 15; i++) {
+            sb.append(String.format("0 10:%02d %s %s%n", i, i % 2 == 0 ? "A" : "B", i == 0 ? first : "bericht " + i));
+        }
+        for (String n : notes) {
+            sb.append(n).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static String annotated(String id, String first, String... notes) {
+        return "#format 2\n" + conv(id, first, notes);
+    }
+
+    @Test
+    void readsAnnotatedConversation() {
+        PoolRead r = read(annotated("nl-1-1", FIRST, PICKUP));
+        assertEquals(List.of(), r.errors());
+        PoolConversation c = r.conversations().get(0);
+        assertEquals(2, c.format());
+        assertEquals(6, c.annotations().size());
+        assertEquals(new TimeNote(1, "morgen", 1, null), c.annotations().get(0));
+        assertEquals(new TimeNote(1, "kwart over drie", 1, LocalTime.of(15, 15)), c.annotations().get(1));
+        assertEquals(new EventNote(1, "e1", EventKind.FETCH_CHILD, List.of("OWN_CHILD"), 'B', "SCHOOL", 1, LocalTime.of(15, 15),
+                LocalTime.of(18, 30), Set.of()), c.annotations().get(2));
+        assertEquals(new DayNote(1, Set.of(DayKind.SCHOOL_DAY), Set.of(), Set.of()), c.annotations().get(3));
+        assertEquals(new PresenceNote(3, 'B', "SCHOOL", 1, null, LocalTime.of(14, 0)), c.annotations().get(4));
+        assertEquals(new EventNote(8, "e2", EventKind.ACTIVITY, List.of("OWN_CHILD"), '\0', null, 1, LocalTime.of(16, 30), null,
+                Set.of()), c.annotations().get(5));
+        assertEquals(15, c.messages().size());
+    }
+
+    @Test
+    void readsEveryKindOfAnnotation() {
+        PoolRead r = read(annotated("nl-1-1", FIRST,
+                "@1 event e1 MEETUP who=B,OWN_CHILD day=0 leaves=CALL,PAYMENT,APPOINTMENT,PARCEL,PHOTO",
+                "@2 days kind=WORKDAY,HOLIDAY weekdays=MON,FRI months=1,12",
+                "@2 role NAME_OTHER=COLLEAGUE",
+                "@2 change NEW_JOB who=A",
+                "@4 money slot=AMOUNT value=12.50 from=A to=B",
+                "@4 money slot=AMOUNT value=80 from=A to=BANK",
+                "@5 media PHOTO by=B event=e1"));
+        assertEquals(List.of(), r.errors());
+        List<Annotation> a = r.conversations().get(0).annotations();
+        assertEquals(new EventNote(1, "e1", EventKind.MEETUP, List.of("B", "OWN_CHILD"), '\0', null, 0, null, null,
+                Set.of(Trace.CALL, Trace.PAYMENT_SMS, Trace.CALENDAR, Trace.PARCEL_SMS, Trace.PHOTO)), a.get(0));
+        assertEquals(new DayNote(2, Set.of(DayKind.WORKDAY, DayKind.HOLIDAY), Set.of(DayOfWeek.MONDAY, DayOfWeek.FRIDAY),
+                Set.of(Month.JANUARY, Month.DECEMBER)), a.get(1));
+        assertEquals(new RoleNote(2, Slot.NAME_OTHER, Role.COLLEAGUE), a.get(2));
+        assertEquals(new ChangeNote(2, "NEW_JOB", "A"), a.get(3));
+        assertEquals(new MoneyNote(4, "12.50", 'A', "B"), a.get(4));
+        assertEquals(new MoneyNote(4, "80", 'A', "BANK"), a.get(5));
+        assertEquals(new MediaNote(5, MediaNote.Kind.PHOTO, 'B', "e1"), a.get(6));
+    }
+
+    @Test
+    void formatOneStillReads() {
+        PoolRead r = read(oneToOne("en-1-1", 15));
+        assertEquals(List.of(), r.errors());
+        assertEquals(1, r.conversations().get(0).format());
+        assertEquals(List.of(), r.conversations().get(0).annotations());
+        PoolRead stated = read("#format 1\n" + oneToOne("en-1-1", 15));
+        assertEquals(List.of(), stated.errors());
+        assertEquals(1, stated.conversations().get(0).format());
+    }
+
+    @Test
+    void anAnnotationInAFormatOneFileIsRefused() {
+        assertRejected(oneToOne("x", 15) + "@1 days kind=ANY\n", "an annotation without #format 2");
+        assertEquals(1, read("#format 3\n" + oneToOne("x", 15)).errors().size(), "an unknown format is one error");
+    }
+
+    @Test
+    void annotationOfAMissingMessageSkipsTheConversation() {
+        PoolRead r = read("#format 2\n" + conv("bad", FIRST, "@999 days kind=ANY") + conv("good", FIRST, "@1 days kind=ANY"));
+        assertEquals(List.of("good"), r.conversations().stream().map(PoolConversation::id).toList());
+        assertEquals(1, r.errors().size(), r.errors().toString());
+        assertTrue(r.errors().get(0).startsWith("line "), r.errors().get(0));
+        assertTrue(r.errors().get(0).contains("@999"), r.errors().get(0));
+        assertRejected(annotated("x", FIRST, "@0 days kind=ANY"), "message 0");
+    }
+
+    @Test
+    void timePhraseMustOccurInItsMessage() {
+        assertEquals(1, read(annotated("x", FIRST, "@1 time \"morgen\" day=+1")).conversations().size());
+        assertRejected(annotated("x", FIRST, "@1 time \"overmorgen\" day=+2"), "a phrase the message lacks");
+        assertRejected(annotated("x", FIRST, "@2 time \"morgen\" day=+1"), "a phrase of another message");
+        assertRejected(annotated("x", FIRST, "@1 time morgen day=+1"), "a phrase without quotes");
+    }
+
+    @Test
+    void unknownAnnotationKindIsAnError() {
+        assertRejected(annotated("x", FIRST, "@1 mood happy"), "unknown kind");
+        assertRejected(annotated("x", FIRST, "@1"), "no kind");
+        assertRejected(annotated("x", FIRST, "@1 days kind=ANY colour=red"), "unknown key");
+        assertRejected(annotated("x", FIRST, "@1 days kind=NEVER"), "unknown day kind");
+        assertRejected(annotated("x", FIRST, "@1 event e1 PARTY day=0"), "unknown event kind");
+        assertRejected(annotated("x", FIRST, "@1 event e1 MEETUP"), "no day");
+        assertRejected(annotated("x", FIRST, "@1 event e1 MEETUP day=0 leaves=PIGEON"), "unknown trace word");
+        assertRejected(annotated("x", FIRST, "@1 presence B where=MOON day=0"), "unknown place");
+        assertRejected(annotated("x", FIRST, "@1 role PLACE_CAFE=COLLEAGUE"), "a role for a place slot");
+        assertRejected(annotated("x", FIRST, "@1 change RETIRE who=A"), "unknown change");
+        assertRejected(annotated("x", FIRST, "@1 money slot=AMOUNT value=1,5 from=A to=B"), "a decimal with a comma");
+        assertRejected(annotated("x", FIRST, "@1 time \"morgen\" day=+1 at=25:00"), "a time outside the day");
+        assertRejected(annotated("x", FIRST, "@1 time \"morgen\" day=+1 day=+2"), "a key twice");
+        assertRejected(annotated("x", FIRST, "@1 time \"morgen\" day=+9999"), "a day offset out of bounds");
+    }
+
+    @Test
+    void aMessageAfterAnAnnotationIsRefused() {
+        assertRejected(annotated("x", FIRST, "@1 days kind=ANY", "0 11:00 A te laat"), "a message after the annotations");
+    }
+
+    @Test
+    void oversizedLineIsRefused() {
+        String huge = "@1 days kind=" + "ANY,".repeat(250_000) + "ANY";
+        assertTrue(huge.length() > 1_000_000, "the line is over a million characters");
+        PoolRead r = read("#format 2\n" + conv("huge", FIRST, huge) + conv("next", FIRST, "@1 days kind=ANY"));
+        assertEquals(List.of("next"), r.conversations().stream().map(PoolConversation::id).toList());
+        assertEquals(1, r.errors().size(), r.errors().toString());
+        assertTrue(r.errors().get(0).startsWith("line "), r.errors().get(0));
+    }
+
+    @Test
+    void anAnnotationLineIsAtMostOneThousandCharacters() {
+        String thousand = "@1 days kind=" + "ANY,".repeat(246) + "ANY";
+        String over = "@1 days kind=" + "ANY,".repeat(239) + "SCHOOL_DAY,SCHOOL_DAY,SCHOOL_DAY";
+        assertEquals(1000, thousand.length());
+        assertEquals(1001, over.length());
+        assertEquals(1, read(annotated("x", FIRST, thousand)).conversations().size());
+        assertRejected(annotated("x", FIRST, over), "1001 characters");
+    }
+
+    @Test
+    void tooManyAnnotationsAreRefused() {
+        String[] notes = new String[201];
+        Arrays.fill(notes, "@1 days kind=ANY");
+        assertRejected(annotated("x", FIRST, notes), "201 annotations");
+        assertEquals(1, read(annotated("x", FIRST, Arrays.copyOf(notes, 200))).conversations().size());
+    }
+
+    @Test
+    void badIdIsRefused() {
+        assertEquals(1, read(annotated("x", FIRST, "@1 event a1b2c3d4e5f6 MEETUP day=0")).conversations().size());
+        assertRejected(annotated("x", FIRST, "@1 event E1 MEETUP day=0"), "an upper case id");
+        assertRejected(annotated("x", FIRST, "@1 event a-b MEETUP day=0"), "a hyphen");
+        assertRejected(annotated("x", FIRST, "@1 event a1b2c3d4e5f6g MEETUP day=0"), "13 characters");
+        assertRejected(annotated("x", FIRST, "@1 event e1 MEETUP day=0", "@2 event e1 MEETUP day=0"), "an id twice");
+    }
+
+    @Test
+    void referencesMustResolve() {
+        assertRejected(annotated("x", FIRST, "@1 media PHOTO by=B event=e9"), "a media note of an event that does not exist");
+        assertRejected(annotated("x", FIRST, "@1 presence F where=HOME day=0"), "a side the conversation lacks");
+        assertRejected(annotated("x", FIRST, "@1 event e1 MEETUP who=F day=0"), "a who that is no side");
+        assertRejected(annotated("x", FIRST, "@1 money slot=AMOUNT value=5 from=A to=F"), "a payee that is no side");
     }
 }

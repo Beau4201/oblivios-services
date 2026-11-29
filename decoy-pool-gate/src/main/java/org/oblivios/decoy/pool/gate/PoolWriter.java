@@ -14,6 +14,10 @@ final class PoolWriter {
     private PoolWriter() {}
 
     static String write(PoolConversation c) {
+        if (c.format() != 1) {
+            // shortcut: the annotations of format 2 would be lost silently, Task 24 writes them
+            throw new IllegalArgumentException(c.id() + ": the writer knows format 1 only");
+        }
         StringBuilder sb = new StringBuilder("#conv id=").append(c.id())
                 .append(" sit=").append(c.situation())
                 .append(" lang=").append(c.language())
