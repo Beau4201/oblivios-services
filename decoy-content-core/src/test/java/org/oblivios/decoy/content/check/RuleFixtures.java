@@ -366,6 +366,11 @@ public final class RuleFixtures {
         return smsThread(address, null, List.of(sms(ago(3, 0), true, body, null)), List.of());
     }
 
+    /** A read mail of the inbox with no attachment. */
+    public static MailMessage mail(String from, String subject, String body, Instant date, Origin origin) {
+        return new MailMessage(from, subject, body, date, MailMessage.MailFolder.INBOX, true, List.of(), origin);
+    }
+
     /** A read message, sent a moment before it came when it is incoming. */
     public static SmsMessage sms(Instant at, boolean incoming, String body, String from) {
         return new SmsMessage(at, incoming ? at.minusSeconds(2) : at, incoming, body, true, from,
@@ -479,8 +484,8 @@ public final class RuleFixtures {
                 CallType.OUTGOING)), List.of()))));
         CASES.put("R-WIFI-PLACE", () -> planted(with(bare(), new NetworkPlan(List.of(new WifiNetwork("Nowhere", new Place("Elsewhere", 10.0, 10.0,
                 PlaceKind.CAFE), ago(50, 0))), List.of()))));
-        CASES.put("R-MAIL-AGE", () -> planted(with(bare(), new MailPlan(List.of(new MailMessage("Example", "Old", "old",
-                base().timeline().phoneStart().minus(Duration.ofDays(30)))), Optional.empty()))));
+        CASES.put("R-MAIL-AGE", () -> planted(with(bare(), new MailPlan(List.of(mail("Example", "Old", "old",
+                base().timeline().phoneStart().minus(Duration.ofDays(30)), Origin.world("self"))), Optional.empty()))));
         CASES.put("R-REQUIRES", () -> {
             Persona p = persona(b -> b.transport(Transport.BIKE));
             return planted(with(bare(p), conversation("c1", Set.of(Fact.CAR), true, "hello")));

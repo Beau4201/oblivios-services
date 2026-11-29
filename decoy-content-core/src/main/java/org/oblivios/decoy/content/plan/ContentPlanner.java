@@ -15,6 +15,7 @@ import org.oblivios.decoy.content.bundle.BundlePicker;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.chronicle.ChronicleBuilder;
 import org.oblivios.decoy.content.data.DataSet;
+import org.oblivios.decoy.content.data.MailTexts;
 import org.oblivios.decoy.content.Draws;
 import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.SetupInputs;
@@ -119,7 +120,8 @@ public final class ContentPlanner {
         versions.put("bundle", bundle.id() + " " + digest(List.of(bundle)));
         return new ContentPlan(persona, world, chronicle, timeline, people, calendar, travel, DeviceSurface.generate(ctx), NetworkSurface.generate(ctx),
                 UsageSurface.generate(ctx), AppsSurface.generate(ctx), BrowserSurface.generate(ctx), VaultSurface.generate(ctx),
-                TracesSurface.generate(ctx), media, MailSurface.generate(persona, timeline, pack, setup.probe(), draws), styles,
+                TracesSurface.generate(ctx), media, MailSurface.generate(persona, world, chronicle, pack,
+                        MailTexts.of(pack, LanguagePack.forService(pack, persona.language()).tag()), setup.probe(), draws), styles,
                 conversations, picked.reserve(), warnings, versions, setup.simNumber());
     }
 

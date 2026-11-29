@@ -18,7 +18,7 @@ import java.util.Set;
 public final class DataPack implements CountryPack {
     private static final Set<String> KEYS = Set.of(
             "code", "language", "family.child", "family.married", "senders.BANK", "senders.PARCEL",
-            "senders.OPERATOR", "senders.SHOP", "senders.SHOP.online", "supermarkets", "senders.GLOBAL", "holidays", "wifi", "amount",
+            "senders.OPERATOR", "senders.SHOP", "senders.TRANSPORT", "senders.SHOP.online", "supermarkets", "senders.GLOBAL", "holidays", "wifi", "amount",
             "mms.groups", "sites.GLOBAL", "sites.LOCAL");
     private static final String SENDER_ID = "sender.id.";
 

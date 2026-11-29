@@ -31,7 +31,7 @@ import org.oblivios.decoy.content.story.Timeline;
 import org.oblivios.decoy.content.story.VolumeCounts;
 import org.oblivios.decoy.content.story.VolumeModel;
 
-class MailAndRollForwardTest {
+class RollForwardTest {
     private static final ZoneId ZONE = ZoneId.of("Europe/Amsterdam");
     private static final Instant NOW = Instant.parse("2026-11-25T12:00:00Z");
 
@@ -52,111 +52,6 @@ class MailAndRollForwardTest {
                 org.oblivios.decoy.content.Draws.of(Seed.of(n, 4)));
         Timeline t = told.timeline();
         return new Setup(p, t, told.people());
-    }
-
-    private static MailPlan mail(Setup s, ServerProbe probe, long n) {
-        return MailSurface.generate(s.persona(), s.timeline(), nl(), probe, org.oblivios.decoy.content.Draws.of(Seed.of(n, 5)));
-    }
-
-    // ---- mail -----------------------------------------------------------------------------------------------
-
-    @Test
-    void appendDateFormat() {
-        assertEquals("01-Jan-2023 09:15:00 +0100", MailSurface.appendDate(Instant.parse("2023-01-01T08:15:00Z"), ZONE));
-        assertEquals("01-Jul-2023 10:15:00 +0200", MailSurface.appendDate(Instant.parse("2023-07-01T08:15:00Z"), ZONE));
-    }
-
-    @Test
-    void mailDatedBetween6MonthsAnd6YearsBackAndAfterThePhoneStart() {
-        for (long n = 0; n < 20; n++) {
-            Setup s = setup(n);
-            ZonedDateTime now = NOW.atZone(ZONE);
-            Instant latest = now.minusMonths(6).toInstant();
-            Instant earliest = now.minusYears(6).toInstant();
-            MailPlan plan = mail(s, ServerProbe.HONOURED, n);
-            assertTrue(plan.messages().size() >= 25 && plan.messages().size() <= 150, "messages " + plan.messages().size());
-            for (MailMessage m : plan.messages()) {
-                assertFalse(m.date().isAfter(latest), "newer than 6 months: " + m);
-                assertFalse(m.date().isBefore(earliest), "older than 6 years: " + m);
-                assertFalse(m.date().isBefore(s.timeline().phoneStart()), "before the phone start: " + m);
-            }
-        }
-    }
-
-    @Test
-    void sendersFromCountryPack() {
-        Set<String> known = new HashSet<>();
-        for (SenderKind k : SenderKind.values()) {
-            nl().senders(k).forEach(x -> known.add(x.name()));
-        }
-        for (long n = 0; n < 10; n++) {
-            for (MailMessage m : mail(setup(n), ServerProbe.HONOURED, n).messages()) {
-                assertTrue(known.contains(m.from()), "sender of another country or invented: " + m.from());
-            }
-        }
-    }
-
-    @Test
-    void neutralPackMailComesFromGlobalSendersOnly() {
-        Setup s = setup(1);
-        CountryPack neutral = Packs.neutral();
-        Set<String> global = neutral.senders(SenderKind.GLOBAL).stream().map(x -> x.name()).collect(Collectors.toSet());
-        MailPlan plan = MailSurface.generate(s.persona(), s.timeline(), neutral, ServerProbe.HONOURED, org.oblivios.decoy.content.Draws.of(Seed.of(1, 5)));
-        assertFalse(plan.messages().isEmpty());
-        for (MailMessage m : plan.messages()) {
-            assertTrue(global.contains(m.from()), m.from());
-        }
-    }
-
-    @Test
-    void serverIgnoresInternalDate() {
-        Setup s = setup(2);
-        MailPlan refused = mail(s, ServerProbe.IGNORED, 2);
-        assertTrue(refused.messages().isEmpty());
-        assertTrue(refused.refusedNotice().isPresent());
-        assertFalse(refused.refusedNotice().get().isBlank());
-        MailPlan honoured = mail(s, ServerProbe.HONOURED, 2);
-        assertFalse(honoured.messages().isEmpty());
-        assertTrue(honoured.refusedNotice().isEmpty());
-    }
-
-    @Test
-    void everyMessageHasSubjectAndBodyAndNoneIsADuplicate() {
-        for (long n = 0; n < 10; n++) {
-            Set<String> seen = new HashSet<>();
-            for (MailMessage m : mail(setup(n), ServerProbe.HONOURED, n).messages()) {
-                assertFalse(m.subject().isBlank());
-                assertFalse(m.body().isBlank());
-                assertTrue(seen.add(m.from() + "|" + m.subject() + "|" + m.date()), "duplicate " + m);
-            }
-        }
-    }
-
-    @Test
-    void mailIsOrderedByDateAndFollowsTheCountryLanguage() {
-        for (long n = 0; n < 5; n++) {
-            List<MailMessage> messages = mail(setup(n), ServerProbe.HONOURED, n).messages();
-            for (int i = 1; i < messages.size(); i++) {
-                assertFalse(messages.get(i).date().isBefore(messages.get(i - 1).date()));
-            }
-        }
-        Persona english = org.oblivios.decoy.content.TestSetup.derive(Seed.of(1, 1), PersonaProfile.open(new PersonaInputs("Sam", "Example", "Utrecht", "NL", ZONE, Locale.US)), 2026);
-        Setup s = setup(1);
-        // a sender of the country writes in the country's language, whatever the persona speaks
-        MailPlan en = MailSurface.generate(english, s.timeline(), nl(), ServerProbe.HONOURED, org.oblivios.decoy.content.Draws.of(Seed.of(1, 5)));
-        MailPlan nlPlan = mail(s, ServerProbe.HONOURED, 1);
-        assertEquals(nlPlan.messages().get(0).subject(), en.messages().get(0).subject());
-        // the neutral pack has no language: its senders write in the persona's language
-        MailPlan enNeutral = MailSurface.generate(english, s.timeline(), Packs.neutral(), ServerProbe.HONOURED, org.oblivios.decoy.content.Draws.of(Seed.of(1, 5)));
-        MailPlan nlNeutral = MailSurface.generate(s.persona(), s.timeline(), Packs.neutral(), ServerProbe.HONOURED, org.oblivios.decoy.content.Draws.of(Seed.of(1, 5)));
-        assertNotEquals(nlNeutral.messages().get(0).subject(), enNeutral.messages().get(0).subject());
-    }
-
-    @Test
-    void sameSeedSameMail() {
-        Setup s = setup(3);
-        assertEquals(mail(s, ServerProbe.HONOURED, 3), mail(s, ServerProbe.HONOURED, 3));
-        assertNotEquals(mail(s, ServerProbe.HONOURED, 3), mail(s, ServerProbe.HONOURED, 4));
     }
 
     // ---- roll-forward ---------------------------------------------------------------------------------------

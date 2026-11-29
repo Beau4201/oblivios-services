@@ -321,7 +321,7 @@ class ContentPlanValidatorTest {
                 "doc:scan", null, 0, 0, false, null, null, null, Set.of())), p.media().warnings())));
         planted.put("added", swap(p, new MediaPlan(plus(p.media().items(), new MediaItem(MediaKind.DOCUMENT, "Scan_b.pdf", NOW.minus(Duration.ofDays(1)), late,
                 "doc:scan", null, 0, 0, false, null, null, null, Set.of())), p.media().warnings())));
-        planted.put("mail", swap(p, new MailPlan(plus(p.mail().messages(), new MailMessage("ING", "Future", "x", late)), p.mail().refusedNotice())));
+        planted.put("mail", swap(p, new MailPlan(plus(p.mail().messages(), RuleFixtures.mail("ING", "Future", "x", late, Origin.world("self"))), p.mail().refusedNotice())));
         planted.put("wifi", swap(p, new NetworkPlan(plus(p.network().wifi(), new WifiNetwork("Late", p.timeline().places().get(0), late)), p.network().bluetooth())));
         planted.put("bluetooth", swap(p, new NetworkPlan(p.network().wifi(), plus(p.network().bluetooth(), new BluetoothPair("Car", "02:00:00:00:00:01", late)))));
         planted.put("usage session", swap(p, new UsagePlan(plus(p.usage().sessions(), new UsageSession(late, 5, "org.example.chat")), p.usage().lastUsed())));
@@ -359,7 +359,7 @@ class ContentPlanValidatorTest {
     void mailBeforePhoneStart() {
         ContentPlan p = plan(7);
         List<MailMessage> messages = new ArrayList<>(p.mail().messages());
-        messages.add(0, new MailMessage("ING", "Old", "old", p.timeline().phoneStart().minus(Duration.ofDays(30))));
+        messages.add(0, RuleFixtures.mail("ING", "Old", "old", p.timeline().phoneStart().minus(Duration.ofDays(30)), Origin.world("self")));
         assertOnly("R-MAIL-AGE", with(p, null, null, null, null, new MailPlan(messages, p.mail().refusedNotice())));
     }
 

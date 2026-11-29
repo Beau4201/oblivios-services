@@ -30,8 +30,9 @@ import org.oblivios.decoy.content.surface.SmsThread;
  * {@code S-CAUSE}: a code without a log-in, a parcel without an order, a receipt without a purchase. In the story, a
  * trace on an event that cannot leave it; in the views, a text of a parcel carrier without a delivery of that carrier
  * within 2 days, a text with a code of 6 digits without a log-in of that sender in the 10 minutes before, and a mail of
- * a shop without an order or payment there in the day before. A view item names no event yet, so it is matched by its
- * sender and time; the spans and what counts as a code are {@code [assumption]}. One violation per kind of fault.
+ * a shop without an order or payment there in the day before, unless it names an earlier order of that shop as its
+ * cause (a newsletter to a customer). A text item names no event yet, so it is matched by its sender and time; the
+ * spans and what counts as a code are {@code [assumption]}. One violation per kind of fault.
  */
 public final class SCause implements OriginRule {
     private static final Duration PARCEL = Duration.ofDays(2);
@@ -91,7 +92,11 @@ public final class SCause implements OriginRule {
             }
         }
         for (MailMessage m : v.mail().messages()) {
-            if (shops.contains(m.from()) && events.stream()
+            // a newsletter names the first order of its shop as its cause; a receipt has its purchase in the day before
+            Event cause = m.origin().kind() == Origin.Kind.EVENT ? byId.get(m.origin().id()) : null;
+            boolean customer = cause != null && cause.kind() == EventKind.ORDER && m.from().equals(cause.company())
+                    && cause.start().isBefore(m.date());
+            if (shops.contains(m.from()) && !customer && events.stream()
                     .noneMatch(e -> (e.kind() == EventKind.ORDER || e.kind() == EventKind.PAYMENT)
                             && of(e, m.from(), m.date().minus(RECEIPT_AFTER), m.date()))) {
                 fault(faults, "mails of a shop without a purchase", m.from() + " at " + m.date());

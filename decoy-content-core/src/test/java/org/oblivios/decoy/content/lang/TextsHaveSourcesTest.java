@@ -36,14 +36,7 @@ class TextsHaveSourcesTest {
     private static Set<String> handWritten() {
         Set<String> out = new TreeSet<>();
         List<String> language = new ArrayList<>(List.of("browser.paths", "device.keyboard.layouts", "device.keyboard.words",
-                "device.name", "mail.closing", "mail.greeting", "place.cafe", "place.home",
-                "place.supermarket", "place.work", "wifi.guest"));
-        for (String sender : List.of("BANK", "OPERATOR", "PARCEL", "SHOP", "GLOBAL")) {
-            for (int n = 1; n <= 3; n++) {
-                language.add("mail." + sender + "." + n + ".subject");
-                language.add("mail." + sender + "." + n + ".body");
-            }
-        }
+                "device.name", "place.cafe", "place.home", "place.supermarket", "place.work", "wifi.guest"));
         for (String tag : List.of("en", "nl")) {
             language.forEach(k -> out.add("lang/" + tag + ".properties#" + k));
         }

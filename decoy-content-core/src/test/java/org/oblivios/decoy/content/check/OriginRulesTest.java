@@ -126,7 +126,7 @@ class OriginRulesTest {
     void aReceiptWithoutAPurchaseIsReported() {
         Instant at = ago(3, 0);
         String shop = sender(SenderKind.SHOP);
-        MailPlan mail = new MailPlan(List.of(new MailMessage(shop, "s", "b", at)), Optional.empty());
+        MailPlan mail = new MailPlan(List.of(RuleFixtures.mail(shop, "s", "b", at, Origin.world("self"))), Optional.empty());
         assertEquals(1, count(with(bare(), chronicle(), mail), "S-CAUSE"));
         Event order = caused("order", EventKind.ORDER, at.minusSeconds(90), shop, Origin.world("self"), Trace.MAIL);
         assertEquals(0, count(with(bare(), chronicle(order), mail), "S-CAUSE"));

@@ -44,6 +44,7 @@ class CodeHoldsNoTextTest {
             "origin", "self", "work", "family", "pet", ".birth", ".label", ".percent", "addressed", "background", "given",
             "phone", "used", " born ", ": no family name beside one", ": no free given name for ",
             "title", "start", "end", "description", "recurrence", "time", "label", "created", "edited", "text",
+            "from", "subject", "body", "date", "folder",
             // the rule of a yearly entry, as the store keeps it, and the prefix of the bundle kind of an activity
             "FREQ=YEARLY", "CALENDAR_",
             // formats, file extensions and an alphabet
