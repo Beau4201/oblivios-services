@@ -3,52 +3,74 @@ package org.oblivios.decoy.content.surface;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.random.RandomGenerator;
+import java.util.Set;
+import org.oblivios.decoy.content.chronicle.Chronicle;
+import org.oblivios.decoy.content.chronicle.Event;
+import org.oblivios.decoy.content.chronicle.Trace;
+import org.oblivios.decoy.content.origin.Origin;
 
-/** The usage trail Android keeps: sessions of the last 28 days, a few after midnight, none in the small hours. */
+/**
+ * The usage trail Android keeps, as a view of the chronicle: one stay in an app behind each event that has the persona
+ * use one (a call, a message, a photo, a page, a booking made on an app the owner picked), in the days the platform
+ * keeps. No stay without an event, so no time lies in a sleep or at a place the story does not hold. The length is the
+ * span of the event, between {@value #MIN_SECONDS} and {@value #MAX_SECONDS} seconds {@code [assumption]}; an event
+ * longer than {@link #MAX_EVENT} (a trip, a working day) opens an app at no known moment and makes none.
+ */
 public final class UsageSurface {
-    private static final int WINDOW_DAYS = 28;
+    /** The days of usage the platform keeps. */
+    public static final int WINDOW_DAYS = 28;
+    public static final Duration MAX_EVENT = Duration.ofHours(2);
+    static final int MIN_SECONDS = 10;
+    static final int MAX_SECONDS = 900;
 
     private UsageSurface() {}
 
-    public static UsagePlan generate(SurfaceContext ctx) {
-        RandomGenerator r = ctx.draws().stream("usage");
-        List<String> packages = SystemApps.usable(ctx);
-        Instant windowStart = ctx.now().minus(Duration.ofDays(WINDOW_DAYS));
-        if (windowStart.isBefore(ctx.timeline().phoneStart())) {
-            windowStart = ctx.timeline().phoneStart();
-        }
-        long days = Math.max(1, Duration.between(windowStart, ctx.now()).toDays());
-        int count = (int) Math.max(40, days * (25 + r.nextInt(30)));
-        List<UsageSession> sessions = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            boolean lateNight = r.nextInt(100) < 3; // after midnight, never between 02:00 and 05:00
-            LocalTime earliest = lateNight ? LocalTime.of(0, 0) : ctx.timeline().wakeTime();
-            LocalTime latest = lateNight ? LocalTime.of(1, 30) : LocalTime.of(23, 59);
-            Instant start = Events.randomInstant(r, windowStart, ctx.now(), ctx.timeline().zone(), earliest, latest);
-            String pkg = packages.get((int) Math.min(packages.size() - 1, Math.abs(r.nextGaussian()) * packages.size() / 2.5));
-            sessions.add(new UsageSession(start, 1 + (int) Math.min(40, Math.abs(r.nextGaussian()) * 8), pkg));
-        }
-        sessions.sort(Comparator.comparing(UsageSession::start));
+    /** The first moment the trail holds: the days kept by the platform, and never before the phone was started. */
+    public static Instant windowStart(Chronicle chronicle) {
+        Instant kept = chronicle.now().minus(Duration.ofDays(WINDOW_DAYS));
+        return kept.isBefore(chronicle.phoneStart()) ? chronicle.phoneStart() : kept;
+    }
 
+    /** Whether the event is one that leaves a stay in the trail. */
+    public static boolean leavesStay(Event e, Chronicle chronicle) {
+        return !e.start().isBefore(windowStart(chronicle)) && !e.start().isAfter(chronicle.now())
+                && Duration.between(e.start(), e.end()).compareTo(MAX_EVENT) <= 0;
+    }
+
+    /** The packages that an event opens: those of its traces, and the picked app of the site it logs in to. */
+    public static Set<String> opened(Event e, List<AppSpec> picked) {
+        Set<String> pkgs = new LinkedHashSet<>();
+        for (Trace t : EnumSet.copyOf(e.traces().isEmpty() ? EnumSet.noneOf(Trace.class) : e.traces())) {
+            SystemApps.opens(t).ifPresent(pkgs::add);
+        }
+        picked.stream().filter(a -> a.domain().equals(e.site())).forEach(a -> pkgs.add(a.pkg()));
+        return pkgs;
+    }
+
+    public static UsagePlan generate(Chronicle chronicle, List<AppSpec> picked) {
+        List<UsageSession> sessions = new ArrayList<>();
+        for (Event e : chronicle.events()) {
+            if (!leavesStay(e, chronicle)) {
+                continue;
+            }
+            int seconds = (int) Math.max(MIN_SECONDS, Math.min(MAX_SECONDS, Duration.between(e.start(), e.end()).toSeconds()));
+            for (String pkg : opened(e, picked)) {
+                sessions.add(new UsageSession(e.start(), seconds, pkg, Origin.event(e.id())));
+            }
+        }
+        sessions.sort(Comparator.comparing(UsageSession::start).thenComparing(UsageSession::pkg)
+                .thenComparing(s -> s.origin().id()));
         Map<String, Instant> lastUsed = new LinkedHashMap<>();
         for (UsageSession s : sessions) {
             lastUsed.merge(s.pkg(), s.start(), (a, b) -> a.isAfter(b) ? a : b);
         }
-        for (String pkg : packages) {
-            lastUsed.computeIfAbsent(pkg, p -> windowStart(ctx, r)); // not used in the window: used before it
-        }
         return new UsagePlan(sessions, lastUsed);
-    }
-
-    private static Instant windowStart(SurfaceContext ctx, RandomGenerator r) {
-        Instant before = ctx.now().minus(Duration.ofDays(WINDOW_DAYS + 1L + r.nextInt(60)));
-        return before.isBefore(ctx.timeline().phoneStart()) ? ctx.timeline().phoneStart() : before;
     }
 }

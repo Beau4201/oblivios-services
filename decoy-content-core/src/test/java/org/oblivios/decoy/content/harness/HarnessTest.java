@@ -27,7 +27,7 @@ public class HarnessTest {
     public static final Set<String> MUST_PASS = union(ContentPlanValidator.RULES, Set.of("N-GENDER", "N-COHORT",
             "N-FAMILY", "N-BACKGROUND", "N-LABEL", "N-DISTINCT", "S-PHYSICAL", "O-PRESUMES", "G-SPREAD", "T-DAY-KIND",
             "C-CALLS", "C-VOLUME", "N-SHARE", "N-RHYTHM", "N-BURST", "N-CALLSHAPE",
-            "F-PRESUMES", "S-ONE", "S-CAUSE", "B-ADDRESS", "E-STALE", "H-HARDWARE", "G-PLATFORM"));
+            "F-PRESUMES", "S-ONE", "S-CAUSE", "B-ADDRESS", "E-STALE", "H-HARDWARE", "G-PLATFORM", "V-VERSION", "T-USAGE", "G-SIGNATURE"));
 
     private static Set<String> union(Set<String> a, Set<String> b) {
         Set<String> out = new HashSet<>(a);
@@ -37,7 +37,7 @@ public class HarnessTest {
 
     /** Read from the first run on 2026-11-26: 32 plans built, 8 refused, each of these rules in at least one plan. */
     static final Set<String> KNOWN_FAILING = Set.of("C-CLOSENESS", "G-CLOCK", "G-ORIGIN", "N-NUMBER",
-            "G-SIGNATURE", "M-RAW", "T-AWAY", "T-ASLEEP", "T-ONE-PLACE", "G-TIDY");
+            "M-RAW", "T-AWAY", "T-ASLEEP", "T-ONE-PLACE", "G-TIDY");
     private static final List<PoolConversation> POOL = TestPool.random(5000, Seed.of(17, 17));
     private static Report forty;
 

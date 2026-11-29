@@ -7,150 +7,155 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import org.oblivios.decoy.content.persona.PersonaProfile;
+import org.oblivios.decoy.content.DeviceFacts;
+import org.oblivios.decoy.content.Draws;
 import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.PersonaInputs;
 import org.oblivios.decoy.content.Seed;
+import org.oblivios.decoy.content.TestSetup;
+import org.oblivios.decoy.content.chronicle.Chronicle;
+import org.oblivios.decoy.content.chronicle.Event;
+import org.oblivios.decoy.content.chronicle.Trace;
 import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.country.Packs;
+import org.oblivios.decoy.content.origin.Origin;
+import org.oblivios.decoy.content.persona.PersonaProfile;
 import org.oblivios.decoy.content.story.MonthCount;
-import org.oblivios.decoy.content.story.Place;
-import org.oblivios.decoy.content.story.Timeline;
 import org.oblivios.decoy.content.story.VolumeCounts;
 import org.oblivios.decoy.content.story.VolumeModel;
 
+/** Task 22: the apps, the usage trail and the notifications as views of the chronicle. */
 class TraceSurfacesTest {
     private static final Instant NOW = Instant.parse("2026-11-25T12:00:00Z");
     private static final ZoneId ZONE = ZoneId.of("Europe/Amsterdam");
+    private static final String MESSAGING = "com.android.messaging";
+    private static final String CALENDAR = "com.android.calendar";
+    private static final List<AppSpec> PICKED = List.of(new AppSpec("org.example.chat", "chat.example.org", true),
+            new AppSpec("org.example.shop", "shop.example.org", true), new AppSpec("org.example.notes", "notes.example.org", false));
+    /** Values as the image holds them: a version for two of the three picked apps, strings for two of the notifying apps. */
+    private static final DeviceFacts FACTS = new DeviceFacts("Test Phone", "Test Phone",
+            Map.of("org.example.chat", "3.1.4", "org.example.shop", "1.0.2"), List.of("Tone"), "Tone",
+            Map.of(MESSAGING, List.of("String A", "String B"), CALENDAR, List.of("String C")), Map.of(), 1080, 2400);
 
     private static CountryPack nl() {
         return Packs.forDevice("NL", ZONE, Locale.ROOT).pack();
     }
 
-    private static SurfaceContext ctx(long n, String currentSsid) {
-        Persona p = org.oblivios.decoy.content.TestSetup.derive(Seed.of(n, 1), PersonaProfile.open(new PersonaInputs("Sam", "Example", "Utrecht", "NL", ZONE, Locale.forLanguageTag("nl-NL"))), 2026);
+    private static TestSetup.Told told(long n) {
+        Persona p = TestSetup.derive(Seed.of(n, 1), PersonaProfile.open(new PersonaInputs("Sam", "Example", "Utrecht", "NL", ZONE,
+                Locale.forLanguageTag("nl-NL"))), 2026);
         List<MonthCount> months = new ArrayList<>();
         for (int i = 0; i < 30; i++) {
             months.add(new MonthCount(YearMonth.of(2026, 10).minusMonths(29 - i), 60 + i * 5, 10, 8, 1_000_000L));
         }
-        org.oblivios.decoy.content.TestSetup.Told told = org.oblivios.decoy.content.TestSetup.tell(p,
-                VolumeModel.fromCounts(new VolumeCounts(months), org.oblivios.decoy.content.Draws.of(Seed.of(n, 2))), nl(), NOW, org.oblivios.decoy.content.Draws.of(Seed.of(n, 3)),
-                org.oblivios.decoy.content.Draws.of(Seed.of(n, 4)));
-        Timeline t = told.timeline();
-        People people = told.people();
-        List<AppSpec> apps = List.of(new AppSpec("org.example.chat", "chat.example.org", true),
-                new AppSpec("org.example.shop", "shop.example.org", true), new AppSpec("org.example.notes", "notes.example.org", false));
-        return new SurfaceContext(p, t, people, nl(), apps, currentSsid, NOW, org.oblivios.decoy.content.Draws.of(Seed.of(n, 5)));
+        return TestSetup.tell(p, VolumeModel.fromCounts(new VolumeCounts(months), Draws.of(Seed.of(n, 2))), nl(), NOW,
+                Draws.of(Seed.of(n, 3)), Draws.of(Seed.of(n, 4)));
     }
 
     @Test
-    void appInstallDatesAreOneRestoreDay() {
+    void versionsAreReadFromTheDevice() {
+        AppsPlan plan = AppsSurface.generate(told(1).world(), PICKED, FACTS);
+        assertEquals(2, plan.apps().size());
+        plan.apps().forEach(a -> assertEquals(FACTS.appVersions().get(a.pkg()), a.version(), a.pkg()));
+    }
+
+    @Test
+    void noVersionNoEntry() {
+        AppsPlan plan = AppsSurface.generate(told(1).world(), PICKED, FACTS);
+        assertFalse(plan.apps().stream().anyMatch(a -> a.pkg().equals("org.example.notes")), "the image holds no version of it");
+    }
+
+    @Test
+    void everyActionHasItsAppSession() {
+        int actions = 0;
         for (long n = 0; n < 15; n++) {
-            SurfaceContext c = ctx(n, "x");
-            AppsPlan plan = AppsSurface.generate(c);
-            LocalDate day = LocalDate.ofInstant(c.now(), ZONE);
-            for (AppEntry a : plan.apps()) {
-                assertEquals(day, LocalDate.ofInstant(a.installed(), ZONE), a.pkg());
-                assertFalse(a.installed().isAfter(c.now()));
-            }
-        }
-    }
-
-    @Test
-    void appsOnlyFromTakeoverList() {
-        SurfaceContext c = ctx(1, "x");
-        Set<String> allowed = new HashSet<>();
-        c.apps().forEach(a -> allowed.add(a.pkg()));
-        AppsPlan plan = AppsSurface.generate(c);
-        assertEquals(allowed.size(), plan.apps().size());
-        plan.apps().forEach(a -> assertTrue(allowed.contains(a.pkg()), a.pkg()));
-    }
-
-    @Test
-    void usageRespectsRhythm() {
-        for (long n = 0; n < 15; n++) {
-            SurfaceContext c = ctx(n, "x");
-            UsagePlan plan = UsageSurface.generate(c);
-            long total = 0, night = 0;
-            for (UsageSession s : plan.sessions()) {
-                total += s.minutes();
-                int hour = s.start().atZone(ZONE).getHour();
-                if (hour >= 2 && hour < 5) {
-                    night += s.minutes();
+            Chronicle c = told(n).chronicle();
+            Set<String> stays = new HashSet<>();
+            UsageSurface.generate(c, PICKED).sessions().forEach(s -> stays.add(s.origin().id() + "/" + s.pkg()));
+            for (Event e : c.events()) {
+                if (!UsageSurface.leavesStay(e, c)) {
+                    continue;
+                }
+                for (Trace t : e.traces()) {
+                    String pkg = SystemApps.opens(t).orElse(null);
+                    if (pkg != null) {
+                        actions++;
+                        assertTrue(stays.contains(e.id() + "/" + pkg), e.kind() + " " + t + " of " + e.id() + " has no stay in " + pkg);
+                    }
                 }
             }
-            assertTrue(total > 0);
-            assertTrue(night <= 0.05 * total, "night share " + night + "/" + total);
+        }
+        assertTrue(actions > 0, "no event of any chronicle opens an app: the test holds nothing");
+    }
+
+    @Test
+    void everyStayNamesItsEvent() {
+        for (long n = 0; n < 15; n++) {
+            Chronicle c = told(n).chronicle();
+            for (UsageSession s : UsageSurface.generate(c, PICKED).sessions()) {
+                assertEquals(Origin.Kind.EVENT, s.origin().kind());
+                Event e = c.event(s.origin().id()).orElseThrow(() -> new AssertionError("no event " + s.origin().id()));
+                assertEquals(e.start(), s.start());
+            }
         }
     }
 
     @Test
     void usageStaysInTheRetainedWindow() {
-        SurfaceContext c = ctx(2, "x");
-        UsagePlan plan = UsageSurface.generate(c);
-        for (UsageSession s : plan.sessions()) {
-            assertFalse(s.start().isAfter(c.now()));
-            assertFalse(s.start().isBefore(c.now().minus(Duration.ofDays(28))), "older than the 28 day window");
-            assertFalse(s.start().isBefore(c.timeline().phoneStart()));
-        }
-        for (Instant last : plan.lastUsed().values()) {
-            assertFalse(last.isAfter(c.now()));
+        for (long n = 0; n < 15; n++) {
+            Chronicle c = told(n).chronicle();
+            UsagePlan plan = UsageSurface.generate(c, PICKED);
+            for (UsageSession s : plan.sessions()) {
+                assertFalse(s.start().isAfter(c.now()));
+                assertFalse(s.start().isBefore(c.now().minus(Duration.ofDays(UsageSurface.WINDOW_DAYS))), "older than the window");
+                assertFalse(s.start().isBefore(c.phoneStart()));
+                assertTrue(s.seconds() >= UsageSurface.MIN_SECONDS && s.seconds() <= UsageSurface.MAX_SECONDS, "" + s.seconds());
+            }
+            plan.lastUsed().forEach((pkg, last) -> assertFalse(last.isAfter(c.now()), pkg));
         }
     }
 
     @Test
-    void notificationHistorySpansUsageTrail() {
+    void notificationsOnlyWithTheAppsOwnStrings() {
+        int seen = 0;
         for (long n = 0; n < 15; n++) {
-            SurfaceContext c = ctx(n, "x");
-            UsagePlan usage = UsageSurface.generate(c);
-            Instant first = usage.sessions().stream().map(UsageSession::start).min(Instant::compareTo).orElseThrow();
-            TracesPlan traces = TracesSurface.generate(c);
-            assertFalse(traces.notifications().isEmpty());
-            for (NotificationRecord r : traces.notifications()) {
-                assertFalse(r.at().isBefore(first), "notification before the usage trail");
+            Chronicle c = told(n).chronicle();
+            for (NotificationRecord r : TracesSurface.generate(c, FACTS, Draws.of(Seed.of(n, 5))).notifications()) {
+                seen++;
+                assertTrue(FACTS.notificationStrings().get(r.pkg()).contains(r.title()), r.pkg() + ": " + r.title());
+                Event e = c.event(r.origin().id()).orElseThrow();
+                assertTrue(TracesSurface.notifying(e).contains(r.pkg()));
                 assertFalse(r.at().isAfter(c.now()));
+                assertFalse(r.at().isBefore(c.now().minus(Duration.ofDays(TracesSurface.KEPT_DAYS))));
             }
         }
+        assertTrue(seen > 0, "no event of any chronicle notifies: the test holds nothing");
     }
 
     @Test
-    void cacheDirTimesWithinUsage() {
+    void noneWithoutStrings() {
+        DeviceFacts bare = new DeviceFacts("Test Phone", "Test Phone", Map.of(), List.of("Tone"), "Tone", Map.of(), Map.of(), 1080, 2400);
         for (long n = 0; n < 15; n++) {
-            SurfaceContext c = ctx(n, "x");
-            UsagePlan usage = UsageSurface.generate(c);
-            Instant first = usage.sessions().stream().map(UsageSession::start).min(Instant::compareTo).orElseThrow();
-            TracesPlan traces = TracesSurface.generate(c);
-            assertFalse(traces.cacheDirTimes().isEmpty());
-            for (Map.Entry<String, Instant> e : traces.cacheDirTimes().entrySet()) {
-                assertFalse(e.getValue().isBefore(first), e.getKey());
-                assertFalse(e.getValue().isAfter(c.now()), e.getKey());
-            }
+            assertEquals(List.of(), TracesSurface.generate(told(n).chronicle(), bare, Draws.of(Seed.of(n, 5))).notifications());
         }
     }
 
     @Test
     void sameSeedSamePlans() {
-        SurfaceContext a = ctx(6, "x");
-        SurfaceContext b = ctx(6, "x");
-        assertEquals(UsageSurface.generate(a), UsageSurface.generate(b));
-        assertEquals(AppsSurface.generate(a), AppsSurface.generate(b));
-        assertEquals(TracesSurface.generate(a), TracesSurface.generate(b));
-    }
-
-    @Test
-    void placeRecordsCarryTheTimelineKind() {
-        Place any = ctx(1, "x").timeline().places().get(0);
-        assertTrue(any.lat() != 0);
+        TestSetup.Told a = told(6);
+        TestSetup.Told b = told(6);
+        assertEquals(UsageSurface.generate(a.chronicle(), PICKED), UsageSurface.generate(b.chronicle(), PICKED));
+        assertEquals(AppsSurface.generate(a.world(), PICKED, FACTS), AppsSurface.generate(b.world(), PICKED, FACTS));
+        assertEquals(TracesSurface.generate(a.chronicle(), FACTS, Draws.of(Seed.of(6, 5))),
+                TracesSurface.generate(b.chronicle(), FACTS, Draws.of(Seed.of(6, 5))));
     }
 }

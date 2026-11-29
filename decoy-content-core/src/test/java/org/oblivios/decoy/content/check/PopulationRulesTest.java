@@ -25,6 +25,32 @@ class PopulationRulesTest {
         assertEquals(List.of(), found);
     }
 
+    /** Three plans whose only notification has the title {@code title}, on an image that words {@code known} itself. */
+    private static List<Violation> notified(String title, String known) {
+        org.oblivios.decoy.content.plan.ContentPlan p = RuleFixtures.with(RuleFixtures.bare(), new org.oblivios.decoy.content.surface.TracesPlan(
+                List.of(new org.oblivios.decoy.content.surface.NotificationRecord("com.android.messaging", title,
+                        java.time.Instant.parse("2026-11-25T10:00:00Z"), org.oblivios.decoy.content.origin.Origin.world("self")))));
+        PhoneViews v = PhoneViews.of(p);
+        org.oblivios.decoy.content.DeviceFacts f = v.facts();
+        PhoneViews held = new PhoneViews(v.people(), v.calendar(), v.media(), v.mail(), v.browser(), v.vault(), v.network(), v.device(),
+                v.apps(), v.usage(), v.traces(), v.simNumber(), new org.oblivios.decoy.content.DeviceFacts(f.model(), f.defaultDeviceName(),
+                        f.appVersions(), f.ringtones(), f.defaultRingtone(), java.util.Map.of("com.android.messaging", List.of(known)),
+                        f.keyboardLayouts(), f.screenWidth(), f.screenHeight()));
+        List<Violation> out = new java.util.ArrayList<>();
+        new org.oblivios.decoy.content.check.rules.GSignature().check(List.of(held, held, held), List.of(), out);
+        return out;
+    }
+
+    @Test
+    void platformStringsAreAllowed() {
+        assertEquals(List.of(), notified("String A", "String A"), "every real phone with the app shows it");
+    }
+
+    @Test
+    void aTitleThePlatformDoesNotWordIsReported() {
+        assertEquals(1, notified("Written by hand", "String A").size());
+    }
+
     @Test
     void noBirthdayAfterThe28thIsReported() {
         assertEquals(1, planted(List.of(birthdays(1000))).only("G-SPREAD").size());

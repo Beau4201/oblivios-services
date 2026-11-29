@@ -1,20 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.surface;
 
-import java.util.ArrayList;
-import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.oblivios.decoy.content.chronicle.Trace;
 
-/** Packages of the image that a person uses every day, next to the apps the owner picked. */
-final class SystemApps {
-    static final List<String> PACKAGES = List.of("com.android.messaging", "com.android.dialer", "app.vanadium.browser",
-            "app.grapheneos.camera", "com.android.deskclock", "com.android.calendar", "com.android.contacts",
-            "com.android.documentsui");
+/**
+ * The packages of the image behind what a person does: the app that is open while a call, a photo or a page happens,
+ * and the app that notifies for what arrives. A trace that no app of the image shows (a note, a mail, a Wi-Fi network)
+ * has no entry: no platform writer is known for it.
+ */
+public final class SystemApps {
+    private static final String MESSAGING = "com.android.messaging";
+    private static final String CAMERA = "app.grapheneos.camera";
+    private static final String BROWSER = "app.vanadium.browser";
+    private static final String CALENDAR = "com.android.calendar";
+
+    private static final Map<Trace, String> OPENS = Map.of(Trace.CALL, "com.android.dialer", Trace.MESSAGE, MESSAGING,
+            Trace.MMS, MESSAGING, Trace.PHOTO, CAMERA, Trace.VIDEO, CAMERA, Trace.CALENDAR, CALENDAR, Trace.VISIT, BROWSER,
+            Trace.SEARCH, BROWSER, Trace.DOWNLOAD, BROWSER);
+    /** Only what always arrives from outside: a message of a person may be one the persona sent. */
+    private static final Map<Trace, String> NOTIFIES = Map.of(Trace.PARCEL_SMS, MESSAGING, Trace.CODE_SMS, MESSAGING,
+            Trace.REMINDER_SMS, MESSAGING, Trace.PAYMENT_SMS, MESSAGING, Trace.CALENDAR, CALENDAR);
 
     private SystemApps() {}
 
-    static List<String> usable(SurfaceContext ctx) {
-        List<String> all = new ArrayList<>(PACKAGES);
-        ctx.apps().forEach(a -> all.add(a.pkg()));
-        return all;
+    /** The app that is open while an event of this trace happens. */
+    public static Optional<String> opens(Trace trace) {
+        return Optional.ofNullable(OPENS.get(trace));
+    }
+
+    /** The app that notifies when an event of this trace arrives. */
+    public static Optional<String> notifies(Trace trace) {
+        return Optional.ofNullable(NOTIFIES.get(trace));
     }
 }

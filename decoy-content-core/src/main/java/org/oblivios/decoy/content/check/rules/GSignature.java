@@ -44,7 +44,9 @@ public final class GSignature implements PopulationRule {
         kinds.put("notes", v -> new HashSet<>(v.calendar().notes().stream().map(Note::text).toList()));
         kinds.put("prefixes", v -> one(new TreeSet<>(v.people().contacts().stream().map(Contact::number)
                 .filter(n -> n != null && n.length() >= PREFIX).map(n -> n.substring(0, PREFIX)).toList())));
-        kinds.put("notifications", v -> new HashSet<>(v.traces().notifications().stream().map(NotificationRecord::title).toList()));
+        // the strings of the apps are the image's: every real phone with the app shows them
+        kinds.put("notifications", v -> new HashSet<>(v.traces().notifications().stream().map(NotificationRecord::title)
+                .filter(t -> v.facts().notificationStrings().values().stream().noneMatch(s -> s.contains(t))).toList()));
         kinds.put("bluetooth", v -> new HashSet<>(v.network().bluetooth().stream().map(BluetoothPair::name).toList()));
     }
 

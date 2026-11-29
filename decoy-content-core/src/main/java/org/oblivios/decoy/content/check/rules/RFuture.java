@@ -49,7 +49,6 @@ public final class RFuture implements OriginRule {
         v.network().bluetooth().forEach(b -> late.accept("pairing " + b.name(), b.pairedAt()));
         v.usage().sessions().forEach(s -> late.accept("usage session of " + s.pkg(), s.start()));
         v.usage().lastUsed().forEach((pkg, at) -> late.accept("last use of " + pkg, at));
-        v.apps().apps().forEach(a -> late.accept("install of " + a.pkg(), a.installed()));
         v.browser().history().forEach(h -> late.accept("visit of " + h.domain(), h.at()));
         v.traces().notifications().forEach(n -> late.accept("notification of " + n.pkg(), n.at()));
     }

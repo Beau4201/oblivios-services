@@ -63,9 +63,7 @@ class CodeHoldsNoTextTest {
             "MediaSurface.java#'Screenshot_'yyyyMMdd-HHmmss'.png'", "MediaSurface.java#-edited", "MediaSurface.java#IMG",
             "MediaSurface.java#Receipt", "MediaSurface.java#Scan_", "MediaSurface.java#Ticket_",
             "MediaSurface.java#download", "MediaSurface.java#image", "MediaSurface.java#images",
-            "MediaSurface.java#photo", "MediaSurface.java#unnamed", "MediaSurface.java#wallpaper",
-            "TracesSurface.java#Missed call", "TracesSurface.java#New activity", "TracesSurface.java#New message",
-            "TracesSurface.java#Reminder", "TracesSurface.java#Update available");
+            "MediaSurface.java#photo", "MediaSurface.java#unnamed", "MediaSurface.java#wallpaper");
 
     private static Stream<Path> walk(String name) {
         try {
@@ -111,6 +109,6 @@ class CodeHoldsNoTextTest {
 
     @Test
     void theScanSeesALiteralOfAView() {
-        assertTrue(List.copyOf(found()).stream().anyMatch(f -> f.equals("TracesSurface.java#Missed call")), found().toString());
+        assertTrue(List.copyOf(found()).stream().anyMatch(f -> f.equals("MediaSurface.java#Receipt")), found().toString());
     }
 }

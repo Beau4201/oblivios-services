@@ -3,47 +3,59 @@ package org.oblivios.decoy.content.surface;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashMap;
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 import java.util.random.RandomGenerator;
+import org.oblivios.decoy.content.DeviceFacts;
+import org.oblivios.decoy.content.Draws;
+import org.oblivios.decoy.content.chronicle.Chronicle;
+import org.oblivios.decoy.content.chronicle.Event;
+import org.oblivios.decoy.content.chronicle.Trace;
+import org.oblivios.decoy.content.origin.Origin;
 
 /**
- * Notification history (Android keeps about the last days) and cache directory times, both inside the usage
- * trail of {@link UsageSurface}: a cache is touched when its app is used, so no time lies before the first session.
+ * The notification history, as a view of the chronicle: a notification for each event that arrives from outside (a
+ * message of a company, a reminder of the calendar) in the last {@value #KEPT_DAYS} days {@code [assumption]}, worded as
+ * the app words it ({@link DeviceFacts#notificationStrings()}). An app the image has no strings of gets none: no
+ * title is written by hand. The times of the cache directories are the platform's own.
  */
 public final class TracesSurface {
-    private static final List<String> TITLES = List.of("New message", "Missed call", "Reminder", "Update available", "New activity");
+    static final int KEPT_DAYS = 3;
 
     private TracesSurface() {}
 
-    public static TracesPlan generate(SurfaceContext ctx) {
-        RandomGenerator r = ctx.draws().stream("traces");
-        UsagePlan usage = UsageSurface.generate(ctx);
-        Instant first = usage.sessions().get(0).start();
-        Instant from = ctx.now().minus(Duration.ofDays(3));
-        if (from.isBefore(first)) {
-            from = first;
+    /** The apps that notify for an event. */
+    public static Set<String> notifying(Event e) {
+        Set<String> pkgs = new LinkedHashSet<>();
+        for (Trace t : EnumSet.copyOf(e.traces().isEmpty() ? EnumSet.noneOf(Trace.class) : e.traces())) {
+            SystemApps.notifies(t).ifPresent(pkgs::add);
         }
-        List<String> packages = SystemApps.usable(ctx);
-        List<NotificationRecord> notifications = new ArrayList<>();
-        int count = 10 + r.nextInt(31);
-        for (int i = 0; i < count; i++) {
-            String pkg = packages.get(r.nextInt(packages.size()));
-            notifications.add(new NotificationRecord(pkg, TITLES.get(r.nextInt(TITLES.size())),
-                    Events.randomInstant(r, from, ctx.now(), ctx.timeline().zone(), ctx.timeline().wakeTime(), LocalTime.of(23, 30))));
-        }
-        notifications.sort(Comparator.comparing(NotificationRecord::at));
+        return pkgs;
+    }
 
-        Map<String, Instant> cache = new LinkedHashMap<>();
-        for (String pkg : packages) {
-            Instant lastUse = usage.lastUsed().get(pkg);
-            Instant touched = lastUse.minus(Duration.ofMinutes(r.nextInt(120)));
-            cache.put(pkg, touched.isBefore(first) ? first : touched);
+    public static TracesPlan generate(Chronicle chronicle, DeviceFacts facts, Draws draws) {
+        RandomGenerator r = draws.stream("traces");
+        Instant from = chronicle.now().minus(Duration.ofDays(KEPT_DAYS));
+        if (from.isBefore(chronicle.phoneStart())) {
+            from = chronicle.phoneStart();
         }
-        return new TracesPlan(notifications, cache);
+        List<NotificationRecord> notifications = new ArrayList<>();
+        List<Event> events = chronicle.events().stream().sorted(Comparator.comparing(Event::start).thenComparing(Event::id)).toList();
+        for (Event e : events) {
+            if (e.start().isBefore(from) || e.start().isAfter(chronicle.now())) {
+                continue;
+            }
+            for (String pkg : notifying(e)) {
+                List<String> strings = facts.notificationStrings().getOrDefault(pkg, List.of());
+                if (!strings.isEmpty()) {
+                    notifications.add(new NotificationRecord(pkg, strings.get(r.nextInt(strings.size())), e.start(), Origin.event(e.id())));
+                }
+            }
+        }
+        return new TracesPlan(notifications);
     }
 }

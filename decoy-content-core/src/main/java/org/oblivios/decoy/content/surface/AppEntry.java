@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.surface;
 
-import java.time.Instant;
+import org.oblivios.decoy.content.origin.Origin;
+import org.oblivios.decoy.content.origin.Sourced;
 
-public record AppEntry(String pkg, Instant installed, String version, long dataBytes, long cacheBytes) {}
+/** An app the owner picked, with the version the image holds; install time and sizes are the platform's own. */
+public record AppEntry(String pkg, String version, Origin origin) implements Sourced {}

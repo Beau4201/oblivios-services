@@ -47,7 +47,6 @@ import org.oblivios.decoy.content.surface.MediaSurface;
 import org.oblivios.decoy.content.surface.NetworkSurface;
 import org.oblivios.decoy.content.surface.People;
 import org.oblivios.decoy.content.surface.PeopleSurface;
-import org.oblivios.decoy.content.surface.SurfaceContext;
 import org.oblivios.decoy.content.surface.TracesSurface;
 import org.oblivios.decoy.content.surface.TravelPlan;
 import org.oblivios.decoy.content.surface.UsageSurface;
@@ -110,7 +109,6 @@ public final class ContentPlanner {
 
         CalendarPlan calendar = CalendarSurface.generate(persona, world, chronicle, people, pack, bundle, draws);
         TravelPlan travel = new TravelPlan(chronicle.trips());
-        SurfaceContext ctx = new SurfaceContext(persona, timeline, people, pack, setup.apps(), setup.currentSsid(), now, draws);
         MediaPlan media = MediaSurface.generate(volume, timeline, travel, pack, setup.cam(), setup.chosen(), draws);
 
         List<String> warnings = new ArrayList<>(volume.warnings());
@@ -122,9 +120,9 @@ public final class ContentPlanner {
         versions.put("bundle", bundle.id() + " " + digest(List.of(bundle)));
         return new ContentPlan(persona, world, chronicle, timeline, people, calendar, travel,
                 DeviceSurface.generate(persona, world, chronicle, people, styles, setup.device(), data.spreads(), draws), NetworkSurface.generate(persona, world, chronicle, data.network(), draws),
-                UsageSurface.generate(ctx), AppsSurface.generate(ctx), BrowserSurface.generate(persona, world, chronicle, data.sites(), bundle, draws),
+                UsageSurface.generate(chronicle, setup.apps()), AppsSurface.generate(world, setup.apps(), setup.device()), BrowserSurface.generate(persona, world, chronicle, data.sites(), bundle, draws),
                 VaultSurface.generate(chronicle, data.sites(), setup.mailAddress(), draws),
-                TracesSurface.generate(ctx), media, MailSurface.generate(persona, world, chronicle, pack,
+                TracesSurface.generate(chronicle, setup.device(), draws), media, MailSurface.generate(persona, world, chronicle, pack,
                         MailTexts.of(pack, LanguagePack.forService(pack, persona.language()).tag()), setup.probe(), draws), styles,
                 conversations, picked.reserve(), warnings, versions, setup.simNumber(), setup.device());
     }

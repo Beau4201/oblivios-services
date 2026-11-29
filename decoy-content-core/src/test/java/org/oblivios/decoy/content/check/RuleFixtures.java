@@ -178,7 +178,7 @@ public final class RuleFixtures {
         return new ContentPlan(persona, b.world(), b.chronicle(), b.timeline(), new People(b.people().ownNumber(), List.of(), List.of(), List.of(), List.of(), List.of()),
                 new CalendarPlan(List.of(), List.of(), List.of()), new TravelPlan(List.of()), b.device(),
                 new NetworkPlan(List.of(), List.of()), new UsagePlan(List.of(), Map.of()), new AppsPlan(List.of()),
-                new BrowserPlan(List.of(), List.of(), List.of(), List.of()), new VaultPlan(List.of()), new TracesPlan(List.of(), Map.of()),
+                new BrowserPlan(List.of(), List.of(), List.of(), List.of()), new VaultPlan(List.of()), new TracesPlan(List.of()),
                 new MediaPlan(List.of(), List.of()), new MailPlan(List.of(), Optional.empty()), b.styles(), List.of(), List.of(), List.of(),
                 b.dataVersions(), b.simNumber(), b.facts());
     }
@@ -451,6 +451,10 @@ public final class RuleFixtures {
                 1048, ago(30, 0), Origin.world("self")))))));
         CASES.put("G-PLATFORM", () -> planted(with(bare(), new org.oblivios.decoy.content.surface.DevicePlan("Phone", List.of("nl"), List.of(),
                 List.of(), "A ringtone no build has", null, null, Map.of(), "off", Origin.world("self")))));
+        CASES.put("V-VERSION", () -> planted(with(bare(), new AppsPlan(List.of(new org.oblivios.decoy.content.surface.AppEntry(
+                "org.example.chat", "9.9.9", Origin.world("self")))))));
+        CASES.put("T-USAGE", () -> planted(with(bare(), new TracesPlan(List.of(new org.oblivios.decoy.content.surface.NotificationRecord(
+                "com.android.messaging", "x", ago(1, 0), Origin.event("no-such-event")))))));
         CASES.put("R-SMS-SENDER", () -> planted(with(bare(), people(List.of(), List.of(), List.of(thread("Mallory Example", "hello"))))));
         CASES.put("R-BIRTHDAY", () -> planted(with(bare(), new CalendarPlan(List.of(RuleFixtures.event("Nobody Known", Instant.parse("1980-03-14T00:00:00Z"),
                 true)), List.of(), List.of()))));
