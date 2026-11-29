@@ -445,7 +445,7 @@ public final class RuleFixtures {
         CASES.put("B-ADDRESS", () -> planted(with(bare(), new BrowserPlan(List.of(visit("nu.nl", "https://www.nu.nl/no-such-section", ago(2, 0))),
                 List.of(), List.of(), List.of()))));
         CASES.put("H-HARDWARE", () -> planted(with(bare(), new NetworkPlan(List.of(), List.of(new BluetoothPair("Speaker", "02:11:22:33:44:55",
-                ago(30, 0)))))));
+                1048, ago(30, 0), Origin.world("self")))))));
         CASES.put("R-SMS-SENDER", () -> planted(with(bare(), people(List.of(), List.of(), List.of(thread("Mallory Example", "hello"))))));
         CASES.put("R-BIRTHDAY", () -> planted(with(bare(), new CalendarPlan(List.of(RuleFixtures.event("Nobody Known", Instant.parse("1980-03-14T00:00:00Z"),
                 true)), List.of(), List.of()))));
@@ -484,8 +484,8 @@ public final class RuleFixtures {
         });
         CASES.put("R-CALL-CONTACT", () -> planted(with(bare(), people(List.of(), List.of(RuleFixtures.call("+31699999999", ago(3, 0), 60,
                 CallType.OUTGOING)), List.of()))));
-        CASES.put("R-WIFI-PLACE", () -> planted(with(bare(), new NetworkPlan(List.of(new WifiNetwork("Nowhere", new Place("Elsewhere", 10.0, 10.0,
-                PlaceKind.CAFE), ago(50, 0))), List.of()))));
+        CASES.put("R-WIFI-PLACE", () -> planted(with(bare(), new NetworkPlan(List.of(new WifiNetwork("Nowhere", "no-such-place",
+                WifiNetwork.Security.OPEN, false, ago(50, 0), ago(50, 0), Origin.world("self"))), List.of()))));
         CASES.put("R-MAIL-AGE", () -> planted(with(bare(), new MailPlan(List.of(mail("Example", "Old", "old",
                 base().timeline().phoneStart().minus(Duration.ofDays(30)), Origin.world("self"))), Optional.empty()))));
         CASES.put("R-REQUIRES", () -> {

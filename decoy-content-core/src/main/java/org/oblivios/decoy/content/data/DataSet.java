@@ -90,6 +90,13 @@ public final class DataSet {
         return data;
     }
 
+    /** The network names and accessories of the set's country, none for a country without the file. */
+    public NetworkData network() {
+        NetworkData data = NetworkData.load(pack.code());
+        versions.put("network/" + pack.code(), data.version());
+        return data;
+    }
+
     public CallShape callShape() {
         CallShape data = CallShape.load();
         versions.put("spreads/callshape", data.version());

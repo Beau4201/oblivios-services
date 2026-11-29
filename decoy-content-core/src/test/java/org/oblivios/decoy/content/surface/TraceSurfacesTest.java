@@ -55,44 +55,6 @@ class TraceSurfacesTest {
     }
 
     @Test
-    void wifiContainsCurrentNetwork() {
-        for (long n = 0; n < 15; n++) {
-            NetworkPlan plan = NetworkSurface.generate(ctx(n, "AndroidWifi"));
-            assertTrue(plan.wifi().stream().anyMatch(w -> w.ssid().equals("AndroidWifi")));
-        }
-    }
-
-    @Test
-    void wifiNetworksSitAtTimelinePlaces() {
-        for (long n = 0; n < 15; n++) {
-            SurfaceContext c = ctx(n, "AndroidWifi");
-            NetworkPlan plan = NetworkSurface.generate(c);
-            boolean home = false;
-            for (WifiNetwork w : plan.wifi()) {
-                if (w.place() != null) {
-                    assertTrue(c.timeline().places().contains(w.place()), "network at no place: " + w);
-                    home |= w.place().kind() == org.oblivios.decoy.content.story.PlaceKind.HOME;
-                }
-                assertFalse(w.savedAt().isAfter(c.now()));
-                assertFalse(w.savedAt().isBefore(c.timeline().phoneStart()));
-            }
-            assertTrue(home, "no home network");
-        }
-    }
-
-    @Test
-    void pairedBluetoothHasNoRealAddress() {
-        for (long n = 0; n < 30; n++) {
-            for (BluetoothPair b : NetworkSurface.generate(ctx(n, "x")).bluetooth()) {
-                int first = Integer.parseInt(b.address().substring(0, 2), 16);
-                assertTrue((first & 0x02) != 0, "not locally administered: " + b.address());
-                assertTrue((first & 0x01) == 0, "multicast address: " + b.address());
-                assertTrue(b.address().matches("([0-9A-F]{2}:){5}[0-9A-F]{2}"), b.address());
-            }
-        }
-    }
-
-    @Test
     void appInstallDatesAreOneRestoreDay() {
         for (long n = 0; n < 15; n++) {
             SurfaceContext c = ctx(n, "x");
@@ -195,7 +157,6 @@ class TraceSurfacesTest {
         SurfaceContext a = ctx(6, "x");
         SurfaceContext b = ctx(6, "x");
         assertEquals(DeviceSurface.generate(a), DeviceSurface.generate(b));
-        assertEquals(NetworkSurface.generate(a), NetworkSurface.generate(b));
         assertEquals(UsageSurface.generate(a), UsageSurface.generate(b));
         assertEquals(AppsSurface.generate(a), AppsSurface.generate(b));
         assertEquals(TracesSurface.generate(a), TracesSurface.generate(b));

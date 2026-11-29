@@ -237,16 +237,8 @@ class ContentPlanValidatorTest {
     void wifiAtNoPlace() {
         ContentPlan p = plan(5);
         List<WifiNetwork> wifi = new ArrayList<>(p.network().wifi());
-        wifi.add(new WifiNetwork("Nowhere", new Place("Elsewhere", 10.0, 10.0, PlaceKind.CAFE), p.timeline().phoneStart().plus(Duration.ofDays(2))));
-        assertOnly("R-WIFI-PLACE", with(p, null, null, new NetworkPlan(wifi, p.network().bluetooth()), null, null));
-    }
-
-    @Test
-    void twoNetworksWithoutAPlace() {
-        ContentPlan p = plan(5);
-        List<WifiNetwork> wifi = new ArrayList<>(p.network().wifi().stream().filter(w -> w.place() != null).toList());
-        wifi.add(new WifiNetwork("One", null, p.timeline().phoneStart().plus(Duration.ofDays(2))));
-        wifi.add(new WifiNetwork("Two", null, p.timeline().phoneStart().plus(Duration.ofDays(3))));
+        Instant saved = p.timeline().phoneStart().plus(Duration.ofDays(2));
+        wifi.add(new WifiNetwork("Nowhere", "no-such-place", WifiNetwork.Security.OPEN, false, saved, saved, Origin.world("self")));
         assertOnly("R-WIFI-PLACE", with(p, null, null, new NetworkPlan(wifi, p.network().bluetooth()), null, null));
     }
 
@@ -322,8 +314,10 @@ class ContentPlanValidatorTest {
         planted.put("added", swap(p, new MediaPlan(plus(p.media().items(), new MediaItem(MediaKind.DOCUMENT, "Scan_b.pdf", NOW.minus(Duration.ofDays(1)), late,
                 "doc:scan", null, 0, 0, false, null, null, null, Set.of())), p.media().warnings())));
         planted.put("mail", swap(p, new MailPlan(plus(p.mail().messages(), RuleFixtures.mail("ING", "Future", "x", late, Origin.world("self"))), p.mail().refusedNotice())));
-        planted.put("wifi", swap(p, new NetworkPlan(plus(p.network().wifi(), new WifiNetwork("Late", p.timeline().places().get(0), late)), p.network().bluetooth())));
-        planted.put("bluetooth", swap(p, new NetworkPlan(p.network().wifi(), plus(p.network().bluetooth(), new BluetoothPair("Car", "02:00:00:00:00:01", late)))));
+        planted.put("wifi", swap(p, new NetworkPlan(plus(p.network().wifi(), new WifiNetwork("Late", p.world().places().get(0).id(),
+                WifiNetwork.Security.OPEN, false, late, late, Origin.world("self"))), p.network().bluetooth())));
+        planted.put("bluetooth", swap(p, new NetworkPlan(p.network().wifi(), plus(p.network().bluetooth(), new BluetoothPair("Car",
+                "00:1A:7D:00:00:01", 1048, late, Origin.world("self"))))));
         planted.put("usage session", swap(p, new UsagePlan(plus(p.usage().sessions(), new UsageSession(late, 5, "org.example.chat")), p.usage().lastUsed())));
         Map<String, Instant> lastUsed = new HashMap<>(p.usage().lastUsed());
         lastUsed.put("org.example.chat", late);

@@ -91,6 +91,7 @@ public final class ContentPlanner {
         }
         data.numbers(); // records the version of the number formats the contacts are drawn from
         data.sites(); // records the version of the sites the browser and the vault are drawn from
+        data.network(); // records the version of the network names (WorldBuilder and NetworkSurface read it)
         Bundle bundle = BundlePicker.pick(bundles, persona, draws);
         VolumeModel volume = VolumeModel.fromCounts(setup.counts(), draws);
         World world = WorldBuilder.build(persona, pack, data, bundle, draws);
@@ -119,7 +120,7 @@ public final class ContentPlanner {
         Map<String, String> versions = new TreeMap<>(data.versions());
         versions.put("pool", digest(pool));
         versions.put("bundle", bundle.id() + " " + digest(List.of(bundle)));
-        return new ContentPlan(persona, world, chronicle, timeline, people, calendar, travel, DeviceSurface.generate(ctx), NetworkSurface.generate(ctx),
+        return new ContentPlan(persona, world, chronicle, timeline, people, calendar, travel, DeviceSurface.generate(ctx), NetworkSurface.generate(persona, world, chronicle, data.network(), draws),
                 UsageSurface.generate(ctx), AppsSurface.generate(ctx), BrowserSurface.generate(persona, world, chronicle, data.sites(), bundle, draws),
                 VaultSurface.generate(chronicle, data.sites(), setup.mailAddress(), draws),
                 TracesSurface.generate(ctx), media, MailSurface.generate(persona, world, chronicle, pack,

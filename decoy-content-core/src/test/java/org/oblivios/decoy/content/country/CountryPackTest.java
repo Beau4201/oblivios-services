@@ -161,10 +161,4 @@ class CountryPackTest {
         assertEquals("nl", nl().language());
         assertEquals("", Packs.neutral().language());
     }
-
-    @Test
-    void homeWifiPatternsExist() {
-        assertFalse(nl().homeWifiPatterns().isEmpty());
-        assertFalse(Packs.neutral().homeWifiPatterns().isEmpty());
-    }
 }

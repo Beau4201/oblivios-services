@@ -42,7 +42,7 @@ class CodeHoldsNoTextTest {
             "CALL", "IN", "OUT", "SMS", ".body", ".subject",
             // the world's ids, the parts of its streams' names, a component named by a null check, parts of diagnostics
             "origin", "self", "work", "family", "pet", ".birth", ".label", ".percent", "addressed", "background", "given",
-            "phone", "used", " born ", ": no family name beside one", ": no free given name for ",
+            "address", "placeId", "security", "ssid", "surname", "phone", "used", " born ", ": no family name beside one", ": no free given name for ",
             "title", "start", "end", "description", "recurrence", "time", "label", "created", "edited", "text",
             "from", "subject", "body", "date", "folder", "url", "domain", "expires", "password", "username", "transition", "at",
             // the rule of a yearly entry, as the store keeps it, and the prefix of the bundle kind of an activity
@@ -66,8 +66,6 @@ class CodeHoldsNoTextTest {
             "MediaSurface.java#Receipt", "MediaSurface.java#Scan_", "MediaSurface.java#Ticket_",
             "MediaSurface.java#download", "MediaSurface.java#image", "MediaSurface.java#images",
             "MediaSurface.java#photo", "MediaSurface.java#unnamed", "MediaSurface.java#wallpaper",
-            "NetworkSurface.java#Car", "NetworkSurface.java#Earbuds", "NetworkSurface.java#Headphones",
-            "NetworkSurface.java#Speaker", "NetworkSurface.java#WORK-####", "NetworkSurface.java#Watch",
             "TracesSurface.java#Missed call", "TracesSurface.java#New activity", "TracesSurface.java#New message",
             "TracesSurface.java#Reminder", "TracesSurface.java#Update available");
 

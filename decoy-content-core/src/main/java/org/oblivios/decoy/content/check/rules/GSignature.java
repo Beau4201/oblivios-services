@@ -18,7 +18,6 @@ import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.PopulationRule;
 import org.oblivios.decoy.content.check.Violation;
-import org.oblivios.decoy.content.story.PlaceKind;
 import org.oblivios.decoy.content.surface.BluetoothPair;
 import org.oblivios.decoy.content.surface.Contact;
 import org.oblivios.decoy.content.surface.Note;
@@ -27,7 +26,7 @@ import org.oblivios.decoy.content.surface.Visit;
 
 /**
  * {@code G-SIGNATURE}: a value that more than half of the plans share, which marks a decoy as made by this generator:
- * the set of visited sites, a note text, the work network name with its digits masked, the set of the
+ * the set of visited sites, a note text, the set of the
  * {@value #PREFIX}-character prefixes of the contact numbers, a notification title or a Bluetooth name. A value of
  * {@code check/signature-allow.properties} is excepted. Judged only over {@value #MIN_PLANS} plans or more.
  */
@@ -43,8 +42,6 @@ public final class GSignature implements PopulationRule {
     public GSignature() {
         kinds.put("sites", v -> one(new TreeSet<>(v.browser().history().stream().map(Visit::domain).toList())));
         kinds.put("notes", v -> new HashSet<>(v.calendar().notes().stream().map(Note::text).toList()));
-        kinds.put("wifi.work", v -> new HashSet<>(v.network().wifi().stream().filter(w -> w.place() != null && w.place().kind() == PlaceKind.WORK)
-                .map(w -> w.ssid().replaceAll("[0-9]", "#")).toList()));
         kinds.put("prefixes", v -> one(new TreeSet<>(v.people().contacts().stream().map(Contact::number)
                 .filter(n -> n != null && n.length() >= PREFIX).map(n -> n.substring(0, PREFIX)).toList())));
         kinds.put("notifications", v -> new HashSet<>(v.traces().notifications().stream().map(NotificationRecord::title).toList()));

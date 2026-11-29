@@ -18,7 +18,7 @@ import java.util.Set;
 public final class DataPack implements CountryPack {
     private static final Set<String> KEYS = Set.of(
             "code", "language", "family.child", "family.married", "senders.BANK", "senders.PARCEL",
-            "senders.OPERATOR", "senders.SHOP", "senders.TRANSPORT", "senders.SHOP.online", "supermarkets", "senders.GLOBAL", "holidays", "wifi", "amount",
+            "senders.OPERATOR", "senders.SHOP", "senders.TRANSPORT", "senders.SHOP.online", "supermarkets", "senders.GLOBAL", "holidays", "amount",
             "mms.groups");
     private static final String SENDER_ID = "sender.id.";
 
@@ -30,7 +30,6 @@ public final class DataPack implements CountryPack {
     private final List<String> onlineShops;
     private final List<String> supermarkets;
     private final List<HolidayRule> holidays;
-    private final List<String> wifi;
     private final String amount;
     private final int[] mmsGroups;
 
@@ -72,7 +71,6 @@ public final class DataPack implements CountryPack {
             rules.add(HolidayRule.parse(rule));
         }
         holidays = List.copyOf(rules);
-        wifi = list(p, "wifi");
         amount = p.getProperty("amount", "{n}").trim();
         if (!amount.contains("{n}")) {
             throw new IllegalStateException("amount pattern of pack " + code + " has no {n}");
@@ -179,11 +177,6 @@ public final class DataPack implements CountryPack {
             }
         }
         return Optional.empty();
-    }
-
-    @Override
-    public List<String> homeWifiPatterns() {
-        return wifi;
     }
 
     @Override

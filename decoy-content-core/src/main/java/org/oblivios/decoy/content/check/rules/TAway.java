@@ -50,7 +50,8 @@ public final class TAway implements OriginRule {
                 }
             }
             for (WifiNetwork w : v.network().wifi()) {
-                if (w.place() != null && w.place().kind() == PlaceKind.HOME && inside(w.savedAt(), span)) {
+                boolean atHome = story.world().place(w.placeId()).map(p -> p.kind() == PlaceKind.HOME).orElse(false);
+                if (atHome && inside(w.savedAt(), span)) {
                     out.add(new Violation(id(), "home network " + w.ssid() + " first saved while away (" + span.what() + ")"));
                 }
             }

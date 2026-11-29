@@ -34,9 +34,6 @@ public interface CountryPack {
     /** The key of the name of a public holiday of {@link #publicHolidays}; empty for an ordinary day. */
     Optional<String> holidayKey(LocalDate date);
 
-    /** Templates of home Wi-Fi names; a {@code #} stands for one random digit. */
-    List<String> homeWifiPatterns();
-
     /** A money amount written the country's way. */
     String amount(int value);
 

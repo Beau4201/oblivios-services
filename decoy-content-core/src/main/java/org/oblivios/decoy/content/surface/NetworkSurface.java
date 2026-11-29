@@ -3,76 +3,118 @@ package org.oblivios.decoy.content.surface;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.random.RandomGenerator;
-import org.oblivios.decoy.content.lang.LanguagePack;
-import org.oblivios.decoy.content.story.Place;
+import org.oblivios.decoy.content.Draws;
+import org.oblivios.decoy.content.Persona;
+import org.oblivios.decoy.content.chronicle.Chronicle;
+import org.oblivios.decoy.content.chronicle.Event;
+import org.oblivios.decoy.content.data.NetworkData;
+import org.oblivios.decoy.content.data.NetworkData.Accessory;
+import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.story.PlaceKind;
+import org.oblivios.decoy.content.world.World;
+import org.oblivios.decoy.content.world.WorldPlace;
 
-/** Saved Wi-Fi networks at the places of the story, and paired Bluetooth accessories. */
+/**
+ * The saved Wi-Fi networks and the paired accessories as a view of the story. The home network is the one the world
+ * holds ({@code World.choices().homeSsid}, saved in the first two days of the phone, its router form read at the
+ * operator's page and at WiGLE); a venue's network is saved at the persona's first visit when the venue has a form
+ * and the persona leaves one ({@code venueSavedPercent}). The network the phone is on at {@code now} is the home one,
+ * unless a trip spans {@code now}. No network of a trip's hotel, of work or of a station is made: no source gave a
+ * form (ADR-336). An accessory needs a product of the data, so a country without them has no pairing.
+ */
 public final class NetworkSurface {
-    private static final List<String> ACCESSORIES = List.of("Car", "Headphones", "Watch", "Speaker", "Earbuds");
+    private static final Duration FIRST_DAYS = Duration.ofDays(2);
+    private static final Duration LAST_SEEN_WITHIN = Duration.ofHours(3);
+    private static final List<PlaceKind> VENUES = List.of(PlaceKind.CAFE, PlaceKind.SHOP, PlaceKind.SUPERMARKET);
 
     private NetworkSurface() {}
 
-    public static NetworkPlan generate(SurfaceContext ctx) {
-        RandomGenerator r = ctx.draws().stream("network");
+    public static NetworkPlan generate(Persona persona, World world, Chronicle chronicle, NetworkData data, Draws draws) {
         List<WifiNetwork> wifi = new ArrayList<>();
-        List<String> patterns = ctx.pack().homeWifiPatterns();
-        LanguagePack lang = LanguagePack.of(ctx.persona().language());
-        for (Place place : ctx.timeline().places()) {
-            String ssid;
-            switch (place.kind()) {
-                case HOME -> ssid = fill(patterns.get(r.nextInt(patterns.size())), r);
-                case WORK -> ssid = fill("WORK-####", r);
-                case CAFE -> ssid = lang.format("wifi.guest", Map.of("place", place.name()));
-                default -> {
-                    continue;
-                }
-            }
-            wifi.add(new WifiNetwork(ssid, place, Events.randomInstant(r, ctx.timeline().phoneStart(), ctx.now(), ctx.timeline().zone(),
-                    LocalTime.of(8, 0), LocalTime.of(20, 0))));
-        }
-        if (ctx.currentSsid() != null && wifi.stream().noneMatch(w -> w.ssid().equals(ctx.currentSsid()))) {
-            wifi.add(new WifiNetwork(ctx.currentSsid(), null, ctx.timeline().phoneStart().plus(Duration.ofDays(r.nextInt(5)))));
-        }
-
-        List<BluetoothPair> bluetooth = new ArrayList<>();
-        int count = 1 + r.nextInt(4);
-        List<String> names = new ArrayList<>(ACCESSORIES);
-        for (int i = 0; i < count; i++) {
-            String name = names.remove(r.nextInt(names.size()));
-            byte[] mac = new byte[6];
-            for (int k = 0; k < 6; k++) {
-                mac[k] = (byte) r.nextInt(256);
-            }
-            mac[0] = (byte) ((mac[0] & 0xFC) | 0x02); // locally administered, unicast
-            Instant pairedAt = Events.randomInstant(r, ctx.timeline().phoneStart(), ctx.now(), ctx.timeline().zone(),
-                    LocalTime.of(8, 0), LocalTime.of(22, 0));
-            bluetooth.add(new BluetoothPair(name, hex(mac), pairedAt));
-        }
-        return new NetworkPlan(wifi, bluetooth);
+        home(world, chronicle, draws).ifPresent(wifi::add);
+        wifi.addAll(venues(world, chronicle, data, draws));
+        wifi.sort(Comparator.comparing(WifiNetwork::savedAt).thenComparing(WifiNetwork::ssid));
+        return new NetworkPlan(wifi, accessories(world, chronicle, data, draws));
     }
 
-    private static String fill(String pattern, RandomGenerator r) {
-        StringBuilder sb = new StringBuilder();
-        for (char ch : pattern.toCharArray()) {
-            sb.append(ch == '#' ? (char) ('0' + r.nextInt(10)) : ch);
-        }
-        return sb.toString();
+    private static Instant between(Instant from, Instant to, RandomGenerator r) {
+        long span = Math.max(1, Duration.between(from, to).getSeconds());
+        return from.plusSeconds((long) (r.nextDouble() * span));
     }
 
-    private static String hex(byte[] mac) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < mac.length; i++) {
-            if (i > 0) {
-                sb.append(':');
+    /** The moment of the last connection to the home network: at {@code now}, or when the persona left on a trip over it. */
+    private static Instant lastAtHome(Chronicle chronicle, RandomGenerator r) {
+        Instant end = chronicle.now();
+        for (Trip t : chronicle.trips()) {
+            if (!t.from().isAfter(end) && t.to().isAfter(end)) {
+                end = t.from();
             }
-            sb.append(String.format("%02X", mac[i] & 0xFF));
         }
-        return sb.toString();
+        return end.minusSeconds((long) (r.nextDouble() * LAST_SEEN_WITHIN.getSeconds()));
+    }
+
+    private static Optional<WifiNetwork> home(World world, Chronicle chronicle, Draws draws) {
+        String ssid = world.choices().homeSsid();
+        Optional<WorldPlace> home = world.places().stream().filter(p -> p.kind() == PlaceKind.HOME).findFirst();
+        if (ssid.isBlank() || home.isEmpty()) {
+            return Optional.empty();
+        }
+        RandomGenerator r = draws.stream("network.home");
+        Instant saved = between(chronicle.phoneStart(), chronicle.phoneStart().plus(FIRST_DAYS), r);
+        Instant last = lastAtHome(chronicle, r);
+        // shortcut: a router's default security is WPA2 (the Odido sticker reads WPA2); a renamed one may differ, upgrade when read
+        return Optional.of(new WifiNetwork(ssid, home.get().id(), WifiNetwork.Security.WPA2, false, saved,
+                last.isBefore(saved) ? saved : last, Origin.world(home.get().id())));
+    }
+
+    private static List<WifiNetwork> venues(World world, Chronicle chronicle, NetworkData data, Draws draws) {
+        List<WifiNetwork> out = new ArrayList<>();
+        for (WorldPlace place : world.places()) {
+            if (!VENUES.contains(place.kind()) || place.name().isBlank()) {
+                continue;
+            }
+            List<Event> visits = chronicle.events().stream().filter(e -> place.id().equals(e.placeId()))
+                    .filter(e -> e.start().isBefore(chronicle.now())).sorted(Comparator.comparing(Event::start)).toList();
+            RandomGenerator r = draws.stream("network.venue." + place.id());
+            if (visits.isEmpty() || r.nextInt(100) >= data.venueSavedPercent()) {
+                continue;
+            }
+            Optional<String> form = data.venueForm(place.kind(), r);
+            if (form.isEmpty()) {
+                continue;
+            }
+            Event first = visits.get(0);
+            Instant last = visits.get(visits.size() - 1).start();
+            // shortcut: a venue's network is open, as a guest network is [assumption]; upgrade when a source gives the security
+            out.add(new WifiNetwork(NetworkData.fill(form.get(), Map.of("name", place.name()), r), place.id(),
+                    WifiNetwork.Security.OPEN, false, first.start(), last, Origin.event(first.id())));
+        }
+        return out;
+    }
+
+    private static List<BluetoothPair> accessories(World world, Chronicle chronicle, NetworkData data, Draws draws) {
+        List<BluetoothPair> out = new ArrayList<>();
+        Origin self = Origin.world(world.self().id());
+        for (String kind : data.accessoryKinds()) {
+            RandomGenerator r = draws.stream("network.accessory." + kind);
+            List<Accessory> products = data.accessories(kind);
+            if (products.isEmpty() || r.nextInt(100) >= data.accessoryPercent(kind)) {
+                continue;
+            }
+            Accessory product = products.get(r.nextInt(products.size()));
+            // the first three octets are the maker's prefix, so the local bit of the first octet stays clear
+            String address = String.format("%s:%s:%s:%02X:%02X:%02X", product.prefix().substring(0, 2), product.prefix().substring(2, 4),
+                    product.prefix().substring(4, 6), r.nextInt(256), r.nextInt(256), r.nextInt(256));
+            out.add(new BluetoothPair(product.name(), address, product.deviceClass(),
+                    between(chronicle.phoneStart(), chronicle.now(), r), self));
+        }
+        out.sort(Comparator.comparing(BluetoothPair::pairedAt).thenComparing(BluetoothPair::name));
+        return out;
     }
 }

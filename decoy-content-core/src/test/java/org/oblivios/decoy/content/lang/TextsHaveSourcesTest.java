@@ -36,19 +36,19 @@ class TextsHaveSourcesTest {
     private static Set<String> handWritten() {
         Set<String> out = new TreeSet<>();
         List<String> language = new ArrayList<>(List.of("device.keyboard.layouts", "device.keyboard.words",
-                "device.name", "place.cafe", "place.home", "place.supermarket", "place.work", "wifi.guest"));
+                "device.name", "place.cafe", "place.home", "place.supermarket", "place.work"));
         for (String tag : List.of("en", "nl")) {
             language.forEach(k -> out.add("lang/" + tag + ".properties#" + k));
         }
         for (String k : List.of("senders.BANK", "senders.PARCEL", "senders.OPERATOR", "senders.SHOP",
-                "senders.SHOP.online", "supermarkets", "wifi", "amount", "mms.groups")) {
+                "senders.SHOP.online", "supermarkets", "amount", "mms.groups")) {
             out.add("country/NL.properties#" + k);
         }
-        for (String k : List.of("senders.GLOBAL", "senders.SHOP.online", "supermarkets", "holidays", "wifi", "amount",
+        for (String k : List.of("senders.GLOBAL", "senders.SHOP.online", "supermarkets", "holidays", "amount",
                 "mms.groups")) {
             out.add("country/XX.properties#" + k);
         }
-        for (String k : List.of("sites", "notes", "wifi.work", "prefixes", "notifications", "bluetooth")) {
+        for (String k : List.of("sites", "notes", "prefixes", "notifications", "bluetooth")) {
             out.add("check/signature-allow.properties#" + k);
         }
         return out;

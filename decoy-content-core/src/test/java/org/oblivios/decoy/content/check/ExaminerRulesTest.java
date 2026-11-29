@@ -250,9 +250,11 @@ class ExaminerRulesTest {
 
     @Test
     void localBluetoothAddressIsReported() {
-        assertEquals(1, count(with(bare(), new NetworkPlan(List.of(), List.of(new BluetoothPair("Speaker", "02:11:22:33:44:55", ago(9, 0))))),
+        assertEquals(1, count(with(bare(), new NetworkPlan(List.of(), List.of(new BluetoothPair("Speaker", "02:11:22:33:44:55", 1048, ago(9, 0),
+                org.oblivios.decoy.content.origin.Origin.world("self"))))),
                 "H-HARDWARE"));
-        assertEquals(0, count(with(bare(), new NetworkPlan(List.of(), List.of(new BluetoothPair("Speaker", "00:1A:7D:33:44:55", ago(9, 0))))),
+        assertEquals(0, count(with(bare(), new NetworkPlan(List.of(), List.of(new BluetoothPair("Speaker", "00:1A:7D:33:44:55", 1048, ago(9, 0),
+                org.oblivios.decoy.content.origin.Origin.world("self"))))),
                 "H-HARDWARE"));
     }
 }

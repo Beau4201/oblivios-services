@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.random.RandomGenerator;
@@ -18,6 +19,7 @@ import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.country.PhoneNumber;
 import org.oblivios.decoy.content.data.CityRef;
 import org.oblivios.decoy.content.data.DataSet;
+import org.oblivios.decoy.content.data.NetworkData;
 import org.oblivios.decoy.content.data.FamilyRules;
 import org.oblivios.decoy.content.data.NameData;
 import org.oblivios.decoy.content.data.PhoneNumbers;
@@ -579,16 +581,14 @@ public final class WorldBuilder {
     }
 
     private StandingChoices choices() {
+        // the name of the home network: the household's own for the share that renamed its router, else the router's default
         RandomGenerator r = draws.stream("world.choices.homeSsid");
-        List<String> patterns = pack.homeWifiPatterns();
-        StringBuilder ssid = new StringBuilder();
-        if (!patterns.isEmpty()) {
-            for (char c : patterns.get(r.nextInt(patterns.size())).toCharArray()) {
-                ssid.append(c == '#' ? Character.forDigit(r.nextInt(10), 10) : c);
-            }
-        }
-        return new StandingChoices(p.bank(), p.operator(), p.supermarket(), "", "", ssid.toString(), "",
-                answer(Question.BANK));
+        NetworkData network = data.network();
+        Map<String, String> slots = Map.of("surname", p.inputs().familyName().trim(), "given", p.inputs().givenName().trim());
+        String ssid = network.hasRenamed() && r.nextInt(100) < network.renamedPercent()
+                ? network.renamed(slots, r).orElse("")
+                : network.homeForm(p.operator(), r).map(form -> NetworkData.fill(form, slots, r)).orElse("");
+        return new StandingChoices(p.bank(), p.operator(), p.supermarket(), "", "", ssid, "", answer(Question.BANK));
     }
 
     private List<WorldPet> pets() {
