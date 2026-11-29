@@ -178,7 +178,7 @@ public final class RuleFixtures {
         return new ContentPlan(persona, b.world(), b.chronicle(), b.timeline(), new People(b.people().ownNumber(), List.of(), List.of(), List.of(), List.of(), List.of()),
                 new CalendarPlan(List.of(), List.of(), List.of()), new TravelPlan(List.of()), b.device(),
                 new NetworkPlan(List.of(), List.of()), new UsagePlan(List.of(), Map.of()), new AppsPlan(List.of()),
-                new BrowserPlan(List.of(), List.of(), List.of()), new VaultPlan(List.of()), new TracesPlan(List.of(), Map.of()),
+                new BrowserPlan(List.of(), List.of(), List.of(), List.of()), new VaultPlan(List.of()), new TracesPlan(List.of(), Map.of()),
                 new MediaPlan(List.of(), List.of()), new MailPlan(List.of(), Optional.empty()), b.styles(), List.of(), List.of(), List.of(),
                 b.dataVersions(), b.simNumber());
     }
@@ -440,8 +440,10 @@ public final class RuleFixtures {
         });
         CASES.put("C-CALLS", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)),
                 outgoing(20, 45), List.of()))));
-        CASES.put("E-STALE", () -> planted(with(bare(), new BrowserPlan(List.of(), List.of(new Cookie("example.org", "id", NOW.minus(Duration.ofDays(1)))),
-                List.of()))));
+        CASES.put("E-STALE", () -> planted(with(bare(), new BrowserPlan(List.of(), List.of(cookie("nu.nl", "id", NOW.minus(Duration.ofDays(1)))),
+                List.of(), List.of()))));
+        CASES.put("B-ADDRESS", () -> planted(with(bare(), new BrowserPlan(List.of(visit("nu.nl", "https://www.nu.nl/no-such-section", ago(2, 0))),
+                List.of(), List.of(), List.of()))));
         CASES.put("H-HARDWARE", () -> planted(with(bare(), new NetworkPlan(List.of(), List.of(new BluetoothPair("Speaker", "02:11:22:33:44:55",
                 ago(30, 0)))))));
         CASES.put("R-SMS-SENDER", () -> planted(with(bare(), people(List.of(), List.of(), List.of(thread("Mallory Example", "hello"))))));
@@ -634,9 +636,19 @@ public final class RuleFixtures {
     public static ContentPlan sites(List<String> domains) {
         List<Visit> visits = new ArrayList<>();
         for (int i = 0; i < domains.size(); i++) {
-            visits.add(new Visit(domains.get(i), "https://" + domains.get(i) + "/", ago(2 + i, i)));
+            visits.add(visit(domains.get(i), "https://" + domains.get(i) + "/", ago(2 + i, i)));
         }
-        return with(bare(), new BrowserPlan(visits, List.of(), List.of()));
+        return with(bare(), new BrowserPlan(visits, List.of(), List.of(), List.of()));
+    }
+
+    /** A visit of the persona's own habit. */
+    public static Visit visit(String domain, String url, Instant at) {
+        return new Visit(domain, url, "x", at, Visit.Transition.TYPED, 10, Set.of(), org.oblivios.decoy.content.origin.Origin.world("self"));
+    }
+
+    /** A cookie that was set a day before it expires. */
+    public static Cookie cookie(String domain, String name, Instant expires) {
+        return new Cookie(domain, name, expires.minus(Duration.ofDays(1)), expires, org.oblivios.decoy.content.origin.Origin.world("self"));
     }
 
     /** One plan with {@code n} contacts whose birthdays fall on days 1 to 28 only. */

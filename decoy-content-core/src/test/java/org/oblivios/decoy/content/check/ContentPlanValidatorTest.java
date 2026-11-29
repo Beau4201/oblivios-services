@@ -329,7 +329,7 @@ class ContentPlanValidatorTest {
         lastUsed.put("org.example.chat", late);
         planted.put("last use", swap(p, new UsagePlan(p.usage().sessions(), lastUsed)));
         planted.put("install", swap(p, new AppsPlan(plus(p.apps().apps(), new AppEntry("org.example.late", late, "1.0.0", 1, 1)))));
-        planted.put("visit", swap(p, new BrowserPlan(plus(p.browser().history(), new Visit("late.example", "https://late.example/", late)), p.browser().cookies(), p.browser().bookmarks())));
+        planted.put("visit", swap(p, new BrowserPlan(plus(p.browser().history(), RuleFixtures.visit("late.example", "https://late.example/", late)), p.browser().cookies(), p.browser().bookmarks(), p.browser().openTabs())));
         planted.put("notification", swap(p, new TracesPlan(plus(p.traces().notifications(), new NotificationRecord("org.example.chat", "x", late)), p.traces().cacheDirTimes())));
         planted.put("event", swap(p, new CalendarPlan(plus(p.calendar().events(), RuleFixtures.event("Late", NOW.plus(Duration.ofDays(CalendarSurface.HORIZON_DAYS + 10)), false)), p.calendar().alarms(), p.calendar().notes())));
         for (Map.Entry<String, ContentPlan> e : planted.entrySet()) {

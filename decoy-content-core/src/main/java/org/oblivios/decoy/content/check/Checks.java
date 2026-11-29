@@ -10,6 +10,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.PersonaInputs;
+import org.oblivios.decoy.content.check.rules.BAddress;
 import org.oblivios.decoy.content.check.rules.CCalls;
 import org.oblivios.decoy.content.check.rules.CCloseness;
 import org.oblivios.decoy.content.check.rules.CVolume;
@@ -65,7 +66,7 @@ import org.oblivios.decoy.content.plan.ContentPlan;
 public final class Checks {
     private static final List<ExaminerRule> EXAMINER = List.of(new NDistinct(), new FPresumes(), new SOne(), new MRaw(), new GClock(),
             new CCalls(), new EStale(), new HHardware(), new RSmsSender(), new RBirthday(), new RGroupMember(),
-            new NNumber(), new TOnePlace(), new GTidy(), new CVolume());
+            new NNumber(), new TOnePlace(), new GTidy(), new CVolume(), new BAddress());
     private static final List<OriginRule> ORIGIN = List.of(new GOrigin(), new CCloseness(), new TAway(), new TAsleep(), new TDayKind(),
             new SPhysical(), new SCause(), new OPresumes(),
             new RPhotoPlace(), new RCallContact(), new RWifiPlace(), new RMailAge(), new RRequires(), new RUnrewritten(), new RFuture(),

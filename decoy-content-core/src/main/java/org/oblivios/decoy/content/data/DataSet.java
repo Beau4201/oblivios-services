@@ -83,6 +83,13 @@ public final class DataSet {
         return data;
     }
 
+    /** The sites of the set's country, empty for a country without the file. */
+    public SiteData sites() {
+        SiteData data = SiteData.load(pack.code());
+        versions.put("sites/" + pack.code(), data.version());
+        return data;
+    }
+
     public CallShape callShape() {
         CallShape data = CallShape.load();
         versions.put("spreads/callshape", data.version());

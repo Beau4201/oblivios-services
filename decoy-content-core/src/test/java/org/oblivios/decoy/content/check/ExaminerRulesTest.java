@@ -178,10 +178,10 @@ class ExaminerRulesTest {
 
     @Test
     void expiredCookieIsReported() {
-        assertEquals(1, count(with(bare(), new BrowserPlan(List.of(), List.of(new Cookie("example.org", "id", NOW.minusSeconds(60))),
-                List.of())), "E-STALE"));
-        assertEquals(0, count(with(bare(), new BrowserPlan(List.of(), List.of(new Cookie("example.org", "id", NOW.plus(Duration.ofDays(30)))),
-                List.of())), "E-STALE"));
+        assertEquals(1, count(with(bare(), new BrowserPlan(List.of(), List.of(RuleFixtures.cookie("nu.nl", "id", NOW.minusSeconds(60))),
+                List.of(), List.of())), "E-STALE"));
+        assertEquals(0, count(with(bare(), new BrowserPlan(List.of(), List.of(RuleFixtures.cookie("nu.nl", "id", NOW.plus(Duration.ofDays(30)))),
+                List.of(), List.of())), "E-STALE"));
     }
 
     /** The N-NUMBER reports of the bare plan with these contacts and the SIM's number as its own. */
@@ -244,7 +244,7 @@ class ExaminerRulesTest {
                 List.of(RuleFixtures.smsThread(name, SenderKind.PARCEL, texts, List.of())), List.of(), List.of());
         assertEquals(1, count(with(bare(), people), "G-TIDY"));
         String site = name.toLowerCase(Locale.ROOT).replace(" ", "") + ".nl";
-        BrowserPlan seen = new BrowserPlan(List.of(new Visit(site, "https://" + site + "/", ago(4, 0))), List.of(), List.of());
+        BrowserPlan seen = new BrowserPlan(List.of(RuleFixtures.visit(site, "https://" + site + "/", ago(4, 0))), List.of(), List.of(), List.of());
         assertEquals(0, count(with(bare(), people, seen), "G-TIDY"));
     }
 

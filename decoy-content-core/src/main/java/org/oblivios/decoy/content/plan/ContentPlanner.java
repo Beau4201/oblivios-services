@@ -90,6 +90,7 @@ public final class ContentPlanner {
             throw new IllegalArgumentException("background: " + e.getMessage(), e);
         }
         data.numbers(); // records the version of the number formats the contacts are drawn from
+        data.sites(); // records the version of the sites the browser and the vault are drawn from
         Bundle bundle = BundlePicker.pick(bundles, persona, draws);
         VolumeModel volume = VolumeModel.fromCounts(setup.counts(), draws);
         World world = WorldBuilder.build(persona, pack, data, bundle, draws);
@@ -119,7 +120,8 @@ public final class ContentPlanner {
         versions.put("pool", digest(pool));
         versions.put("bundle", bundle.id() + " " + digest(List.of(bundle)));
         return new ContentPlan(persona, world, chronicle, timeline, people, calendar, travel, DeviceSurface.generate(ctx), NetworkSurface.generate(ctx),
-                UsageSurface.generate(ctx), AppsSurface.generate(ctx), BrowserSurface.generate(ctx), VaultSurface.generate(ctx),
+                UsageSurface.generate(ctx), AppsSurface.generate(ctx), BrowserSurface.generate(persona, world, chronicle, data.sites(), bundle, draws),
+                VaultSurface.generate(chronicle, data.sites(), setup.mailAddress(), draws),
                 TracesSurface.generate(ctx), media, MailSurface.generate(persona, world, chronicle, pack,
                         MailTexts.of(pack, LanguagePack.forService(pack, persona.language()).tag()), setup.probe(), draws), styles,
                 conversations, picked.reserve(), warnings, versions, setup.simNumber());

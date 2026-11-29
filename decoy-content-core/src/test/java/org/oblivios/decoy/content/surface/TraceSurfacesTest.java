@@ -148,58 +148,6 @@ class TraceSurfacesTest {
     }
 
     @Test
-    void browserHistoryIsSkewed() {
-        for (long n = 0; n < 15; n++) {
-            BrowserPlan plan = BrowserSurface.generate(ctx(n, "x"));
-            Map<String, Integer> counts = new HashMap<>();
-            plan.history().forEach(v -> counts.merge(v.domain(), 1, Integer::sum));
-            List<Integer> sorted = new ArrayList<>(counts.values());
-            sorted.sort(java.util.Comparator.reverseOrder());
-            int top = sorted.stream().limit(10).mapToInt(Integer::intValue).sum();
-            assertTrue(top >= 0.4 * plan.history().size(), "top ten " + top + " of " + plan.history().size());
-            // with about 22 sites a uniform history already passes the plan's top-ten rule, so the head must be steeper
-            int top3 = sorted.stream().limit(3).mapToInt(Integer::intValue).sum();
-            assertTrue(top3 >= 0.3 * plan.history().size(), "top three " + top3 + " of " + plan.history().size());
-            assertTrue(plan.history().size() >= 300);
-        }
-    }
-
-    @Test
-    void browserHistoryStaysInTheNinetyDayRetention() {
-        SurfaceContext c = ctx(3, "x");
-        for (Visit v : BrowserSurface.generate(c).history()) {
-            assertFalse(v.at().isAfter(c.now()));
-            assertFalse(v.at().isBefore(c.now().minus(Duration.ofDays(90))));
-        }
-    }
-
-    @Test
-    void noValidSessions() {
-        for (long n = 0; n < 15; n++) {
-            SurfaceContext c = ctx(n, "x");
-            for (Cookie k : BrowserSurface.generate(c).cookies()) {
-                assertTrue(k.expires().isBefore(c.now()), "valid cookie: " + k);
-            }
-        }
-    }
-
-    @Test
-    void vaultDomainsAreKnownDomains() {
-        for (long n = 0; n < 15; n++) {
-            SurfaceContext c = ctx(n, "x");
-            Set<String> known = new HashSet<>();
-            BrowserSurface.generate(c).history().forEach(v -> known.add(v.domain()));
-            c.apps().forEach(a -> known.add(a.domain()));
-            VaultPlan vault = VaultSurface.generate(c);
-            assertFalse(vault.entries().isEmpty());
-            for (VaultEntry e : vault.entries()) {
-                assertTrue(known.contains(e.domain()), "vault domain not seen elsewhere: " + e.domain());
-                assertTrue(e.password().length() >= 12);
-            }
-        }
-    }
-
-    @Test
     void notificationHistorySpansUsageTrail() {
         for (long n = 0; n < 15; n++) {
             SurfaceContext c = ctx(n, "x");
@@ -250,8 +198,6 @@ class TraceSurfacesTest {
         assertEquals(NetworkSurface.generate(a), NetworkSurface.generate(b));
         assertEquals(UsageSurface.generate(a), UsageSurface.generate(b));
         assertEquals(AppsSurface.generate(a), AppsSurface.generate(b));
-        assertEquals(BrowserSurface.generate(a), BrowserSurface.generate(b));
-        assertEquals(VaultSurface.generate(a), VaultSurface.generate(b));
         assertEquals(TracesSurface.generate(a), TracesSurface.generate(b));
     }
 

@@ -15,6 +15,7 @@ import org.oblivios.decoy.content.origin.Sourced;
 import org.oblivios.decoy.content.surface.Alarm;
 import org.oblivios.decoy.content.surface.AppEntry;
 import org.oblivios.decoy.content.surface.BluetoothPair;
+import org.oblivios.decoy.content.surface.Bookmark;
 import org.oblivios.decoy.content.surface.CalEvent;
 import org.oblivios.decoy.content.surface.Call;
 import org.oblivios.decoy.content.surface.Contact;
@@ -39,7 +40,7 @@ import org.oblivios.decoy.content.surface.WifiNetwork;
  */
 public final class GOrigin implements OriginRule {
     static final Set<Class<?>> FACT_BEARING = Set.of(Contact.class, Call.class, Voicemail.class, SmsThread.class, SmsMessage.class,
-            CalEvent.class, Alarm.class, Note.class, MediaItem.class, MailMessage.class, Visit.class, Cookie.class, VaultEntry.class,
+            CalEvent.class, Alarm.class, Note.class, MediaItem.class, MailMessage.class, Visit.class, Cookie.class, Bookmark.class, VaultEntry.class,
             WifiNetwork.class, BluetoothPair.class, NotificationRecord.class, UsageSession.class, AppEntry.class, DevicePlan.class);
 
     @Override

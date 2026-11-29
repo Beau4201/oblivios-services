@@ -13,6 +13,7 @@ import org.oblivios.decoy.content.persona.PersonaProfile.Fact;
 import org.oblivios.decoy.content.surface.Alarm;
 import org.oblivios.decoy.content.surface.CalEvent;
 import org.oblivios.decoy.content.surface.Note;
+import org.oblivios.decoy.content.surface.Visit;
 
 /**
  * {@code F-PRESUMES}: a calendar title, an alarm label or a note that is tagged with a fact of the persona's that the
@@ -37,6 +38,9 @@ public final class FPresumes implements ExaminerRule {
         }
         for (Note n : v.calendar().notes()) {
             lacking(n.text(), n.presumes(), has, out);
+        }
+        for (Visit visit : v.browser().history()) {
+            lacking(visit.title(), visit.presumes(), has, out);
         }
     }
 

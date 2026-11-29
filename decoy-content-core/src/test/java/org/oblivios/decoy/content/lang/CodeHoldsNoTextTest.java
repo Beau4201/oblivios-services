@@ -44,7 +44,7 @@ class CodeHoldsNoTextTest {
             "origin", "self", "work", "family", "pet", ".birth", ".label", ".percent", "addressed", "background", "given",
             "phone", "used", " born ", ": no family name beside one", ": no free given name for ",
             "title", "start", "end", "description", "recurrence", "time", "label", "created", "edited", "text",
-            "from", "subject", "body", "date", "folder",
+            "from", "subject", "body", "date", "folder", "url", "domain", "expires", "password", "username", "transition", "at",
             // the rule of a yearly entry, as the store keeps it, and the prefix of the bundle kind of an activity
             "FREQ=YEARLY", "CALENDAR_",
             // formats, file extensions and an alphabet
@@ -60,7 +60,6 @@ class CodeHoldsNoTextTest {
 
     /** Texts still written in the code, as {@code file#literal}. The list only shrinks; after the views it is empty. */
     static final Set<String> HAND_WRITTEN = Set.of(
-            "BrowserSurface.java#consent", "BrowserSurface.java#lang",
             "DeviceSurface.java#Default alarm", "DeviceSurface.java#Default notification",
             "DeviceSurface.java#Default ringtone",
             "MediaSurface.java#'Screenshot_'yyyyMMdd-HHmmss'.png'", "MediaSurface.java#-edited", "MediaSurface.java#IMG",
