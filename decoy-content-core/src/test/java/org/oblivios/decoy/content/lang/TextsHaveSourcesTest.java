@@ -47,9 +47,6 @@ class TextsHaveSourcesTest {
                 "mms.groups")) {
             out.add("country/XX.properties#" + k);
         }
-        for (String k : List.of("sites", "notes", "prefixes", "notifications", "bluetooth")) {
-            out.add("check/signature-allow.properties#" + k);
-        }
         return out;
     }
 

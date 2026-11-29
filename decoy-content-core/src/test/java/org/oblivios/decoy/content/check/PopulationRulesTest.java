@@ -37,8 +37,27 @@ class PopulationRulesTest {
                         f.appVersions(), f.ringtones(), f.defaultRingtone(), java.util.Map.of("com.android.messaging", List.of(known)),
                         f.keyboardLayouts(), f.screenWidth(), f.screenHeight()));
         List<Violation> out = new java.util.ArrayList<>();
-        new org.oblivios.decoy.content.check.rules.GSignature().check(List.of(held, held, held), List.of(), out);
+        new org.oblivios.decoy.content.check.rules.GSignature().check(List.of(held, held, held),
+                List.of(p.persona(), p.persona(), p.persona()), out);
         return out;
+    }
+
+    private static org.oblivios.decoy.content.plan.ContentPlan titled(String title) {
+        return RuleFixtures.with(RuleFixtures.bare(), new org.oblivios.decoy.content.surface.CalendarPlan(List.of(
+                RuleFixtures.event(title, java.time.Instant.parse("2026-11-20T10:00:00Z"), false)), List.of(), List.of()));
+    }
+
+    @Test
+    void calendarTitleAboveItsThresholdIsReported() {
+        List<Violation> found = planted(List.of(titled("Same title"), titled("Same title"), titled("Same title"))).only("G-SIGNATURE");
+        assertTrue(found.stream().anyMatch(v -> v.detail().startsWith("titles 'Same title' in 3 of 3 plans")), "found " + found);
+    }
+
+    @Test
+    void aValueInFewerPlansThanTheMinimumIsNoSignature() {
+        List<Violation> found = planted(List.of(titled("Same title"), titled("Same title"), titled("Other"), titled("Another"),
+                titled("A third"), titled("A fourth"))).only("G-SIGNATURE");
+        assertEquals(List.of(), found, "two plans of six are 33 percent, but a chance repeat");
     }
 
     @Test
