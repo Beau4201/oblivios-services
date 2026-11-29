@@ -66,6 +66,7 @@ public final class PoolReader {
         List<String> errors = new ArrayList<>();
         List<Line> block = null;
         int format = 1;
+        boolean started = false; // a #format line is the first line that is not blank
         try (BufferedReader r = new BufferedReader(in)) {
             Line raw;
             int number = 0;
@@ -75,14 +76,16 @@ public final class PoolReader {
                 if (number == 1 && text.startsWith("﻿")) {
                     text = text.substring(1);
                 }
-                if (number == 1 && text.startsWith("#format")) {
+                if (!started && text.startsWith("#format")) {
                     format = formatOf(text);
                     if (format == 0) {
-                        errors.add("line 1: '" + clip(text) + "' is no pool format this reader knows (1 or 2)");
+                        errors.add("line " + number + ": '" + clip(text) + "' is no pool format this reader knows (1 or 2)");
                         return new PoolRead(List.of(), errors);
                     }
+                    started = true;
                     continue;
                 }
+                started |= !text.isBlank();
                 if (text.startsWith("#conv")) {
                     flush(block, format, conversations, errors);
                     block = new ArrayList<>();

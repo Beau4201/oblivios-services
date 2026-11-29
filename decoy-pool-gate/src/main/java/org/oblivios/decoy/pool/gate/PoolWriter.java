@@ -5,19 +5,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.oblivios.decoy.content.pool.Annotation;
+import org.oblivios.decoy.content.pool.AnnotationLines;
 import org.oblivios.decoy.content.pool.PoolConversation;
 import org.oblivios.decoy.content.pool.PoolMessage;
 import org.oblivios.decoy.content.pool.PoolSide;
 
-/** Writes a conversation in pool format version 1, as {@code PoolReader} reads it. */
+/** Writes a conversation as {@code PoolReader} reads it: format 1, or with its annotation lines for format 2 (the file's {@code #format 2} line is the caller's). */
 final class PoolWriter {
     private PoolWriter() {}
 
     static String write(PoolConversation c) {
-        if (c.format() != 1) {
-            // shortcut: the annotations of format 2 would be lost silently, Task 24 writes them
-            throw new IllegalArgumentException(c.id() + ": the writer knows format 1 only");
-        }
         StringBuilder sb = new StringBuilder("#conv id=").append(c.id())
                 .append(" sit=").append(c.situation())
                 .append(" lang=").append(c.language())
@@ -33,6 +31,9 @@ final class PoolWriter {
         for (PoolMessage m : c.messages()) {
             sb.append(String.format(Locale.ROOT, "%d %02d:%02d %c ", m.day(), m.minute() / 60, m.minute() % 60, m.side()))
                     .append(m.text()).append('\n');
+        }
+        for (Annotation a : c.annotations()) {
+            sb.append(AnnotationLines.of(a)).append('\n');
         }
         return sb.toString();
     }

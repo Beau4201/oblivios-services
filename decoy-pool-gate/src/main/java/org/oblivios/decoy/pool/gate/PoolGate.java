@@ -23,6 +23,8 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.oblivios.decoy.content.lang.LanguagePack;
+import org.oblivios.decoy.content.pool.AnnotationGate;
 import org.oblivios.decoy.content.pool.PoolConversation;
 import org.oblivios.decoy.content.pool.PoolMessage;
 import org.oblivios.decoy.content.pool.PoolRead;
@@ -129,9 +131,13 @@ public final class PoolGate {
     private static int gate(Options o, PrintStream out) throws IOException {
         Set<String> situations = situations(o.taxonomy());
         Map<String, Integer> dropped = new LinkedHashMap<>();
-        Stream.of("schema", "situation", "language", "entities", "denied", "duplicates", "rejected").forEach(g -> dropped.put(g, 0));
+        Stream.of("schema", "situation", "language", "entities", "denied", "annotations", "duplicates", "rejected").forEach(g -> dropped.put(g, 0));
 
         List<PoolConversation> kept = read(o.in(), dropped, out);
+        if (kept.stream().map(PoolConversation::format).distinct().count() > 1) {
+            out.println("the pool files are of different formats: gate one format per run");
+            return 2;
+        }
         Set<String> languages = new TreeSet<>();
         kept.forEach(c -> languages.add(c.language()));
 
@@ -154,6 +160,10 @@ public final class PoolGate {
         kept = filter(kept, "denied", dropped, out, c -> c.messages().stream()
                 .flatMap(m -> Words.found(Words.of(m.text().toLowerCase(Locale.ROOT)), deny, longest).stream())
                 .findFirst().orElse(null));
+        kept = filter(kept, "annotations", dropped, out, c -> {
+            List<String> found = c.format() == 2 ? AnnotationGate.findings(c, LanguagePack.of(c.language())) : List.of();
+            return found.isEmpty() ? null : found.get(0);
+        });
         Set<String> rejected = rejected(o);
         kept = filter(kept, "rejected", dropped, out, c -> rejected.contains(c.id()) ? "rejected by the judge" : null);
         List<PoolConversation> unique = NearDuplicates.dedupe(kept, DUPLICATE);
@@ -172,7 +182,8 @@ public final class PoolGate {
     }
 
     private static String write(List<PoolConversation> conversations) {
-        return conversations.stream().map(PoolWriter::write).collect(Collectors.joining("\n"));
+        String body = conversations.stream().map(PoolWriter::write).collect(Collectors.joining("\n"));
+        return conversations.stream().anyMatch(c -> c.format() == 2) ? "#format 2\n" + body : body;
     }
 
     private static List<PoolConversation> read(Path in, Map<String, Integer> dropped, PrintStream out) throws IOException {

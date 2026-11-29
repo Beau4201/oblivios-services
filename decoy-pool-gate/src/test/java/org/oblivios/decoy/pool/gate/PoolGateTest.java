@@ -272,15 +272,37 @@ class PoolGateTest {
     }
 
     @Test
-    void theWriterRefusesAFormatTwoConversationInsteadOfLosingItsAnnotations() throws IOException {
-        PoolConversation c;
-        try (Reader in = new java.io.StringReader(good("ok", 2))) {
-            c = PoolReader.read(in).conversations().get(0);
-        }
-        PoolConversation annotated = new PoolConversation(c.id(), c.situation(), c.language(), c.group(), c.sides(), c.topics(),
-                c.requires(), c.mix(), c.messages(), 2, List.of());
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> PoolWriter.write(annotated));
-        assertEquals(c.id(), PoolReader.read(new java.io.StringReader(PoolWriter.write(c))).conversations().get(0).id());
+    void unannotatedConversationIsDroppedUnderAnnotations() throws IOException {
+        Result r = gate("#format 2\n" + withLine("a", 1, "tot morgen dan") + "\n" + good("b", 2));
+        assertEquals(List.of("b"), r.ids());
+        assertEquals(1, r.count("annotations"), r.out());
+        assertTrue(r.out().contains("morgen"), r.out());
+    }
+
+    @Test
+    void anAnnotatedFormatTwoPoolIsKeptAndWrittenWithItsAnnotations() throws IOException {
+        Result r = gate("#format 2\n" + withLine("a", 1, "tot morgen dan") + "@5 time \"morgen\" day=+1\n");
+        assertEquals(List.of("a"), r.ids(), r.out());
+        assertEquals(0, r.count("annotations"), r.out());
+        assertEquals(2, r.kept().get(0).format());
+        assertEquals(1, r.kept().get(0).annotations().size());
+        assertTrue(Files.readString(dir.resolve("out.pool")).startsWith("#format 2\n"));
+    }
+
+    @Test
+    void aFormatOnePoolIsNotHeldToTheAnnotations() throws IOException {
+        Result r = gate(withLine("a", 1, "tot morgen dan"));
+        assertEquals(List.of("a"), r.ids(), r.out());
+        assertEquals(0, r.count("annotations"), r.out());
+        assertEquals(1, r.kept().get(0).format());
+    }
+
+    @Test
+    void formatsAreNotMixedInOneRun() throws IOException {
+        Files.writeString(Files.createDirectories(dir.resolve("in")).resolve("batch-0002.pool"), good("b", 2));
+        Result r = gate("#format 2\n" + good("a", 1));
+        assertEquals(2, r.status(), r.out());
+        assertTrue(r.out().contains("format"), r.out());
     }
 
     @Test

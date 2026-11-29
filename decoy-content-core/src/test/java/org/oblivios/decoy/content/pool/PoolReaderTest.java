@@ -265,16 +265,37 @@ class PoolReaderTest {
         assertEquals(15, c.messages().size());
     }
 
+    private static final String[] EVERY_KIND = {
+        "@1 event e1 MEETUP who=B,OWN_CHILD day=0 leaves=CALL,PAYMENT,APPOINTMENT,PARCEL,PHOTO",
+        "@2 days kind=WORKDAY,HOLIDAY weekdays=MON,FRI months=1,12",
+        "@2 role NAME_OTHER=COLLEAGUE",
+        "@2 change NEW_JOB who=A",
+        "@4 money slot=AMOUNT value=12.50 from=A to=B",
+        "@4 money slot=AMOUNT value=80 from=A to=BANK",
+        "@5 media PHOTO by=B event=e1",
+        "@6 presence A where=HOME day=-1 from=08:00",
+        "@1 time \"morgen\" day=+1 at=09:30"
+    };
+
+    @Test
+    void annotationsWriteBackAsTheyWereRead() {
+        for (String[] notes : List.of(EVERY_KIND, PICKUP)) {
+            List<Annotation> read = read(annotated("nl-1-1", FIRST, notes)).conversations().get(0).annotations();
+            assertEquals(notes.length, read.size());
+            String[] lines = read.stream().map(AnnotationLines::of).toArray(String[]::new);
+            assertEquals(read, read(annotated("nl-1-1", FIRST, lines)).conversations().get(0).annotations());
+        }
+    }
+
+    @Test
+    void aBlankLineBeforeTheFormatLineIsAccepted() {
+        assertEquals(2, read("\n\n" + annotated("x", FIRST, "@1 days kind=ANY")).conversations().get(0).format());
+        assertRejected(annotated("x", FIRST, "@1 days kind=ANY") + "#format 2\n", "a format line after the start");
+    }
+
     @Test
     void readsEveryKindOfAnnotation() {
-        PoolRead r = read(annotated("nl-1-1", FIRST,
-                "@1 event e1 MEETUP who=B,OWN_CHILD day=0 leaves=CALL,PAYMENT,APPOINTMENT,PARCEL,PHOTO",
-                "@2 days kind=WORKDAY,HOLIDAY weekdays=MON,FRI months=1,12",
-                "@2 role NAME_OTHER=COLLEAGUE",
-                "@2 change NEW_JOB who=A",
-                "@4 money slot=AMOUNT value=12.50 from=A to=B",
-                "@4 money slot=AMOUNT value=80 from=A to=BANK",
-                "@5 media PHOTO by=B event=e1"));
+        PoolRead r = read(annotated("nl-1-1", FIRST, Arrays.copyOf(EVERY_KIND, 7)));
         assertEquals(List.of(), r.errors());
         List<Annotation> a = r.conversations().get(0).annotations();
         assertEquals(new EventNote(1, "e1", EventKind.MEETUP, List.of("B", "OWN_CHILD"), '\0', null, 0, null, null,
