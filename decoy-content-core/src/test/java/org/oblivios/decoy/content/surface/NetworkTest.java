@@ -10,7 +10,9 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.oblivios.decoy.content.Draws;
 import org.oblivios.decoy.content.Persona;
@@ -137,6 +139,43 @@ class NetworkTest {
         }
     }
 
+    private static final String KIND_FORMS = "# source: test\n# licence: test\n# version: test\n# source: test data\n"
+            + "ssid.venue.CAFE=Cafenet {name}\nssid.venue.SHOP=Shopnet {name}\nssid.venue.SUPERMARKET=Supernet {name}\n"
+            + "ssid.venue.saved.percent=100\n";
+
+    @Test
+    void eachKindOfVenueHasItsOwnForms() {
+        NetworkData data = NetworkData.parse("NL", KIND_FORMS);
+        Set<PlaceKind> seen = new HashSet<>();
+        for (long n = 0; n < 30; n++) {
+            Setup s = setup(n, data);
+            for (WifiNetwork w : s.plan().wifi()) {
+                PlaceKind kind = s.world().place(w.placeId()).get().kind();
+                if (kind != PlaceKind.HOME) {
+                    seen.add(kind);
+                    String prefix = switch (kind) {
+                        case CAFE -> "Cafenet ";
+                        case SHOP -> "Shopnet ";
+                        case SUPERMARKET -> "Supernet ";
+                        default -> throw new AssertionError("a network for " + kind + ": " + w);
+                    };
+                    assertTrue(w.ssid().startsWith(prefix), kind + " takes the forms of another kind: " + w.ssid());
+                }
+            }
+        }
+        assertTrue(seen.size() >= 2, "kinds with a network over 30 personas: " + seen);
+    }
+
+    @Test
+    void aVenueWhoseNameFollowsNoFormGetsNoNetwork() {
+        NetworkData data = NetworkData.parse("NL", KIND_FORMS + "ssid.venue.formShare.CAFE=0\nssid.venue.formShare.SHOP=0\n"
+                + "ssid.venue.formShare.SUPERMARKET=0\n");
+        for (long n = 0; n < 20; n++) {
+            assertTrue(setup(n, data).plan().wifi().stream().allMatch(w -> w.origin().kind() != Origin.Kind.EVENT),
+                    "a venue network with no venue whose name follows a form");
+        }
+    }
+
     @Test
     void accessoriesFitTheFacts() {
         NetworkData data = NetworkData.parse("NL", VENDOR_DATA);
@@ -165,8 +204,24 @@ class NetworkTest {
 
     @Test
     void noPairingWithoutVendorData() {
+        NetworkData none = NetworkData.parse("NL", KIND_FORMS);
         for (long n = 0; n < 10; n++) {
-            assertTrue(setup(n).plan().bluetooth().isEmpty(), "a pairing with no product of the data");
+            assertTrue(setup(n, none).plan().bluetooth().isEmpty(), "a pairing with no product of the data");
         }
+    }
+
+    @Test
+    void theDataMakesOnlyTheProductsItHolds() {
+        Set<String> names = new HashSet<>();
+        for (long n = 0; n < 60; n++) {
+            for (BluetoothPair b : setup(n).plan().bluetooth()) {
+                names.add(b.name());
+                boolean headphones = b.name().equals("WH-1000XM5");
+                assertTrue(b.address().startsWith(headphones ? "14:3F:A6:" : "F4:F3:AA:"), "not the maker's prefix: " + b);
+                assertEquals(headphones ? 1048 : 1044, b.deviceClass(), b.toString());
+            }
+        }
+        assertTrue(Set.of("WH-1000XM5", "JBL Flip 6", "JBL Charge 6").containsAll(names), "a product the data does not hold: " + names);
+        assertTrue(names.size() >= 2, "products over 60 personas: " + names);
     }
 }

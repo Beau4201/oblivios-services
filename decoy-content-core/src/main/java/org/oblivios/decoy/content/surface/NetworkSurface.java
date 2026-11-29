@@ -82,7 +82,8 @@ public final class NetworkSurface {
             List<Event> visits = chronicle.events().stream().filter(e -> place.id().equals(e.placeId()))
                     .filter(e -> e.start().isBefore(chronicle.now())).sorted(Comparator.comparing(Event::start)).toList();
             RandomGenerator r = draws.stream("network.venue." + place.id());
-            if (visits.isEmpty() || r.nextInt(100) >= data.venueSavedPercent()) {
+            if (visits.isEmpty() || r.nextInt(100) >= data.venueSavedPercent()
+                    || r.nextInt(100) >= data.venueFormShare(place.kind())) {
                 continue;
             }
             Optional<String> form = data.venueForm(place.kind(), r);

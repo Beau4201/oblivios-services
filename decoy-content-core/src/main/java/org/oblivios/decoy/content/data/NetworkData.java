@@ -191,6 +191,15 @@ public final class NetworkData {
         return pick(list("ssid.venue." + kind), r);
     }
 
+    /**
+     * The share of the venues of this kind that publish a network whose name follows one of its forms, in percent; the
+     * other venues name the network with something no form describes, so no network is made for them. A kind without the
+     * key counts all of its venues.
+     */
+    public int venueFormShare(PlaceKind kind) {
+        return number("ssid.venue.formShare." + kind, 100);
+    }
+
     /** The share of venues of the persona's visits whose network the phone saved, in percent. */
     public int venueSavedPercent() {
         return number("ssid.venue.saved.percent", 0);
