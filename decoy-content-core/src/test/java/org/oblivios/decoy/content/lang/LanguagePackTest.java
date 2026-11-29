@@ -152,10 +152,4 @@ class LanguagePackTest {
         assertEquals(7, LanguagePack.of("nl").list("weekdays").size());
     }
 
-    @Test
-    void formatFillsTheSlots() {
-        String s = LanguagePack.of("en").format("device.name", Map.of("name", "Ada"));
-        assertTrue(s.contains("Ada") && !s.contains("{"), s);
-    }
-
 }

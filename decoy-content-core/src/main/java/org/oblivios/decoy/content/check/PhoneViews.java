@@ -3,6 +3,7 @@ package org.oblivios.decoy.content.check;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.oblivios.decoy.content.DeviceFacts;
 import org.oblivios.decoy.content.plan.ContentPlan;
 import org.oblivios.decoy.content.surface.AppsPlan;
 import org.oblivios.decoy.content.surface.BrowserPlan;
@@ -22,11 +23,11 @@ import org.oblivios.decoy.content.surface.VaultPlan;
  * the chronicle, not a view. The number of the SIM is a setup answer, which the examiner may read.
  */
 public record PhoneViews(People people, CalendarPlan calendar, MediaPlan media, MailPlan mail, BrowserPlan browser, VaultPlan vault,
-        NetworkPlan network, DevicePlan device, AppsPlan apps, UsagePlan usage, TracesPlan traces, String simNumber) {
+        NetworkPlan network, DevicePlan device, AppsPlan apps, UsagePlan usage, TracesPlan traces, String simNumber, DeviceFacts facts) {
 
     public static PhoneViews of(ContentPlan p) {
         return new PhoneViews(p.people(), p.calendar(), p.media(), p.mail(), p.browser(), p.vault(), p.network(), p.device(), p.apps(),
-                p.usage(), p.traces(), p.simNumber());
+                p.usage(), p.traces(), p.simNumber(), p.facts());
     }
 
     /** Every item of every view: the records of each list, each thread followed by its messages, and the device plan. */

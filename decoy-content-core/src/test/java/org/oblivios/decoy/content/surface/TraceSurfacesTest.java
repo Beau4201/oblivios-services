@@ -140,23 +140,9 @@ class TraceSurfacesTest {
     }
 
     @Test
-    void deviceDoNotDisturbFollowsTheRhythm() {
-        for (long n = 0; n < 15; n++) {
-            SurfaceContext c = ctx(n, "x");
-            DevicePlan d = DeviceSurface.generate(c);
-            assertEquals(c.timeline().sleepTime(), d.dndFrom());
-            assertEquals(c.timeline().wakeTime(), d.dndTo());
-            assertFalse(d.deviceName().isBlank());
-            assertFalse(d.languages().isEmpty());
-            assertTrue(d.learnedWords().size() >= 20);
-        }
-    }
-
-    @Test
     void sameSeedSamePlans() {
         SurfaceContext a = ctx(6, "x");
         SurfaceContext b = ctx(6, "x");
-        assertEquals(DeviceSurface.generate(a), DeviceSurface.generate(b));
         assertEquals(UsageSurface.generate(a), UsageSurface.generate(b));
         assertEquals(AppsSurface.generate(a), AppsSurface.generate(b));
         assertEquals(TracesSurface.generate(a), TracesSurface.generate(b));

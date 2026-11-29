@@ -180,7 +180,7 @@ public final class RuleFixtures {
                 new NetworkPlan(List.of(), List.of()), new UsagePlan(List.of(), Map.of()), new AppsPlan(List.of()),
                 new BrowserPlan(List.of(), List.of(), List.of(), List.of()), new VaultPlan(List.of()), new TracesPlan(List.of(), Map.of()),
                 new MediaPlan(List.of(), List.of()), new MailPlan(List.of(), Optional.empty()), b.styles(), List.of(), List.of(), List.of(),
-                b.dataVersions(), b.simNumber());
+                b.dataVersions(), b.simNumber(), b.facts());
     }
 
     public static ContentPlan bare() {
@@ -195,6 +195,7 @@ public final class RuleFixtures {
         CalendarPlan calendar = p.calendar();
         TravelPlan travel = p.travel();
         NetworkPlan network = p.network();
+        org.oblivios.decoy.content.surface.DevicePlan device = p.device();
         UsagePlan usage = p.usage();
         AppsPlan apps = p.apps();
         BrowserPlan browser = p.browser();
@@ -217,6 +218,8 @@ public final class RuleFixtures {
                 travel = x;
             } else if (part instanceof NetworkPlan x) {
                 network = x;
+            } else if (part instanceof org.oblivios.decoy.content.surface.DevicePlan x) {
+                device = x;
             } else if (part instanceof UsagePlan x) {
                 usage = x;
             } else if (part instanceof AppsPlan x) {
@@ -239,9 +242,9 @@ public final class RuleFixtures {
                 throw new IllegalArgumentException(part.getClass().getName());
             }
         }
-        return new ContentPlan(persona, world, chronicle, p.timeline(), people, calendar, travel, p.device(), network, usage, apps, browser, p.vault(),
+        return new ContentPlan(persona, world, chronicle, p.timeline(), people, calendar, travel, device, network, usage, apps, browser, p.vault(),
                 traces, media, mail, styles, conversations, p.reserve(), p.warnings(), p.dataVersions(),
-                p.simNumber());
+                p.simNumber(), p.facts());
     }
 
     /** The checker inputs of one plan. */
@@ -446,6 +449,8 @@ public final class RuleFixtures {
                 List.of(), List.of(), List.of()))));
         CASES.put("H-HARDWARE", () -> planted(with(bare(), new NetworkPlan(List.of(), List.of(new BluetoothPair("Speaker", "02:11:22:33:44:55",
                 1048, ago(30, 0), Origin.world("self")))))));
+        CASES.put("G-PLATFORM", () -> planted(with(bare(), new org.oblivios.decoy.content.surface.DevicePlan("Phone", List.of("nl"), List.of(),
+                List.of(), "A ringtone no build has", null, null, Map.of(), "off", Origin.world("self")))));
         CASES.put("R-SMS-SENDER", () -> planted(with(bare(), people(List.of(), List.of(), List.of(thread("Mallory Example", "hello"))))));
         CASES.put("R-BIRTHDAY", () -> planted(with(bare(), new CalendarPlan(List.of(RuleFixtures.event("Nobody Known", Instant.parse("1980-03-14T00:00:00Z"),
                 true)), List.of(), List.of()))));

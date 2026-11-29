@@ -60,8 +60,6 @@ class CodeHoldsNoTextTest {
 
     /** Texts still written in the code, as {@code file#literal}. The list only shrinks; after the views it is empty. */
     static final Set<String> HAND_WRITTEN = Set.of(
-            "DeviceSurface.java#Default alarm", "DeviceSurface.java#Default notification",
-            "DeviceSurface.java#Default ringtone",
             "MediaSurface.java#'Screenshot_'yyyyMMdd-HHmmss'.png'", "MediaSurface.java#-edited", "MediaSurface.java#IMG",
             "MediaSurface.java#Receipt", "MediaSurface.java#Scan_", "MediaSurface.java#Ticket_",
             "MediaSurface.java#download", "MediaSurface.java#image", "MediaSurface.java#images",

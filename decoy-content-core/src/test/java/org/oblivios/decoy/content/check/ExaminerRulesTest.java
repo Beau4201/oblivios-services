@@ -257,4 +257,15 @@ class ExaminerRulesTest {
                 org.oblivios.decoy.content.origin.Origin.world("self"))))),
                 "H-HARDWARE"));
     }
+
+    @Test
+    void platformValuesComeFromTheDevice() {
+        org.oblivios.decoy.content.DeviceFacts f = bare().facts();
+        java.util.function.BiFunction<String, String, ContentPlan> device = (name, tone) -> with(bare(),
+                new org.oblivios.decoy.content.surface.DevicePlan(name, List.of("nl"), List.of(), List.of(), tone, null, null, java.util.Map.of(),
+                        "off", org.oblivios.decoy.content.origin.Origin.world("self")));
+        assertEquals(0, count(device.apply(f.defaultDeviceName(), f.defaultRingtone()), "G-PLATFORM"));
+        assertEquals(1, count(device.apply("Ada's phone", f.defaultRingtone()), "G-PLATFORM"));
+        assertEquals(1, count(device.apply(f.defaultDeviceName(), "No such tone"), "G-PLATFORM"));
+    }
 }

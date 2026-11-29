@@ -3,6 +3,7 @@ package org.oblivios.decoy.content.plan;
 
 import java.util.List;
 import java.util.Map;
+import org.oblivios.decoy.content.DeviceFacts;
 import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.world.World;
@@ -28,12 +29,13 @@ import org.oblivios.decoy.content.surface.VaultPlan;
  * what the planner defaulted or dropped, for the setup to tell the owner. {@code dataVersions} holds the version of every
  * name file that was read, as {@code pool} a digest of the conversation pool and as {@code bundle} the id and a digest
  * of the writer bundle, so that a plan can be built again.
- * {@code simNumber} is the setup's number of the SIM, the only number a view may state as the phone's own.
+ * {@code simNumber} is the setup's number of the SIM, the only number a view may state as the phone's own;
+ * {@code facts} is what the setup read on the device, which the examiner holds the views to.
  */
 public record ContentPlan(Persona persona, World world, Chronicle chronicle, Timeline timeline, People people, CalendarPlan calendar, TravelPlan travel, DevicePlan device,
         NetworkPlan network, UsagePlan usage, AppsPlan apps, BrowserPlan browser, VaultPlan vault, TracesPlan traces, MediaPlan media,
         MailPlan mail, StyleBook styles, List<FilledConversation> conversations, List<FilledConversation> reserve, List<String> warnings,
-        Map<String, String> dataVersions, String simNumber) {
+        Map<String, String> dataVersions, String simNumber, DeviceFacts facts) {
     public ContentPlan {
         dataVersions = Map.copyOf(dataVersions);
         conversations = List.copyOf(conversations);

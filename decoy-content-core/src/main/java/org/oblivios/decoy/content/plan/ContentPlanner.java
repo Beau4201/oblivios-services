@@ -120,12 +120,13 @@ public final class ContentPlanner {
         Map<String, String> versions = new TreeMap<>(data.versions());
         versions.put("pool", digest(pool));
         versions.put("bundle", bundle.id() + " " + digest(List.of(bundle)));
-        return new ContentPlan(persona, world, chronicle, timeline, people, calendar, travel, DeviceSurface.generate(ctx), NetworkSurface.generate(persona, world, chronicle, data.network(), draws),
+        return new ContentPlan(persona, world, chronicle, timeline, people, calendar, travel,
+                DeviceSurface.generate(persona, world, chronicle, people, styles, setup.device(), data.spreads(), draws), NetworkSurface.generate(persona, world, chronicle, data.network(), draws),
                 UsageSurface.generate(ctx), AppsSurface.generate(ctx), BrowserSurface.generate(persona, world, chronicle, data.sites(), bundle, draws),
                 VaultSurface.generate(chronicle, data.sites(), setup.mailAddress(), draws),
                 TracesSurface.generate(ctx), media, MailSurface.generate(persona, world, chronicle, pack,
                         MailTexts.of(pack, LanguagePack.forService(pack, persona.language()).tag()), setup.probe(), draws), styles,
-                conversations, picked.reserve(), warnings, versions, setup.simNumber());
+                conversations, picked.reserve(), warnings, versions, setup.simNumber(), setup.device());
     }
 
     /** A pool and a bundle have no version of their own, so what they hold names them. */

@@ -58,7 +58,8 @@ public final class TestSetup {
     }
 
     public static DeviceFacts device() {
-        return new DeviceFacts("Test Phone", "Test Phone", Map.of(), List.of("Tone"), "Tone", Map.of(), 1080, 2400);
+        return new DeviceFacts("Test Phone", "Test Phone", Map.of(), List.of("Tone", "Chime"), "Tone", Map.of(),
+                Map.of("nl", "Layout nl", "en-US", "Layout en-US"), 1080, 2400);
     }
 
     public static SetupInputs inputs(VolumeCounts counts, List<ChosenPhoto> chosen, List<AppSpec> apps, String currentSsid,
