@@ -142,6 +142,10 @@ public final class BrowserSurface {
                 pool.addAll(sites.ofKind(k));
             }
             sites.ofCompany(world.choices().supermarket()).ifPresent(pool::add);
+            // the site of an interest is one more a person may go to by habit, not a certain one
+            for (String interest : persona.interests()) {
+                sites.ofInterest(interest).stream().filter(s -> !pool.contains(s)).forEach(pool::add);
+            }
             pool.removeIf(s -> s.titled().isEmpty());
             pool.sort(Comparator.comparing(Site::domain));
             Shuffle.inPlace(pool, r);

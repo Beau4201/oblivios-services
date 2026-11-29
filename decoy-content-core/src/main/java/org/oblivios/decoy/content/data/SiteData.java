@@ -9,11 +9,13 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
@@ -24,7 +26,7 @@ import java.util.regex.Pattern;
  * no history shows a title that was made up. A site that publishes no cookie list has no cookies.
  */
 public final class SiteData {
-    public enum Kind { SEARCH, NEWS, WEATHER, TRANSPORT, SHOP, SUPERMARKET, MARKETPLACE, PROPERTY, TECH, GOVERNMENT, BANK, PARCEL, OPERATOR }
+    public enum Kind { SEARCH, NEWS, WEATHER, TRANSPORT, SHOP, SUPERMARKET, MARKETPLACE, PROPERTY, TECH, GOVERNMENT, BANK, PARCEL, OPERATOR, FEDERATION }
 
     /** A cookie a site publishes: its name and how many days it lives. */
     public record CookieSpec(String name, int days) {}
@@ -36,11 +38,17 @@ public final class SiteData {
         }
     }
 
-    /** {@code host} is the host the pages are served at: {@code www.} and the domain, unless the file names another. */
-    public record Site(String domain, Kind kind, String company, String host, List<Form> forms, List<CookieSpec> cookies) {
+    /**
+     * {@code host} is the host the pages are served at: {@code www.} and the domain, unless the file names another.
+     * {@code interests} are the names of the pack's interests (the topic titles of its interest table) that the site
+     * serves: the national federation of a sport, the umbrella of an amateur art.
+     */
+    public record Site(String domain, Kind kind, String company, String host, List<Form> forms, List<CookieSpec> cookies,
+            Set<String> interests) {
         public Site {
             forms = List.copyOf(forms);
             cookies = List.copyOf(cookies);
+            interests = Set.copyOf(interests);
         }
 
         /** The address of a form with its slot filled. */
@@ -65,7 +73,7 @@ public final class SiteData {
 
     private static final Map<String, SiteData> LOADED = new ConcurrentHashMap<>();
     private static final Pattern SLOTS = Pattern.compile("\\{(\\w+)}");
-    private static final List<String> SUFFIXES = List.of("kind", "forms", "title.search", "title", "cookies", "company", "host");
+    private static final List<String> SUFFIXES = List.of("kind", "forms", "title.search", "title", "cookies", "company", "host", "interests");
 
     private final String version;
     private final Map<String, Site> sites;
@@ -148,8 +156,14 @@ public final class SiteData {
                     cookies.add(new CookieSpec(nd[0], Integer.parseInt(nd[1])));
                 }
             }
+            Set<String> interests = new LinkedHashSet<>();
+            if (has.containsKey("interests")) {
+                for (String i : has.get("interests").split("\\|", -1)) {
+                    check(!i.isBlank() && interests.add(i), domain, "an interest is named once and is not empty: '" + i + "'");
+                }
+            }
             out.put(domain, new Site(domain, kind, has.getOrDefault("company", ""), has.getOrDefault("host", "www." + domain),
-                    forms, cookies));
+                    forms, cookies, interests));
         }
         return new SiteData(version, Map.copyOf(out));
     }
@@ -169,6 +183,11 @@ public final class SiteData {
     /** The site of a company by the name the senders of the pack give it. */
     public Optional<Site> ofCompany(String company) {
         return all().stream().filter(s -> s.company().equalsIgnoreCase(company)).findFirst();
+    }
+
+    /** The sites that serve an interest, by the interest's name. */
+    public List<Site> ofInterest(String interest) {
+        return all().stream().filter(s -> s.interests().stream().anyMatch(i -> i.equalsIgnoreCase(interest))).toList();
     }
 
     public List<Site> ofKind(Kind kind) {

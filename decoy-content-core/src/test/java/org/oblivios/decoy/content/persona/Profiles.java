@@ -90,7 +90,7 @@ public final class Profiles {
             case WORK_PATTERN -> b.work(new WorkPattern(Set.of(DayOfWeek.FRIDAY), LocalTime.of(9, 0), LocalTime.of(13, 0), false));
             case TRANSPORT -> b.transport(Transport.CAR);
             case ACTIVITIES -> b.activities(List.of(new ActivityAnswer(ActivityKind.GYM, DayOfWeek.FRIDAY, LocalTime.of(18, 0), 60, null)));
-            case INTERESTS -> b.interests(Set.of("cycling"));
+            case INTERESTS -> b.interests(Set.of("Wielrennen"));
             case PARENTS -> b.parents(List.of(new ParentAnswer(Gender.FEMALE, true, "mam"), new ParentAnswer(Gender.MALE, false, "pap")));
             case PARENTS_TOGETHER -> b.parentsTogether(true);
             case SIBLINGS -> b.siblings(List.of());

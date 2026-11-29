@@ -36,6 +36,7 @@ import org.oblivios.decoy.content.chronicle.Trace;
 import org.oblivios.decoy.content.check.RuleFixtures;
 import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.country.Packs;
+import org.oblivios.decoy.content.data.DataSet;
 import org.oblivios.decoy.content.data.SiteData;
 import org.oblivios.decoy.content.data.SiteData.Site;
 import org.oblivios.decoy.content.origin.Origin;
@@ -312,6 +313,45 @@ class BrowserTest {
         assertThrows(IllegalStateException.class, () -> SiteData.parse("t",
                 head + "site.a.nl.kind=NEWS\nsite.a.nl.forms=/\nsite.a.nl.title=x\nsite.a.nl.cookies=id:0\n"));
         assertThrows(IllegalStateException.class, () -> SiteData.parse("t", head + "site.a.nl.kind=NEWS\nsite.a.nl.forms=/{id}\nsite.a.nl.title=x\n"));
+    }
+
+    @Test
+    void everyInterestOfASiteIsAnInterestOfThePack() {
+        Set<String> names = DataSet.of("NL").interests().names();
+        int named = 0;
+        for (Site s : SITES.all()) {
+            for (String i : s.interests()) {
+                assertTrue(names.contains(i), s.domain() + " names the interest '" + i + "', which the pack does not hold");
+                named++;
+            }
+        }
+        assertTrue(named > 30, "interests with a site: " + named);
+    }
+
+    @Test
+    void theInterestsOfASiteAreRead() {
+        String head = "# source: test\n# licence: test\n# version: test\n";
+        String site = "site.a.nl.kind=FEDERATION\nsite.a.nl.forms=/\nsite.a.nl.title=x\n";
+        SiteData one = SiteData.parse("t", head + site + "site.a.nl.interests=Tennis|Golf\n");
+        assertEquals(Set.of("Tennis", "Golf"), one.site("a.nl").orElseThrow().interests());
+        assertEquals(List.of("a.nl"), one.ofInterest("golf").stream().map(Site::domain).toList());
+        assertEquals(List.of(), one.ofInterest("Hockey"));
+        assertThrows(IllegalStateException.class, () -> SiteData.parse("t", head + site + "site.a.nl.interests=Tennis||Golf\n"));
+    }
+
+    @Test
+    void aSiteOfAnInterestIsAHabitSiteOnlyOfWhoHasTheInterest() {
+        Site tennis = SITES.site("knltb.nl").orElseThrow();
+        assertTrue(tennis.interests().contains("Tennis"));
+        int with = 0;
+        for (long n = 0; n < 40; n++) {
+            Setup s = setup(n, profile(b -> b.interests(Set.of("Tennis"))), 12, SITES, searchWords());
+            with += s.plan().history().stream().anyMatch(v -> v.domain().equals(tennis.domain())) ? 1 : 0;
+            Setup none = setup(n, profile(b -> b.interests(Set.of("cooking"))), 12, SITES, searchWords());
+            assertTrue(none.plan().history().stream().noneMatch(v -> v.domain().equals(tennis.domain())), "seed " + n);
+        }
+        assertTrue(with > 0, "no persona with the interest visits its federation's site");
+        assertTrue(with < 40, "every persona with the interest visits it: " + with);
     }
 
     @Test

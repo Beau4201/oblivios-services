@@ -36,7 +36,8 @@ class QuestionEffectTest {
             Map.entry(Question.TRIPS, Set.of("media", "calendar")), Map.entry(Question.JOB, Set.of("people", "calendar")),
             Map.entry(Question.WORK_PATTERN, Set.of("people", "calendar")), Map.entry(Question.TEXTING, Set.of("people")),
             Map.entry(Question.CHILDREN, Set.of("calendar")), Map.entry(Question.PETS, Set.of("calendar")),
-            Map.entry(Question.TRANSPORT, Set.of("calendar")), Map.entry(Question.ACTIVITIES, Set.of("calendar")));
+            Map.entry(Question.TRANSPORT, Set.of("calendar")), Map.entry(Question.ACTIVITIES, Set.of("calendar")),
+            Map.entry(Question.INTERESTS, Set.of("browser")));
     // HOLIDAYS does not drive the calendar yet (ruling 141 (h)): the kept holidays have dates and no name in any language.
 
     private static Persona derive(PersonaProfile p) {
