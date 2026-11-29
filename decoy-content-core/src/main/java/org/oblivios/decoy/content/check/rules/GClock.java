@@ -21,7 +21,8 @@ import org.oblivios.decoy.content.surface.Visit;
  * {@code G-CLOCK}: more than {@value #EXACT_PERCENT} percent of the logged instants (calls, messages, visits, media
  * added, notes, mail) fall on an exact minute, with no seconds and no milliseconds, which a phone's own log almost
  * never does (one in 60,000); or an appointment that is not all-day starts off a five-minute grid in the persona's
- * zone. Today's calendar has no all-day flag: a yearly entry (a birthday) counts as all-day.
+ * zone. The rule reads a yearly entry (a birthday) as the all-day entry, though {@code CalEvent.allDay} exists: a
+ * public holiday, which is all-day too, is judged like a timed entry (it sits on the grid at a midnight of UTC).
  */
 public final class GClock implements ExaminerRule {
     static final int EXACT_PERCENT = 5;

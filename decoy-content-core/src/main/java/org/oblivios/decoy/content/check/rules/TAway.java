@@ -20,8 +20,9 @@ import org.oblivios.decoy.content.surface.WifiNetwork;
 
 /**
  * {@code T-AWAY}: inside a span away from home, a calendar entry that is not all-day and not of the span's event, a
- * photo within {@value #HOME_METRES} m of home, or a home network saved for the first time. Today's calendar has no
- * all-day flag, so a yearly entry counts as all-day; an entry is of the span when its origin is the span's event.
+ * photo within {@value #HOME_METRES} m of home, or a home network saved for the first time. The rule reads a yearly
+ * entry as the all-day entry, though {@code CalEvent.allDay} exists, so a public holiday inside a span is reported
+ * unless it is of the span's event (open: plan ruling 141); an entry is of the span when its origin is the span's event.
  */
 public final class TAway implements OriginRule {
     static final double HOME_METRES = 1000;
