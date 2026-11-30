@@ -57,7 +57,7 @@ class ConversationPlacerTest {
     private static final StyleVector NEUTRAL = new StyleVector(Register.NEUTRAL, Caps.STANDARD, Punctuation.FULL, 0, 1, Length.MEDIUM, 0, 0);
 
     /** One world and its frame chronicle: an office worker of Utrecht on Monday to Friday, nine to five. */
-    private record Fixture(World world, Chronicle frame, DataSet data, Draws draws, StyleBook styles, LanguagePack lang) {
+    private record Fixture(World world, Chronicle frame, DataSet data, Draws draws, StyleBook styles, LanguagePack lang, CountryPack pack) {
         LocalDate today() {
             return LocalDate.ofInstant(frame.now(), frame.zone());
         }
@@ -100,7 +100,7 @@ class ConversationPlacerTest {
         }
         Map<String, StyleVector> theirs = new HashMap<>();
         world.people().forEach(p -> theirs.put(p.id(), NEUTRAL));
-        return new Fixture(world, frame, data, draws, new StyleBook(NEUTRAL, towards, theirs), LanguagePack.of("nl"));
+        return new Fixture(world, frame, data, draws, new StyleBook(NEUTRAL, towards, theirs), LanguagePack.of("nl"), pack);
     }
 
     /** A conversation of two sides that fit the persona and {@code other} exactly, three messages on two days. */
@@ -131,7 +131,7 @@ class ConversationPlacerTest {
     void formatOneIsNeverPlaced() {
         Fixture f = fixture();
         WorldPerson other = f.contacts().get(0);
-        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(),
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
                 List.of(conversation(f, "nl-p-1", other, 1, List.of())), f.draws());
         assertTrue(placed.conversations().isEmpty(), "a format 1 conversation was placed");
     }
@@ -141,7 +141,7 @@ class ConversationPlacerTest {
         Fixture f = fixture();
         WorldPerson other = f.contacts().get(0);
         List<Annotation> notes = List.of(new DayNote(1, Set.of(DayKind.WEEKEND), Set.of(), Set.of()));
-        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), many(f, other, 12, notes), f.draws());
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 12, notes), f.draws());
         assertFalse(placed.conversations().isEmpty(), "nothing was placed, so nothing was checked");
         for (FilledConversation c : placed.conversations()) {
             LocalDate day = startDay(f, c.messages().get(0), 0);
@@ -155,7 +155,7 @@ class ConversationPlacerTest {
         Fixture f = fixture();
         WorldPerson other = f.contacts().get(0);
         EventNote meet = new EventNote(1, "e1", EventKind.MEETUP, List.of("B"), 'A', null, 1, LocalTime.of(12, 0), LocalTime.of(13, 0), Set.of());
-        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), many(f, other, 12, List.of(meet)), f.draws());
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 12, List.of(meet)), f.draws());
         assertFalse(placed.events().isEmpty(), "no event was placed, so nothing was checked");
         for (Event e : placed.events()) {
             assertTrue(f.frame().availability().free(e.start(), e.end()), "the persona is busy during " + e.start() + " to " + e.end());
@@ -168,7 +168,7 @@ class ConversationPlacerTest {
         WorldPerson other = f.contacts().get(0);
         Map<String, PoolConversation> pool = new HashMap<>();
         many(f, other, 6, List.of()).forEach(c -> pool.put(c.id(), c));
-        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), List.copyOf(pool.values()), f.draws());
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), List.copyOf(pool.values()), f.draws());
         assertFalse(placed.conversations().isEmpty());
         for (FilledConversation c : placed.conversations()) {
             List<PoolMessage> written = pool.get(c.poolId()).messages();
@@ -185,7 +185,7 @@ class ConversationPlacerTest {
         Fixture f = fixture();
         WorldPerson other = f.contacts().get(0);
         EventNote meet = new EventNote(1, "e1", EventKind.MEETUP, List.of("B"), 'A', null, 1, LocalTime.of(12, 0), LocalTime.of(13, 0), Set.of());
-        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), many(f, other, 6, List.of(meet)), f.draws());
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 6, List.of(meet)), f.draws());
         assertFalse(placed.events().isEmpty());
         Chronicle whole = ChronicleBuilder.complete(f.frame(), placed.events(), f.world(), f.data(), f.draws());
         for (Event e : placed.events()) {
@@ -196,10 +196,132 @@ class ConversationPlacerTest {
         }
     }
 
+    /** The conversation of {@link #conversation}, with the three texts given. */
+    private static PoolConversation withTexts(Fixture f, String id, WorldPerson other, List<String> texts, List<Annotation> notes) {
+        PoolConversation base = conversation(f, id, other, 2, notes);
+        List<PoolMessage> messages = new ArrayList<>();
+        for (int i = 0; i < texts.size(); i++) {
+            PoolMessage m = base.messages().get(i);
+            messages.add(new PoolMessage(m.day(), m.minute(), m.side(), texts.get(i)));
+        }
+        return new PoolConversation(id, base.situation(), "nl", null, base.sides(), base.topics(), Set.of(), "", messages, 2, notes);
+    }
+
+    private static List<PoolConversation> manyWith(Fixture f, WorldPerson other, int n, List<String> texts, List<Annotation> notes) {
+        List<PoolConversation> out = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            out.add(withTexts(f, "nl-w-" + i, other, texts, notes));
+        }
+        return out;
+    }
+
+    private static String given(WorldPerson p) {
+        return p.given().trim().split("\\s+")[0];
+    }
+
+    private static String calledBy(WorldPerson p) {
+        return p.addressedAs() == null || p.addressedAs().isBlank() ? given(p) : p.addressedAs().trim();
+    }
+
+    private static Role roleOf(Relation r) {
+        return switch (r) {
+            case PARENT -> Role.PARENT;
+            case SIBLING -> Role.SIBLING;
+            case PARTNER -> Role.PARTNER;
+            case CHILD -> Role.OWN_CHILD;
+            case FRIEND, BEST_FRIEND, OLD_FRIEND -> Role.MUTUAL_FRIEND;
+            case COLLEAGUE, MANAGER, REPORT -> Role.COLLEAGUE;
+            case STEP_PARENT, GRANDPARENT, IN_LAW, RELATIVE -> Role.OTHER_RELATIVE;
+            default -> null;
+        };
+    }
+
+    @Test
+    void slotsTakeTheEventValues() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        List<Annotation> notes = List.of(new TimeNote(1, "{DAY}", 1, null), new TimeNote(1, "{TIME}", 1, LocalTime.of(12, 0)),
+                new EventNote(1, "e1", EventKind.MEETUP, List.of("B"), 'A', null, 1, LocalTime.of(12, 0), LocalTime.of(13, 0), Set.of()));
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyWith(f, other, 12, List.of("tok {DAY} tok {TIME}", "tok", "tok"), notes), f.draws());
+        assertFalse(placed.conversations().isEmpty(), "nothing was placed, so nothing was checked");
+        for (FilledConversation c : placed.conversations()) {
+            LocalDate start = LocalDate.ofInstant(c.messages().get(0).at(), f.zone());
+            assertEquals("tok " + f.lang().weekday(start.plusDays(1).getDayOfWeek()) + " tok 12:00", c.messages().get(0).body());
+        }
+    }
+
+    @Test
+    void rolesNameWhoHoldsTheRole() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        List<String> texts = List.of("tok {NAME_OTHER}", "tok", "tok");
+        // the persona has no child: nobody holds the role and the conversation is not placed
+        List<Annotation> child = List.of(new RoleNote(1, Slot.NAME_OTHER, Role.OWN_CHILD));
+        Placed none = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), manyWith(f, other, 6, texts, child), f.draws());
+        assertTrue(none.conversations().isEmpty(), "a role without a holder was filled");
+        // a role that somebody holds: the name is theirs
+        WorldPerson holder = f.world().people().stream().filter(p -> !p.id().equals(other.id()) && roleOf(p.relation()) != null
+                && roleOf(p.relation()) != Role.OWN_CHILD).findFirst().orElseThrow(() -> new AssertionError("the world has no other person with a role"));
+        Role role = roleOf(holder.relation());
+        Set<String> names = new java.util.HashSet<>();
+        f.world().people().stream().filter(p -> !p.id().equals(other.id()) && roleOf(p.relation()) == role)
+                .forEach(p -> names.add("tok " + calledBy(p)));
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyWith(f, other, 6, texts, List.of(new RoleNote(1, Slot.NAME_OTHER, role))), f.draws());
+        assertFalse(placed.conversations().isEmpty(), "nothing was placed for the role " + role);
+        for (FilledConversation c : placed.conversations()) {
+            assertTrue(names.contains(c.messages().get(0).body()), c.messages().get(0).body() + " is no holder of " + role);
+        }
+    }
+
+    @Test
+    void formsOfAddressFillNameSlots() {
+        Fixture f = fixture();
+        WorldPerson parent = f.contacts().stream().filter(p -> p.relation() == Relation.PARENT && p.addressedAs() != null
+                && !p.addressedAs().isBlank()).findFirst().orElseThrow(() -> new AssertionError("the world has no parent that is addressed"));
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyWith(f, parent, 6, List.of("tok {NAME_B}", "tok {NAME_A}", "tok"), List.of()), f.draws());
+        assertFalse(placed.conversations().isEmpty(), "nothing was placed, so nothing was checked");
+        String back = parent.addressesPersonaAs() == null || parent.addressesPersonaAs().isBlank()
+                ? given(f.world().self()) : parent.addressesPersonaAs().trim();
+        for (FilledConversation c : placed.conversations()) {
+            assertEquals("tok " + parent.addressedAs().trim(), c.messages().get(0).body());
+            assertEquals("tok " + back, c.messages().get(1).body());
+        }
+    }
+
+    @Test
+    void placeCitySupermarketAndAmountSlotsAreFilled() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyWith(f, other, 8, List.of("tok {PLACE_CAFE} {CITY}", "tok {AMOUNT}", "tok {SUPERMARKET} {PLACE_SHOP}"),
+                        List.of(new MoneyNote(2, "25", 'A', "B"))), f.draws());
+        assertFalse(placed.conversations().isEmpty(), "nothing was placed, so nothing was checked");
+        Set<String> cafes = new java.util.HashSet<>();
+        f.world().places().stream().filter(p -> p.kind() == org.oblivios.decoy.content.story.PlaceKind.CAFE).forEach(p -> cafes.add(p.name()));
+        String city = f.world().place(WorldBuilder.HOME).orElseThrow().municipality();
+        for (FilledConversation c : placed.conversations()) {
+            c.messages().forEach(m -> assertFalse(m.body().contains("{"), "a slot is left in " + m.body()));
+            assertTrue(cafes.stream().anyMatch(n -> c.messages().get(0).body().equals("tok " + n + " " + city)), c.messages().get(0).body());
+            assertEquals("tok " + f.pack().amount(25), c.messages().get(1).body());
+        }
+    }
+
+    @Test
+    void aClubSlotIsNeverPlaced() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyWith(f, other, 6, List.of("tok {CLUB}", "tok", "tok"), List.of()), f.draws());
+        assertTrue(placed.conversations().isEmpty(), "a club slot was filled");
+    }
+
     @Test
     void unfilledPlacesAreReported() {
         Fixture f = fixture();
-        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), List.of(), f.draws());
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), List.of(), f.draws());
         assertTrue(placed.conversations().isEmpty());
         assertEquals(f.contacts().size(), placed.unfilled().size(), "one entry per contact that is owed conversations");
         for (WorldPerson p : f.contacts()) {

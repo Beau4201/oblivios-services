@@ -23,14 +23,18 @@ import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.chronicle.DayKind;
 import org.oblivios.decoy.content.chronicle.Event;
 import org.oblivios.decoy.content.chronicle.EventKind;
+import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.origin.Origin;
+import org.oblivios.decoy.content.story.PlaceKind;
 import org.oblivios.decoy.content.style.StyleBook;
 import org.oblivios.decoy.content.style.StyleVector;
 import org.oblivios.decoy.content.surface.Relation;
 import org.oblivios.decoy.content.surface.SmsMessage;
 import org.oblivios.decoy.content.world.World;
+import org.oblivios.decoy.content.world.WorldBuilder;
 import org.oblivios.decoy.content.world.WorldPerson;
+import org.oblivios.decoy.content.world.WorldPlace;
 
 /**
  * Places the personal conversations of the pool in the chronicle by their annotations (plan Task 26). Only a
@@ -38,13 +42,15 @@ import org.oblivios.decoy.content.world.WorldPerson;
  * the persona free for every event it plans, and shares no day with an earlier conversation of its thread; its clock
  * times stay as written.
  *
- * <p>State of the task: one-to-one conversations whose slots are {@code NAME_A} and {@code NAME_B} only, whose events
- * name sides, and that presume no fact. Other slots, role names, presence notes, groups, the reserve, the rewrite and
- * the judge follow in the next slices of the task; until then such a conversation is not placed.
+ * <p>State of the task: one-to-one conversations that presume no fact, with every slot but {@code CLUB} filled from the
+ * world and the notes, and events that name sides or roles. Presence notes, groups, the reserve, the rewrite and the
+ * judge follow in the next slices of the task; until then they are not placed or not read.
  */
 public final class ConversationPlacer {
     private static final Pattern SLOT = Pattern.compile("\\{([A-Z_]+)}");
-    private static final Set<String> FILLED = Set.of("NAME_A", "NAME_B");
+    /** The slots the placer fills; {@code CLUB} is not among them, since no club data exists. */
+    private static final Set<String> FILLED = Set.of("NAME_A", "NAME_B", "NAME_OTHER", "PLACE_CAFE", "PLACE_SHOP", "SUPERMARKET", "CITY", "DAY",
+            "TIME", "AMOUNT");
     /** An event without an end note lasts this long. */
     private static final long DEFAULT_EVENT_MINUTES = 60;
 
@@ -62,15 +68,45 @@ public final class ConversationPlacer {
         };
     }
 
-    public static Placed place(World w, Chronicle frame, StyleBook styles, LanguagePack lang, List<PoolConversation> pool, Draws d) {
-        return new Run(w, frame, styles, lang, d).place(pool);
+    public static Placed place(World w, Chronicle frame, StyleBook styles, LanguagePack lang, CountryPack pack, List<PoolConversation> pool,
+            Draws d) {
+        return new Run(w, frame, styles, lang, pack, d).place(pool);
     }
+
+    /** The first word of a given name. */
+    static String given(WorldPerson p) {
+        return p.given().trim().split("\\s+")[0];
+    }
+
+    /** What the persona calls the person: the form of address of the world, else the given name. */
+    static String calledBy(WorldPerson p) {
+        return p.addressedAs() == null || p.addressedAs().isBlank() ? given(p) : p.addressedAs().trim();
+    }
+
+    /** Whether the person holds the role to the persona. */
+    static boolean holds(Role role, WorldPerson p) {
+        Relation r = p.relation();
+        return switch (role) {
+            case OWN_CHILD -> r == Relation.CHILD;
+            case PARTNER -> r == Relation.PARTNER;
+            case MUTUAL_FRIEND -> r == Relation.FRIEND || r == Relation.BEST_FRIEND || r == Relation.OLD_FRIEND;
+            case OTHER_RELATIVE -> r == Relation.STEP_PARENT || r == Relation.GRANDPARENT || r == Relation.IN_LAW || r == Relation.RELATIVE;
+            case COLLEAGUE -> r == Relation.COLLEAGUE || r == Relation.MANAGER || r == Relation.REPORT;
+            case PARENT -> r == Relation.PARENT;
+            case SIBLING -> r == Relation.SIBLING;
+            case PET -> false;
+        };
+    }
+
+    /** What a conversation names besides its two sides, resolved for one contact. */
+    private record Cast(Map<Role, WorldPerson> holders, String other, String cafe, String shop, String supermarket, String city) {}
 
     private static final class Run {
         final World world;
         final Chronicle frame;
         final StyleBook styles;
         final LanguagePack lang;
+        final CountryPack pack;
         final Draws draws;
         final ZoneId zone;
         final LocalDate today;
@@ -80,11 +116,12 @@ public final class ConversationPlacer {
         final Set<String> used = new HashSet<>();
         final List<Event> events = new ArrayList<>();
 
-        Run(World world, Chronicle frame, StyleBook styles, LanguagePack lang, Draws draws) {
+        Run(World world, Chronicle frame, StyleBook styles, LanguagePack lang, CountryPack pack, Draws draws) {
             this.world = world;
             this.frame = frame;
             this.styles = styles;
             this.lang = lang;
+            this.pack = pack;
             this.draws = draws;
             this.zone = frame.zone();
             this.today = LocalDate.ofInstant(frame.now(), zone);
@@ -165,7 +202,82 @@ public final class ConversationPlacer {
                     }
                 }
             }
-            return c.annotations().stream().noneMatch(a -> a instanceof EventNote e && !e.who().stream().allMatch(s -> s.length() == 1));
+            Set<Role> others = new HashSet<>();
+            for (Annotation a : c.annotations()) {
+                if (a instanceof RoleNote n && n.slot() == Slot.NAME_OTHER) {
+                    others.add(n.role());
+                } else if (a instanceof MoneyNote n && !n.value().matches("\\d{1,6}")) {
+                    return false; // shortcut: the amount of a pack has whole units only, add decimals with the formats of the pack
+                } else if (a instanceof EventNote e && !e.who().stream().allMatch(s -> s.equals("A") || s.equals("B") || role(s) != null && role(s) != Role.PET)) {
+                    return false;
+                }
+            }
+            return others.size() <= 1;
+        }
+
+        static Role role(String name) {
+            try {
+                return Role.valueOf(name);
+            } catch (IllegalArgumentException e) {
+                return null;
+            }
+        }
+
+        boolean mentions(PoolConversation c, String slot) {
+            return c.messages().stream().anyMatch(m -> m.text().contains("{" + slot + "}"));
+        }
+
+        /** The people, places and city the conversation names, for this contact; null when the world cannot fill one. */
+        Cast cast(PoolConversation c, WorldPerson contact) {
+            RandomGenerator r = draws.stream("cast." + c.id());
+            Set<Role> roles = new java.util.TreeSet<>();
+            String other = "";
+            for (Annotation a : c.annotations()) {
+                if (a instanceof RoleNote n && n.slot() == Slot.NAME_OTHER && n.role() != Role.PET) {
+                    roles.add(n.role());
+                } else if (a instanceof EventNote e) {
+                    e.who().stream().filter(s -> s.length() > 1).forEach(s -> roles.add(role(s)));
+                }
+            }
+            Map<Role, WorldPerson> holders = new EnumMap<>(Role.class);
+            for (Role role : roles) {
+                List<WorldPerson> candidates = world.people().stream().filter(p -> !p.id().equals(contact.id()) && holds(role, p))
+                        .sorted(Comparator.comparing(WorldPerson::id)).toList();
+                if (candidates.isEmpty()) {
+                    return null;
+                }
+                holders.put(role, candidates.get(r.nextInt(candidates.size())));
+            }
+            if (mentions(c, "NAME_OTHER")) {
+                Role role = c.annotations().stream().filter(a -> a instanceof RoleNote n && n.slot() == Slot.NAME_OTHER)
+                        .map(a -> ((RoleNote) a).role()).findFirst().orElse(null);
+                if (role == Role.PET) {
+                    List<String> pets = world.pets().stream().map(p -> p.name()).filter(n -> n != null && !n.isBlank()).sorted().toList();
+                    if (pets.isEmpty()) {
+                        return null;
+                    }
+                    other = pets.get(r.nextInt(pets.size()));
+                } else if (role != null) {
+                    other = calledBy(holders.get(role));
+                } else {
+                    return null;
+                }
+            }
+            String cafe = mentions(c, "PLACE_CAFE") ? venue(PlaceKind.CAFE, r) : "";
+            String shop = mentions(c, "PLACE_SHOP") ? venue(PlaceKind.SHOP, r) : "";
+            String market = mentions(c, "SUPERMARKET") ? venue(PlaceKind.SUPERMARKET, r) : "";
+            String city = mentions(c, "CITY") ? world.place(WorldBuilder.HOME).map(WorldPlace::municipality).orElse("") : "";
+            if (cafe == null || shop == null || market == null || mentions(c, "CITY") && city.isBlank()) {
+                return null;
+            }
+            return new Cast(holders, other, cafe, shop, market, city);
+        }
+
+        /** The name of one place of the kind, drawn; null when the world has none with a name. */
+        String venue(PlaceKind kind, RandomGenerator r) {
+            List<String> names = world.places().stream().filter(p -> p.kind() == kind && p.name() != null && !p.name().isBlank())
+                    .map(WorldPlace::name).sorted().toList();
+            return names.isEmpty() ? null : names.get(r.nextInt(names.size()));
         }
 
         int age(WorldPerson p) {
@@ -199,6 +311,10 @@ public final class ConversationPlacer {
 
         /** The conversation placed in the thread of the contact, or null when no day of the chronicle suits it. */
         FilledConversation take(PoolConversation c, WorldPerson contact, List<FilledConversation> thread) {
+            Cast cast = cast(c, contact);
+            if (cast == null) {
+                return null;
+            }
             List<LocalDate> starts = new ArrayList<>();
             LocalDate last = today.minusDays(1L + lastDay(c));
             for (LocalDate day = LocalDate.ofInstant(frame.phoneStart(), zone).plusDays(1); !day.isAfter(last); day = day.plusDays(1)) {
@@ -210,8 +326,8 @@ public final class ConversationPlacer {
                 return null;
             }
             LocalDate start = starts.get(draws.stream("start." + c.id()).nextInt(starts.size()));
-            events.addAll(eventsOf(c, contact, start));
-            return fill(c, contact, start);
+            events.addAll(eventsOf(c, contact, cast, start));
+            return fill(c, contact, cast, start);
         }
 
         boolean overlaps(List<FilledConversation> thread, LocalDate start, int lastDay) {
@@ -274,12 +390,13 @@ public final class ConversationPlacer {
             return to.isAfter(from) ? to : from.plusSeconds(DEFAULT_EVENT_MINUTES * 60);
         }
 
-        List<Event> eventsOf(PoolConversation c, WorldPerson contact, LocalDate start) {
+        List<Event> eventsOf(PoolConversation c, WorldPerson contact, Cast cast, LocalDate start) {
             List<Event> out = new ArrayList<>();
             for (Annotation a : c.annotations()) {
                 if (a instanceof EventNote e && e.at() != null) {
                     Instant from = eventStart(c, e, start);
-                    List<String> people = e.who().stream().filter(s -> !s.equals("A")).map(s -> contact.id()).toList();
+                    List<String> people = e.who().stream().filter(s -> !s.equals("A"))
+                            .map(s -> s.equals("B") ? contact.id() : cast.holders().get(role(s)).id()).toList();
                     out.add(new Event("conv:" + c.id() + ":" + e.id(), e.kind(), from, eventEnd(e, from), zone, "", people,
                             Event.Layer.CONVERSATION, e.leaves(), Map.of(), Origin.world(contact.id())));
                 }
@@ -287,19 +404,24 @@ public final class ConversationPlacer {
             return out;
         }
 
-        FilledConversation fill(PoolConversation c, WorldPerson contact, LocalDate start) {
+        FilledConversation fill(PoolConversation c, WorldPerson contact, Cast cast, LocalDate start) {
             RandomGenerator delays = draws.stream("sent." + c.id());
-            Map<String, String> names = Map.of("NAME_A", first(world.self()), "NAME_B", first(contact));
+            WorldPerson self = world.self();
+            String back = contact.addressesPersonaAs() == null || contact.addressesPersonaAs().isBlank() ? given(self)
+                    : contact.addressesPersonaAs().trim();
             List<SmsMessage> out = new ArrayList<>();
-            for (PoolMessage m : c.messages()) {
-                Instant at = start.plusDays(m.day()).atTime(LocalTime.of(m.minute() / 60, m.minute() % 60)).atZone(zone).toInstant();
+            for (int i = 0; i < c.messages().size(); i++) {
+                PoolMessage m = c.messages().get(i);
+                int n = i + 1;
+                LocalDate day = start.plusDays(m.day());
+                Instant at = day.atTime(LocalTime.of(m.minute() / 60, m.minute() % 60)).atZone(zone).toInstant();
+                boolean incoming = m.side() != 'A';
                 StringBuilder sb = new StringBuilder();
                 Matcher x = SLOT.matcher(m.text());
                 while (x.find()) {
-                    x.appendReplacement(sb, Matcher.quoteReplacement(names.get(x.group(1))));
+                    x.appendReplacement(sb, Matcher.quoteReplacement(value(x.group(1), c, n, day, incoming, contact, cast, back)));
                 }
                 x.appendTail(sb);
-                boolean incoming = m.side() != 'A';
                 Instant sent = incoming ? at.minusMillis(delays.nextLong(800, 6_000)) : at;
                 out.add(new SmsMessage(at, sent, incoming, sb.toString(), true, null,
                         incoming ? SmsMessage.MessageStatus.RECEIVED : SmsMessage.MessageStatus.SENT, null, Origin.world(contact.id())));
@@ -307,8 +429,31 @@ public final class ConversationPlacer {
             return new FilledConversation(c.id(), c.situation(), c.group(), List.of(contact.id()), c.requires(), out, false);
         }
 
-        static String first(WorldPerson p) {
-            return p.given().trim().split("\\s+")[0];
+        /** The text of one slot in message {@code n}: a name as its writer's side would write it, a time as its note says. */
+        String value(String slot, PoolConversation c, int n, LocalDate day, boolean incoming, WorldPerson contact, Cast cast, String back) {
+            return switch (slot) {
+                case "NAME_A" -> incoming ? back : given(world.self());
+                case "NAME_B" -> incoming ? given(contact) : calledBy(contact);
+                case "NAME_OTHER" -> cast.other();
+                case "PLACE_CAFE" -> cast.cafe();
+                case "PLACE_SHOP" -> cast.shop();
+                case "SUPERMARKET" -> cast.supermarket();
+                case "CITY" -> cast.city();
+                case "DAY" -> lang.weekday(day.plusDays(note(c, n, "{DAY}").dayOffset()).getDayOfWeek());
+                case "TIME" -> {
+                    LocalTime at = note(c, n, "{TIME}").at();
+                    yield String.format(java.util.Locale.ROOT, "%02d:%02d", at.getHour(), at.getMinute());
+                }
+                case "AMOUNT" -> pack.amount(Integer.parseInt(c.annotations().stream()
+                        .filter(a -> a instanceof MoneyNote money && money.message() == n).map(a -> ((MoneyNote) a).value()).findFirst().orElseThrow()));
+                default -> throw new IllegalStateException("the slot " + slot + " is never placed");
+            };
+        }
+
+        /** The time note of message {@code n} for a phrase; the gate has found every phrase a note. */
+        static TimeNote note(PoolConversation c, int n, String phrase) {
+            return c.annotations().stream().filter(a -> a instanceof TimeNote t && t.message() == n && t.phrase().equals(phrase))
+                    .map(a -> (TimeNote) a).findFirst().orElseThrow();
         }
     }
 }
