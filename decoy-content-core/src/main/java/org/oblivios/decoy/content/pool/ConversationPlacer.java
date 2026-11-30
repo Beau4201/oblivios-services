@@ -677,8 +677,17 @@ public final class ConversationPlacer {
             };
         }
 
-        /** The persona is free for each event of the conversation, which lies in the past of the chronicle. */
+        /**
+         * The persona is free for each event of the conversation, which lies in the past of the chronicle, and writes no
+         * message in a sleep (the contact's messages may come at night: the persona's phone shows them, not the persona).
+         */
         boolean free(PoolConversation c, LocalDate start) {
+            for (PoolMessage m : c.messages()) {
+                Instant at = start.plusDays(m.day()).atTime(LocalTime.of(m.minute() / 60, m.minute() % 60)).atZone(zone).toInstant();
+                if (m.side() == 'A' && availability.asleepWithin(at, Availability.SLEEP_EDGE)) {
+                    return false;
+                }
+            }
             for (Annotation a : c.annotations()) {
                 if (a instanceof EventNote e && e.at() != null) {
                     Instant from = eventStart(c, e, start);

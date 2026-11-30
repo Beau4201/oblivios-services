@@ -4,6 +4,7 @@ package org.oblivios.decoy.content.check.rules;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import org.oblivios.decoy.content.chronicle.Availability;
 import org.oblivios.decoy.content.chronicle.Event;
 import org.oblivios.decoy.content.chronicle.EventKind;
 import org.oblivios.decoy.content.check.OriginRule;
@@ -21,11 +22,9 @@ import org.oblivios.decoy.content.surface.Visit;
 
 /**
  * {@code T-ASLEEP}: something the persona did, a call made or answered, a message sent, a photo, a page or an app,
- * more than {@value #EDGE_MINUTES} minutes from both ends of a sleep. The edge is {@code [assumption]}: a look at
- * the phone before sleeping or on waking.
+ * more than {@link Availability#SLEEP_EDGE} from both ends of a sleep (the edge the conversation placer keeps too).
  */
 public final class TAsleep implements OriginRule {
-    static final int EDGE_MINUTES = 30;
 
     @Override
     public String id() {
@@ -61,7 +60,7 @@ public final class TAsleep implements OriginRule {
     }
 
     private void judge(String what, Instant at, List<Event> sleeps, List<Violation> out) {
-        Duration edge = Duration.ofMinutes(EDGE_MINUTES);
+        Duration edge = Availability.SLEEP_EDGE;
         for (Event sleep : sleeps) {
             if (at.isAfter(sleep.start().plus(edge)) && at.isBefore(sleep.end().minus(edge))) {
                 out.add(new Violation(id(), what + " at " + at + " in the sleep from " + sleep.start()));

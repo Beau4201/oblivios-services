@@ -12,6 +12,8 @@ import org.oblivios.decoy.content.world.WorldBuilder;
 
 /** What keeps the persona busy at a moment: the events of a chronicle that take time, not the ones that mark days. */
 public final class Availability {
+    /** The look at the phone before sleeping or on waking that is no sleep; {@code [assumption]}. */
+    public static final Duration SLEEP_EDGE = Duration.ofMinutes(30);
     /** No event that takes time is longer than this, so a search goes back no further. */
     private static final Duration LONGEST = Duration.ofDays(2);
 
@@ -30,6 +32,14 @@ public final class Availability {
 
     public boolean asleep(Instant t) {
         return event(t, e -> e.kind() == EventKind.SLEEP).isPresent();
+    }
+
+    /**
+     * Whether {@code t} lies in a sleep and further than {@code edge} from both its ends: a look at the phone just before
+     * sleeping or just after waking is no sleep. The rule {@code T-ASLEEP} judges by the same edge.
+     */
+    public boolean asleepWithin(Instant t, Duration edge) {
+        return asleep(t.minus(edge)) && asleep(t.plus(edge));
     }
 
     public boolean free(Instant t) {

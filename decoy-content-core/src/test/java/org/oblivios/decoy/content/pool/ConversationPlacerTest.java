@@ -766,4 +766,117 @@ class ConversationPlacerTest {
         assertFalse(placed.conversations().isEmpty(), "nothing was placed, so nothing was checked");
         assertTrue(placed.reserve().isEmpty());
     }
+
+    private static PoolConversation withSide(PoolConversation c, String id, int index, PoolSide side) {
+        List<PoolSide> sides = new ArrayList<>(c.sides());
+        sides.set(index, side);
+        return new PoolConversation(id, c.situation(), c.language(), c.group(), sides, c.topics(), c.requires(), c.mix(), c.messages(), 2,
+                c.annotations());
+    }
+
+    private static PoolConversation withMessages(PoolConversation c, String id, List<PoolMessage> messages) {
+        return new PoolConversation(id, c.situation(), c.language(), c.group(), c.sides(), c.topics(), c.requires(), c.mix(), messages, 2,
+                c.annotations());
+    }
+
+    @Test
+    void aConversationIsPlacedOnlyForSidesThatFitThePersonaAndTheContact() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        PoolConversation fit = conversation(f, "fit", other, 2, List.of());
+        PoolSide a = fit.sides().get(0);
+        PoolSide b = fit.sides().get(1);
+        Relation nobody = java.util.Arrays.stream(Relation.values())
+                .filter(r -> f.world().people().stream().noneMatch(p -> p.relation() == r)).findFirst().orElseThrow();
+        Gender otherGender = a.gender() == Gender.FEMALE ? Gender.MALE : Gender.FEMALE;
+        List<PoolConversation> pool = new ArrayList<>(many(f, other, 6, List.of()));
+        for (int i = 0; i < 6; i++) {
+            pool.add(withSide(fit, "bad-relation-" + i, 1, new PoolSide('B', nobody, b.age(), b.gender(), b.register())));
+            pool.add(withSide(fit, "bad-contact-age-" + i, 1, new PoolSide('B', b.relation(), new AgeBand(110, 110), b.gender(), b.register())));
+            pool.add(withSide(fit, "bad-persona-age-" + i, 0, new PoolSide('A', null, new AgeBand(110, 110), a.gender(), a.register())));
+            pool.add(withSide(fit, "bad-persona-gender-" + i, 0, new PoolSide('A', null, a.age(), otherGender, a.register())));
+            pool.add(withSide(fit, "bad-contact-gender-" + i, 1, new PoolSide('B', b.relation(), b.age(), otherGender, b.register())));
+            pool.add(withSide(fit, "bad-register-" + i, 1, new PoolSide('B', b.relation(), b.age(), b.gender(), Register.STREET)));
+        }
+        Map<String, PoolConversation> byId = new HashMap<>();
+        pool.forEach(c -> byId.put(c.id(), c));
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), pool, f.draws());
+        assertTrue(placed.conversations().stream().anyMatch(c -> !c.poolId().startsWith("bad-")), "nothing fitting was placed");
+        WorldPerson self = f.world().self();
+        for (FilledConversation c : placed.conversations()) {
+            WorldPerson contact = f.world().person(c.contactIds().get(0)).orElseThrow();
+            PoolSide ps = byId.get(c.poolId()).sides().get(0);
+            PoolSide cs = byId.get(c.poolId()).sides().get(1);
+            String what = c.poolId() + " for " + contact.id();
+            assertEquals(contact.relation(), cs.relation(), what);
+            assertTrue(ps.age().contains(f.age(self)) && cs.age().contains(f.age(contact)), what);
+            assertEquals(self.gender(), ps.gender(), what);
+            assertEquals(contact.gender(), cs.gender(), what);
+            assertTrue(Math.abs(ps.register().ordinal() - NEUTRAL.register().ordinal()) <= 1, what);
+            assertTrue(Math.abs(cs.register().ordinal() - NEUTRAL.register().ordinal()) <= 1, what);
+        }
+    }
+
+    @Test
+    void noPoolConversationIsPlacedTwice() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().stream().filter(p -> ConversationPlacer.weight(p.relation()) >= 2).findFirst().orElseThrow();
+        // three conversations for a contact who is owed more places than that: a repeat would fill the rest
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 3, List.of()), f.draws());
+        List<String> ids = new ArrayList<>();
+        placed.conversations().forEach(c -> ids.add(c.poolId()));
+        placed.reserve().forEach(c -> ids.add(c.poolId()));
+        assertFalse(ids.isEmpty(), "nothing was placed, so nothing was checked");
+        assertEquals(ids.size(), new java.util.HashSet<>(ids).size(), "a pool conversation twice: " + ids);
+    }
+
+    @Test
+    void aSlotHasOneValueInAConversation() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        Set<String> cafes = new java.util.HashSet<>();
+        f.world().places().stream().filter(p -> p.kind() == org.oblivios.decoy.content.story.PlaceKind.CAFE).forEach(p -> cafes.add(p.name()));
+        assertTrue(cafes.size() > 1, "the world has one cafe, so one value cannot be told from two");
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyWith(f, other, 12, List.of("tok {PLACE_CAFE}", "tok", "tok {PLACE_CAFE}"), List.of()), f.draws());
+        assertFalse(placed.conversations().isEmpty(), "nothing was placed, so nothing was checked");
+        for (FilledConversation c : placed.conversations()) {
+            assertEquals(c.messages().get(0).body(), c.messages().get(2).body(), c.poolId());
+        }
+    }
+
+    @Test
+    void aMessageOfThePersonaInASleepIsNotPlaced() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        PoolConversation base = conversation(f, "night", other, 2, List.of());
+        // three in the night: the persona writes at 03:00, a sleep of any pattern
+        List<PoolMessage> night = List.of(new PoolMessage(0, 180, 'A', "tok"), new PoolMessage(0, 185, 'B', "tok"), new PoolMessage(0, 190, 'A', "tok"));
+        // the contact writes in the night, the persona by day: nothing of the persona's is asleep
+        List<PoolMessage> theirs = List.of(new PoolMessage(0, 600, 'A', "tok"), new PoolMessage(1, 180, 'B', "tok"), new PoolMessage(1, 600, 'A', "tok"));
+        List<PoolConversation> pool = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            pool.add(withMessages(base, "night-" + i, night));
+            pool.add(withMessages(base, "theirs-" + i, theirs));
+        }
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), pool, f.draws());
+        assertTrue(placed.conversations().stream().noneMatch(c -> c.poolId().startsWith("night-")), "a conversation of the persona in a sleep was placed");
+        assertTrue(placed.conversations().stream().anyMatch(c -> c.poolId().startsWith("theirs-")), "the contact's night messages were refused too");
+        for (FilledConversation c : placed.conversations()) {
+            for (org.oblivios.decoy.content.surface.SmsMessage m : c.messages()) {
+                assertFalse(!m.incoming() && f.frame().availability().asleepWithin(m.at(), java.time.Duration.ofMinutes(30)),
+                        c.poolId() + " has a message of the persona in a sleep at " + m.at());
+            }
+        }
+    }
+
+    @Test
+    void sameSeedSamePlacement() {
+        Fixture a = fixture();
+        Fixture b = fixture();
+        WorldPerson otherA = a.contacts().get(0);
+        WorldPerson otherB = b.contacts().get(0);
+        assertEquals(ConversationPlacer.place(a.world(), a.frame(), a.styles(), a.lang(), a.pack(), many(a, otherA, 12, List.of()), a.draws()),
+                ConversationPlacer.place(b.world(), b.frame(), b.styles(), b.lang(), b.pack(), many(b, otherB, 12, List.of()), b.draws()));
+    }
 }
