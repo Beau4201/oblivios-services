@@ -69,11 +69,11 @@ public final class AnnotationGate {
             if (lower.contains("[voice") && notes.stream().noneMatch(a -> a instanceof MediaNote m && m.kind() == MediaNote.Kind.AUDIO)) {
                 out.add(at + "the marker [voice ...] has no media annotation");
             }
-            if (lower.contains("[sticker]")) {
-                out.add(at + "the marker [sticker] cannot be annotated");
+            if (lower.contains("[sticker]") && notes.stream().noneMatch(a -> a instanceof MediaNote m && m.kind() == MediaNote.Kind.STICKER)) {
+                out.add(at + "the marker [sticker] has no media annotation");
             }
-            if (lower.contains("[link]")) {
-                out.add(at + "the marker [link] cannot be annotated");
+            if (lower.contains("[link]") && notes.stream().noneMatch(a -> a instanceof MediaNote m && m.kind() == MediaNote.Kind.LINK)) {
+                out.add(at + "the marker [link] has no media annotation");
             }
             boolean ahead = !found(words, future).isEmpty();
             boolean right = !found(words, now).isEmpty();

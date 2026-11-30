@@ -274,7 +274,9 @@ class PoolReaderTest {
         "@4 money slot=AMOUNT value=80 from=A to=BANK",
         "@5 media PHOTO by=B event=e1",
         "@6 presence A where=HOME day=-1 from=08:00",
-        "@1 time \"morgen\" day=+1 at=09:30"
+        "@1 time \"morgen\" day=+1 at=09:30",
+        "@5 media STICKER by=B",
+        "@6 media LINK by=A event=e1"
     };
 
     @Test
@@ -307,6 +309,17 @@ class PoolReaderTest {
         assertEquals(new MoneyNote(4, "12.50", 'A', "B"), a.get(4));
         assertEquals(new MoneyNote(4, "80", 'A', "BANK"), a.get(5));
         assertEquals(new MediaNote(5, MediaNote.Kind.PHOTO, 'B', "e1"), a.get(6));
+    }
+
+    @Test
+    void aStickerOrLinkNoteNeedsNoEventAndAPhotoNoteDoes() {
+        List<Annotation> a = read(annotated("nl-1-1", FIRST, EVERY_KIND)).conversations().get(0).annotations();
+        assertEquals(new MediaNote(5, MediaNote.Kind.STICKER, 'B', null), a.get(9));
+        assertEquals(new MediaNote(6, MediaNote.Kind.LINK, 'A', "e1"), a.get(10));
+        assertRejected(annotated("x", FIRST, "@5 media PHOTO by=B"), "a photo note without its event");
+        assertRejected(annotated("x", FIRST, "@5 media VIDEO by=B"), "a video note without its event");
+        assertRejected(annotated("x", FIRST, "@5 media STICKER by=B event=e9"), "a sticker note of an event that does not exist");
+        assertRejected(annotated("x", FIRST, "@5 media LINK event=e1"), "a link note without its side");
     }
 
     @Test

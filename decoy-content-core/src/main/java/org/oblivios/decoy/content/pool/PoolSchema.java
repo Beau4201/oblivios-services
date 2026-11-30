@@ -160,7 +160,7 @@ public final class PoolSchema {
                 }
             } else if (a instanceof MediaNote m) {
                 side(m.by(), sides, wrong);
-                if (!events.contains(m.event())) {
+                if (m.event() != null && !events.contains(m.event())) {
                     wrong.add("no event '" + m.event() + "' in the conversation");
                 }
             }

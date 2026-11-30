@@ -113,9 +113,13 @@ class AnnotationGateTest {
     }
 
     @Test
-    void stickerAndLinkAreRefused() {
+    void stickerAndLinkNeedTheirMediaNote() {
         assertFinds("[sticker]", one("[sticker]"));
         assertFinds("[link]", one("kijk [link]"));
+        assertClean(one("[sticker]", new MediaNote(1, MediaNote.Kind.STICKER, 'A', null)));
+        assertClean(one("kijk [link]", new MediaNote(1, MediaNote.Kind.LINK, 'B', null)));
+        assertFinds("[sticker]", one("[sticker]", new MediaNote(1, MediaNote.Kind.LINK, 'A', null)));
+        assertFinds("[link]", one("kijk [link]", new MediaNote(1, MediaNote.Kind.PHOTO, 'A', "e1")));
     }
 
     @Test

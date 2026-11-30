@@ -404,8 +404,11 @@ public final class PoolReader {
             throw new Bad(ln, id + ": a media annotation needs a kind");
         }
         Map<String, String> k = keys(t, 3, List.of("by", "event"), ln, id);
-        return new MediaNote(message, value(MediaNote.Kind.class, t[2], ln, id), side(required(k, "by", ln, id), ln, id),
-                noteId(required(k, "event", ln, id), ln, id));
+        MediaNote.Kind kind = value(MediaNote.Kind.class, t[2], ln, id);
+        char by = side(required(k, "by", ln, id), ln, id);
+        // a sticker or a link has an event only when the text says which one (ADR-370)
+        String event = kind.needsEvent() || k.containsKey("event") ? noteId(required(k, "event", ln, id), ln, id) : null;
+        return new MediaNote(message, kind, by, event);
     }
 
     /** The key=value tokens from {@code from} on; a key outside {@code allowed}, a key twice or a token without a value is an error. */

@@ -34,7 +34,7 @@ public final class AnnotationLines {
             return head + "money slot=AMOUNT value=" + m.value() + " from=" + m.from() + " to=" + m.to();
         }
         MediaNote m = (MediaNote) a;
-        return head + "media " + m.kind() + " by=" + m.by() + " event=" + m.event();
+        return head + "media " + m.kind() + " by=" + m.by() + (m.event() == null ? "" : " event=" + m.event());
     }
 
     private static String offset(int days) {
