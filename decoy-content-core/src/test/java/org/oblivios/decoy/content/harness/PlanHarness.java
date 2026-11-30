@@ -132,11 +132,18 @@ public final class PlanHarness {
         return build(profile, seed, TestPool.random(5000, Seed.of(17, 17)), TestBundles.all(), NOW);
     }
 
-    private static ContentPlan build(PersonaProfile profile, Seed seed, List<PoolConversation> pool, List<Bundle> bundles,
+    /** One plan of {@code profile} over the given pool and bundles. */
+    public static ContentPlan build(PersonaProfile profile, Seed seed, List<PoolConversation> pool, List<Bundle> bundles,
             Instant now) {
+        return build(profile, seed, pool, bundles, now, new AcceptAllJudge());
+    }
+
+    /** As above, judged by {@code judge}. */
+    public static ContentPlan build(PersonaProfile profile, Seed seed, List<PoolConversation> pool, List<Bundle> bundles,
+            Instant now, org.oblivios.decoy.content.pool.Judge judge) {
         return ContentPlanner.build(profile,
                 TestSetup.inputs(counts(), List.of(), List.of(), "AndroidWifi", camera(), ServerProbe.HONOURED, now), ReviewEdits.none(),
-                seed, pool, bundles, new IdentityRewriter(), new AcceptAllJudge());
+                seed, pool, bundles, new IdentityRewriter(), judge);
     }
 
     public static Report run(Config c) {

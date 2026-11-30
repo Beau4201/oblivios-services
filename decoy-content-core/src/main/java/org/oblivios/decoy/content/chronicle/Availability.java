@@ -38,7 +38,23 @@ public final class Availability {
 
     /** Whether nothing takes any part of the time from {@code from} up to {@code to}. */
     public boolean free(Instant from, Instant to) {
-        return busy.stream().noneMatch(e -> e.start().isBefore(to) && e.end().isAfter(from));
+        // the events that start before `to` are the first `high`; of those only ones within LONGEST before `from` can reach it
+        int low = 0;
+        int high = busy.size();
+        while (low < high) {
+            int middle = (low + high) >>> 1;
+            if (busy.get(middle).start().isBefore(to)) {
+                low = middle + 1;
+            } else {
+                high = middle;
+            }
+        }
+        for (int i = low - 1; i >= 0 && !busy.get(i).start().isBefore(from.minus(LONGEST)); i--) {
+            if (busy.get(i).end().isAfter(from)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The place of what the persona does at {@code t}; home where nothing says another. */

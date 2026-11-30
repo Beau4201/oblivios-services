@@ -22,6 +22,7 @@ import java.util.random.RandomGenerator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.oblivios.decoy.content.Draws;
+import org.oblivios.decoy.content.chronicle.Availability;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.chronicle.DayKind;
 import org.oblivios.decoy.content.chronicle.Event;
@@ -94,7 +95,13 @@ public final class ConversationPlacer {
     /** {@code rewriter} and {@code judge} are the local model on the device; either is null where none is given. */
     public static Placed place(World w, Chronicle frame, StyleBook styles, LanguagePack lang, CountryPack pack, List<PoolConversation> pool,
             Draws d, Rewriter rewriter, WorldJudge judge) {
-        return new Run(w, frame, styles, lang, pack, d, rewriter, judge).place(pool);
+        return place(w, frame, styles, lang, pack, pool, d, Leanings.NONE, rewriter, judge);
+    }
+
+    /** As above, following what the persona's setup answers add to the world: {@link Leanings}. */
+    public static Placed place(World w, Chronicle frame, StyleBook styles, LanguagePack lang, CountryPack pack, List<PoolConversation> pool,
+            Draws d, Leanings leanings, Rewriter rewriter, WorldJudge judge) {
+        return new Run(w, frame, styles, lang, pack, d, leanings, rewriter, judge).place(pool);
     }
 
     /** A conversation filled and dated, with the events it brings, before the rewrite and the judge have taken it. */
@@ -163,11 +170,15 @@ public final class ConversationPlacer {
         final Set<LocalDate> workDays;
         final Set<LocalDate> schoolDays;
         final Set<LocalDate> holidays;
+        final Leanings leanings;
+        /** Built once: {@code Chronicle.availability()} sorts every event of the chronicle at each call. */
+        final Availability availability;
         final Set<String> used = new HashSet<>();
         final List<Event> events = new ArrayList<>();
 
-        Run(World world, Chronicle frame, StyleBook styles, LanguagePack lang, CountryPack pack, Draws draws, Rewriter rewriter,
-                WorldJudge judge) {
+        Run(World world, Chronicle frame, StyleBook styles, LanguagePack lang, CountryPack pack, Draws draws, Leanings leanings,
+                Rewriter rewriter, WorldJudge judge) {
+            this.leanings = leanings;
             this.rewriter = rewriter;
             this.judge = judge;
             this.world = world;
@@ -177,6 +188,7 @@ public final class ConversationPlacer {
             this.pack = pack;
             this.draws = draws;
             this.zone = frame.zone();
+            this.availability = frame.availability();
             this.today = LocalDate.ofInstant(frame.now(), zone);
             this.workDays = days(EventKind.WORK);
             this.schoolDays = days(EventKind.SCHOOL, EventKind.BRING_CHILD, EventKind.FETCH_CHILD);
@@ -220,7 +232,7 @@ public final class ConversationPlacer {
                     continue;
                 }
                 RandomGenerator r = draws.stream("place." + contact.id());
-                int wanted = Math.max(1, (int) Math.round(weight * (0.5 + r.nextDouble())));
+                int wanted = Math.max(1, (int) Math.round(weight * leanings.volume() * (0.5 + r.nextDouble())));
                 List<PoolConversation> fitting = ordered(byRelation.getOrDefault(contact.relation(), List.of()).stream()
                         .filter(c -> fits(c, self, contact)).toList(), r);
                 List<FilledConversation> thread = new ArrayList<>();
@@ -392,13 +404,19 @@ public final class ConversationPlacer {
 
         boolean eligible(PoolConversation c) {
             int sides = c.sides().size();
-            if (c.format() != 2 || !c.language().equals(lang.tag()) || !c.requires().isEmpty() || c.isGroup() == (sides == 2)) {
+            if (c.format() != 2 || !c.language().equals(lang.tag()) || !leanings.facts().containsAll(c.requires())
+                    || !(c.mix().isEmpty() || c.mix().equals(leanings.mixLanguage())) || c.isGroup() == (sides == 2)) {
                 return false;
             }
+            // a persona who sends no voice message has no conversation in which it does
+            boolean noVoice = styles.persona().voiceRate() == 0;
             if (!AnnotationGate.findings(c, lang).isEmpty()) {
                 return false;
             }
             for (PoolMessage m : c.messages()) {
+                if (noVoice && m.side() == 'A' && m.text().contains("[voice")) {
+                    return false;
+                }
                 Matcher x = SLOT.matcher(m.text());
                 while (x.find()) {
                     String slot = x.group(1);
@@ -553,9 +571,15 @@ public final class ConversationPlacer {
             return Math.abs(a.ordinal() - b.ordinal()) <= 1;
         }
 
+        /** The candidates in a weighted random order: a topic among the persona's interests weighs three times. */
         List<PoolConversation> ordered(List<PoolConversation> candidates, RandomGenerator r) {
             Map<PoolConversation, Double> key = new HashMap<>();
-            candidates.forEach(c -> key.put(c, r.nextDouble()));
+            // the order is ascending: a liked topic draws 1 - (1 - u)^(1/3), the way the picker's descending u^(1/3) weighs it
+            candidates.forEach(c -> {
+                double u = r.nextDouble();
+                boolean liked = c.topics().stream().anyMatch(t -> leanings.interests().contains(t.toLowerCase(java.util.Locale.ROOT)));
+                key.put(c, liked ? 1 - Math.pow(1 - u, 1.0 / 3.0) : u);
+            });
             return candidates.stream().sorted(Comparator.comparing((PoolConversation c) -> key.get(c)).thenComparing(PoolConversation::id)).toList();
         }
 
@@ -659,7 +683,7 @@ public final class ConversationPlacer {
                 if (a instanceof EventNote e && e.at() != null) {
                     Instant from = eventStart(c, e, start);
                     Instant to = eventEnd(e, from);
-                    if (to.isAfter(frame.now()) || from.isBefore(frame.phoneStart()) || !frame.availability().free(from, to)) {
+                    if (to.isAfter(frame.now()) || from.isBefore(frame.phoneStart()) || !availability.free(from, to)) {
                         return false;
                     }
                 }

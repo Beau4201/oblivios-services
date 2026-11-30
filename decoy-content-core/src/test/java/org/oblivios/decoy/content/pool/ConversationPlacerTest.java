@@ -678,6 +678,86 @@ class ConversationPlacerTest {
         assertTrue(placed.reserve().isEmpty(), "the reserve repeated a conversation of the thread");
     }
 
+    private static Placed placeWith(Fixture f, Leanings leanings, StyleBook styles, List<PoolConversation> pool, Draws draws) {
+        return ConversationPlacer.place(f.world(), f.frame(), styles, f.lang(), f.pack(), pool, draws, leanings, null, null);
+    }
+
+    private static Leanings leanings(PersonaProfile.Texting texting, Set<String> interests, Set<PersonaProfile.Fact> facts, String mix) {
+        return new Leanings(texting, interests, facts, mix);
+    }
+
+    private static PoolConversation presuming(PoolConversation c, Set<PersonaProfile.Fact> requires, String mix, List<String> topics) {
+        return new PoolConversation(c.id(), c.situation(), c.language(), c.group(), c.sides(), topics, requires, mix, c.messages(), 2,
+                c.annotations());
+    }
+
+    /** The places the contacts are owed, summed from the report of an empty pool. */
+    private static int owed(Placed placed) {
+        return placed.unfilled().stream().filter(u -> !u.startsWith("groups:"))
+                .mapToInt(u -> Integer.parseInt(u.replaceAll(".* of (\\d+) places filled", "$1"))).sum();
+    }
+
+    @Test
+    void textingScalesWhatEachContactIsOwed() {
+        Fixture f = fixture();
+        int low = owed(placeWith(f, leanings(PersonaProfile.Texting.LOW, Set.of(), Set.of(), null), f.styles(), List.of(), f.draws()));
+        int high = owed(placeWith(f, leanings(PersonaProfile.Texting.HIGH, Set.of(), Set.of(), null), f.styles(), List.of(), f.draws()));
+        assertTrue(high > low, "a persona who texts a lot is owed " + high + " places, one who texts little " + low);
+    }
+
+    @Test
+    void aConversationMayPresumeOnlyFactsThePersonaHas() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        List<PoolConversation> pool = many(f, other, 6, List.of()).stream()
+                .map(c -> presuming(c, Set.of(PersonaProfile.Fact.DOG), "", c.topics())).toList();
+        assertTrue(placeWith(f, Leanings.NONE, f.styles(), pool, f.draws()).conversations().isEmpty(), "a fact the persona lacks was presumed");
+        assertFalse(placeWith(f, leanings(PersonaProfile.Texting.MEDIUM, Set.of(), Set.of(PersonaProfile.Fact.DOG), null), f.styles(), pool,
+                f.draws()).conversations().isEmpty(), "nothing was placed for a persona with the fact");
+    }
+
+    @Test
+    void aMixOfAnotherLanguageIsOnlyForAPersonaWhoMixesIt() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        List<PoolConversation> pool = many(f, other, 6, List.of()).stream().map(c -> presuming(c, Set.of(), "en", c.topics())).toList();
+        assertTrue(placeWith(f, Leanings.NONE, f.styles(), pool, f.draws()).conversations().isEmpty());
+        assertTrue(placeWith(f, leanings(PersonaProfile.Texting.MEDIUM, Set.of(), Set.of(), "de"), f.styles(), pool, f.draws()).conversations().isEmpty());
+        assertFalse(placeWith(f, leanings(PersonaProfile.Texting.MEDIUM, Set.of(), Set.of(), "en"), f.styles(), pool, f.draws()).conversations().isEmpty());
+    }
+
+    @Test
+    void aPersonaWithoutVoiceHasNoVoiceOfItsOwn() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        List<Annotation> notes = List.of(new EventNote(1, "v1", EventKind.MESSAGE, List.of(), 'A', null, 0, LocalTime.of(12, 0), null, Set.of()),
+                new MediaNote(1, MediaNote.Kind.AUDIO, 'A', "v1"));
+        List<PoolConversation> pool = manyWith(f, other, 6, List.of("[voice 0:12]", "tok", "tok"), notes);
+        assertTrue(placeWith(f, Leanings.NONE, f.styles(), pool, f.draws()).conversations().isEmpty(), "a persona with no voice sent one");
+        StyleBook speaks = new StyleBook(NEUTRAL.withVoiceRate(0.5), f.styles().personaTowards(), f.styles().contacts());
+        assertFalse(placeWith(f, Leanings.NONE, speaks, pool, f.draws()).conversations().isEmpty(), "nothing was placed for a persona with voice");
+    }
+
+    @Test
+    void anInterestMakesItsTopicMoreLikelyToBePlaced() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().stream().filter(p -> ConversationPlacer.weight(p.relation()) >= 2).findFirst().orElseThrow();
+        List<PoolConversation> pool = new ArrayList<>();
+        pool.add(presuming(conversation(f, "liked", other, 2, List.of()), Set.of(), "", List.of("music")));
+        for (int i = 0; i < 9; i++) {
+            pool.add(conversation(f, "plain-" + i, other, 2, List.of()));
+        }
+        int with = 0;
+        int without = 0;
+        for (int seed = 0; seed < 60; seed++) {
+            Draws d = Draws.of(Seed.of(7, 100 + seed));
+            with += placeWith(f, leanings(PersonaProfile.Texting.MEDIUM, Set.of("music"), Set.of(), null), f.styles(), pool, d)
+                    .conversations().stream().anyMatch(c -> c.poolId().equals("liked")) ? 1 : 0;
+            without += placeWith(f, Leanings.NONE, f.styles(), pool, d).conversations().stream().anyMatch(c -> c.poolId().equals("liked")) ? 1 : 0;
+        }
+        assertTrue(with > without, "the liked topic was placed " + with + " times with the interest and " + without + " without");
+    }
+
     @Test
     void aContactOwedOneConversationHasNoReserve() {
         Fixture f = fixture();

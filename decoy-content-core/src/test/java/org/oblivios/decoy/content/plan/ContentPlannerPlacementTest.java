@@ -1,0 +1,80 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.oblivios.decoy.content.plan;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.oblivios.decoy.content.Seed;
+import org.oblivios.decoy.content.bundle.TestBundles;
+import org.oblivios.decoy.content.chronicle.Event;
+import org.oblivios.decoy.content.harness.PlanHarness;
+import org.oblivios.decoy.content.persona.Profiles;
+import org.oblivios.decoy.content.persona.Question;
+import org.oblivios.decoy.content.pool.FilledConversation;
+import org.oblivios.decoy.content.pool.Judge;
+import org.oblivios.decoy.content.surface.Contact;
+import org.oblivios.decoy.content.pool.PoolConversation;
+import org.oblivios.decoy.content.pool.TestPool;
+
+/** The planner places the conversations of the pool between the frame of the chronicle and its completion. */
+class ContentPlannerPlacementTest {
+    @Test
+    void theEventsOfPlacedConversationsAreInTheChronicle() {
+        // a persona with voice messages: their conversations bring an event each
+        ContentPlan plan = PlanHarness.plan(Profiles.alternative(Question.VOICE_NOTES), Seed.of(9, 9));
+        Set<String> ids = new HashSet<>();
+        plan.chronicle().events().forEach(e -> ids.add(e.id()));
+        List<String> brought = plan.conversations().stream().flatMap(c -> c.eventIds().stream()).toList();
+        assertFalse(brought.isEmpty(), "no conversation brought an event, so nothing was checked");
+        for (String id : brought) {
+            assertTrue(ids.contains(id), id + " is not an event of the chronicle");
+        }
+        assertTrue(plan.chronicle().events().stream().filter(e -> e.layer() == Event.Layer.CONVERSATION).count() >= brought.size());
+    }
+
+    @Test
+    void aPoolWithoutAnnotationsPlacesNothingAndSaysSo() {
+        List<PoolConversation> formatOne = TestPool.random(400, Seed.of(17, 17)).stream()
+                .map(c -> new PoolConversation(c.id(), c.situation(), c.language(), c.group(), c.sides(), c.topics(), c.requires(), c.mix(),
+                        c.messages()))
+                .toList();
+        ContentPlan plan = PlanHarness.build(Profiles.full(), Seed.of(9, 9), formatOne, TestBundles.all(), PlanHarness.NOW);
+        assertTrue(plan.conversations().isEmpty());
+        assertTrue(plan.warnings().stream().anyMatch(w -> w.startsWith("pool: no conversation of format 2")), plan.warnings().toString());
+    }
+
+    @Test
+    void theJudgeSeesTheContactsOfThePlanAndRejectsEveryConversation() {
+        Set<String> asked = new HashSet<>();
+        ContentPlan plan = PlanHarness.build(Profiles.full(), Seed.of(9, 9), TestPool.random(5000, Seed.of(17, 17)), TestBundles.all(),
+                PlanHarness.NOW, (c, persona, others) -> {
+                    others.forEach(o -> asked.add(o.id()));
+                    return new Judge.Verdict(false, "never");
+                });
+        assertFalse(asked.isEmpty(), "the judge was never asked");
+        assertTrue(plan.conversations().isEmpty(), "a conversation the judge rejected is in the plan");
+        assertTrue(plan.reserve().isEmpty());
+        assertTrue(plan.people().contacts().stream().map(Contact::id).collect(java.util.stream.Collectors.toSet()).containsAll(asked));
+    }
+
+    @Test
+    void theReserveComesFromTheSamePlacement() {
+        // the threads take what fits a contact first, so the pool has to hold more than they take: 5,000 conversations over 29 relations do not
+        ContentPlan plan = PlanHarness.build(Profiles.full(), Seed.of(9, 9), TestPool.random(30_000, Seed.of(17, 17)), TestBundles.all(),
+                PlanHarness.NOW);
+        assertFalse(plan.reserve().isEmpty(), "the pool holds conversations that no date contradicts, so the plan has a reserve");
+        Set<String> threads = new HashSet<>();
+        for (FilledConversation c : plan.conversations()) {
+            threads.add(c.poolId());
+        }
+        for (FilledConversation c : plan.reserve()) {
+            assertFalse(threads.contains(c.poolId()), c.poolId() + " is in the reserve and in a thread");
+            assertEquals(List.of(), c.eventIds());
+        }
+    }
+}

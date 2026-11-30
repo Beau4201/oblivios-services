@@ -35,6 +35,7 @@ class QuestionEffectTest {
             Map.entry(Question.SIBLINGS, Set.of("people")), Map.entry(Question.CIRCLE, Set.of("people")),
             Map.entry(Question.TRIPS, Set.of("media", "calendar")), Map.entry(Question.JOB, Set.of("people", "calendar")),
             Map.entry(Question.WORK_PATTERN, Set.of("people", "calendar")), Map.entry(Question.TEXTING, Set.of("people")),
+            Map.entry(Question.STYLE, Set.of("people")), Map.entry(Question.VOICE_NOTES, Set.of("people")),
             Map.entry(Question.CHILDREN, Set.of("calendar")), Map.entry(Question.PETS, Set.of("calendar")),
             Map.entry(Question.TRANSPORT, Set.of("calendar")), Map.entry(Question.ACTIVITIES, Set.of("calendar")),
             Map.entry(Question.INTERESTS, Set.of("browser")), Map.entry(Question.LANGUAGES, Set.of("device")));
