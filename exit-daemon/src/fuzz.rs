@@ -101,7 +101,7 @@ fn route_samples() -> Vec<Vec<u8>> {
         oem_netid: Some(101),
     };
     vec![
-        encode_msg(&RouteMsg::Hello { version: 1 }),
+        encode_msg(&RouteMsg::Hello { version: 2 }),
         encode_msg(&RouteMsg::Apply { seq: 1, spec }),
         encode_msg(&RouteMsg::Clear { seq: 2 }),
         encode_msg(&RouteMsg::GetApplied { seq: 3 }),

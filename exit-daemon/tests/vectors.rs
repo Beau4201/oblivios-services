@@ -34,7 +34,7 @@ fn every_vector_is_built_by_the_rust_codec_and_read_back() {
             checked += 1;
         }};
     }
-    both!("to_daemon.hello", ToDaemon::Hello { version: 5 }, encode_to_daemon, decode_to_daemon);
+    both!("to_daemon.hello", ToDaemon::Hello { version: 6 }, encode_to_daemon, decode_to_daemon);
     both!("to_daemon.set_memory_max", ToDaemon::SetMemoryMax { seq: 7, bytes: 64 * 1024 * 1024 }, encode_to_daemon, decode_to_daemon);
     both!("to_daemon.refresh_app", ToDaemon::RefreshApp { seq: 3, uid: 10123 }, encode_to_daemon, decode_to_daemon);
     both!("to_daemon.refresh_all", ToDaemon::RefreshAll { seq: 4 }, encode_to_daemon, decode_to_daemon);
@@ -57,13 +57,13 @@ fn every_vector_is_built_by_the_rust_codec_and_read_back() {
     both!("to_daemon.release", ToDaemon::Release { seq: 11, uid: 10123, company: 70_000 }, encode_to_daemon, decode_to_daemon);
     both!("to_daemon.set_country", ToDaemon::SetCountry { seq: 12, uid: 10123, country: Some(*b"ES") }, encode_to_daemon, decode_to_daemon);
     both!("to_daemon.clear_country", ToDaemon::SetCountry { seq: 13, uid: 10123, country: None }, encode_to_daemon, decode_to_daemon);
-    both!("from_daemon.ready", FromDaemon::Ready { version: 5, iface: "exit0".into() }, encode_from_daemon, decode_from_daemon);
+    both!("from_daemon.ready", FromDaemon::Ready { version: 6, iface: "exit0".into() }, encode_from_daemon, decode_from_daemon);
     both!("from_daemon.state_up", FromDaemon::State { state: DaemonState::Up }, encode_from_daemon, decode_from_daemon);
     both!("from_daemon.failures", FromDaemon::Failures { uid: 10123, company: 70_000, count: 3 }, encode_from_daemon, decode_from_daemon);
     both!("from_daemon.promoted", FromDaemon::Promoted { uid: 10123, company: 7, fresh: true }, encode_from_daemon, decode_from_daemon);
     both!("from_daemon.ack", FromDaemon::Ack { seq: 9 }, encode_from_daemon, decode_from_daemon);
     both!("from_daemon.error", FromDaemon::Error { seq: 2, code: ErrorCode::TooMany }, encode_from_daemon, decode_from_daemon);
-    both!("route.hello", RouteMsg::Hello { version: 1 }, encode_msg, decode_msg);
+    both!("route.hello", RouteMsg::Hello { version: 2 }, encode_msg, decode_msg);
     both!(
         "route.apply",
         RouteMsg::Apply {
@@ -80,7 +80,7 @@ fn every_vector_is_built_by_the_rust_codec_and_read_back() {
     );
     both!("route.clear", RouteMsg::Clear { seq: 3 }, encode_msg, decode_msg);
     both!("route.get_applied", RouteMsg::GetApplied { seq: 4 }, encode_msg, decode_msg);
-    both!("route_reply.ready", RouteReply::Ready { version: 1 }, encode_reply, decode_reply);
+    both!("route_reply.ready", RouteReply::Ready { version: 2 }, encode_reply, decode_reply);
     both!("route_reply.applied", RouteReply::Applied { seq: 9, rules: 0x0102 }, encode_reply, decode_reply);
     both!("route_reply.error", RouteReply::Error { seq: 9, code: ErrorCode::Failed }, encode_reply, decode_reply);
     // The addresses of the tunnel: the route helper writes them and the exit app registers them, so they are pinned here.

@@ -116,8 +116,8 @@ mod tests {
     #[test]
     fn hello_of_the_right_version_gets_ready_and_another_version_ends_the_connection() {
         let mut h = helper();
-        assert_eq!(h.handle(RouteMsg::Hello { version: 1 }), HelperReply::one(RouteReply::Ready { version: 1 }));
-        for v in [0u8, 2, 255] {
+        assert_eq!(h.handle(RouteMsg::Hello { version: 2 }), HelperReply::one(RouteReply::Ready { version: 2 }));
+        for v in [0u8, 1, 3, 255] {
             assert_eq!(
                 h.handle(RouteMsg::Hello { version: v }),
                 HelperReply { msgs: vec![RouteReply::Error { seq: 0, code: ErrorCode::Unsupported }], close: true }
@@ -130,7 +130,7 @@ mod tests {
         let mut h = helper();
         let reply = h.handle(RouteMsg::Apply { seq: 4, spec: spec(vec![r(10000, 10230)]) });
         assert_eq!(reply, HelperReply::one(RouteReply::Ack { seq: 4 }));
-        assert_eq!(h.nl.rules.len(), 6);
+        assert_eq!(h.nl.rules.len(), 12);
         assert_eq!(h.applied_spec(), Some(&spec(vec![r(10000, 10230)])));
     }
 
@@ -165,7 +165,7 @@ mod tests {
     fn clear_empties_the_band_forgets_the_specification_and_get_applied_counts_rules() {
         let mut h = helper();
         h.handle(RouteMsg::Apply { seq: 1, spec: spec(vec![r(10000, 10230)]) });
-        assert_eq!(h.handle(RouteMsg::GetApplied { seq: 2 }), HelperReply::one(RouteReply::Applied { seq: 2, rules: 6 }));
+        assert_eq!(h.handle(RouteMsg::GetApplied { seq: 2 }), HelperReply::one(RouteReply::Applied { seq: 2, rules: 12 }));
         assert_eq!(h.handle(RouteMsg::Clear { seq: 3 }), HelperReply::one(RouteReply::Ack { seq: 3 }));
         assert_eq!(h.applied_spec(), None);
         assert_eq!(h.handle(RouteMsg::GetApplied { seq: 4 }), HelperReply::one(RouteReply::Applied { seq: 4, rules: 0 }));
@@ -176,7 +176,7 @@ mod tests {
         let mut h = helper();
         h.handle(RouteMsg::Apply { seq: 1, spec: spec(vec![r(10000, 10230)]) });
         h.nl.foreign_unreadable.push((crate::routes::spec::Family::V4, 13600));
-        assert_eq!(h.handle(RouteMsg::GetApplied { seq: 2 }), HelperReply::one(RouteReply::Applied { seq: 2, rules: 7 }));
+        assert_eq!(h.handle(RouteMsg::GetApplied { seq: 2 }), HelperReply::one(RouteReply::Applied { seq: 2, rules: 13 }));
     }
 
     #[test]
@@ -243,12 +243,12 @@ mod tests {
         let (server, mut client) = UnixStream::pair().unwrap();
         client.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
         let t = std::thread::spawn(move || serve_route(server, &Auth::Uid(me), &mut helper()));
-        client.write_all(&encode_msg(&RouteMsg::Hello { version: 1 })).unwrap();
-        assert_eq!(read_reply(&mut client), RouteReply::Ready { version: 1 });
+        client.write_all(&encode_msg(&RouteMsg::Hello { version: 2 })).unwrap();
+        assert_eq!(read_reply(&mut client), RouteReply::Ready { version: 2 });
         client.write_all(&encode_msg(&RouteMsg::Apply { seq: 7, spec: spec(vec![r(10000, 10230)]) })).unwrap();
         assert_eq!(read_reply(&mut client), RouteReply::Ack { seq: 7 });
         client.write_all(&encode_msg(&RouteMsg::GetApplied { seq: 8 })).unwrap();
-        assert_eq!(read_reply(&mut client), RouteReply::Applied { seq: 8, rules: 6 });
+        assert_eq!(read_reply(&mut client), RouteReply::Applied { seq: 8, rules: 12 });
         drop(client);
         assert!(t.join().unwrap().is_ok());
     }

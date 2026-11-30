@@ -43,8 +43,11 @@ pub const FAKE_V6: (Ipv6Addr, u8) = (Ipv6Addr::new(0xfd66, 0x7265, 0x6568, 0x800
 /// The first uid of an ordinary app, and the last valid uid (`u32::MAX` means "no uid").
 pub const FIRST_APP_UID: u32 = 10000;
 pub const LAST_UID: u32 = u32::MAX - 1;
-/// At most this many ranges in each list of a specification.
-pub const MAX_RANGES: usize = 128;
+/// At most this many ranges in each list of a specification (count is u16 on the wire, audit M7).
+pub const MAX_RANGES: usize = 512;
+const USER_UID_OFFSET: u32 = 100_000;
+const LAST_APP_ID: u32 = 19_999;
+const SANDBOX_OFFSET: u32 = 10_000;
 /// The mask of the network id in a socket mark (the low 16 bits).
 pub const NETID_MASK: u32 = 0xffff;
 
@@ -147,6 +150,46 @@ fn disjoint(a: &[UidRange], b: &[UidRange]) -> bool {
     a.iter().all(|x| b.iter().all(|y| x.end < y.start || y.end < x.start))
 }
 
+/// Mirrors every ordinary app range (`app_id` in `10000..=19999`) onto its Android SDK sandbox twin (`+10000` in the same
+/// user) and coalesces adjacent/overlapping intervals (audit H4 + M7: closes SDK sandbox bypass without doubling the wire
+/// ranges).
+pub(crate) fn expand_with_sandboxes(list: &[UidRange]) -> Vec<UidRange> {
+    let mut raw: Vec<UidRange> = Vec::with_capacity(list.len() * 2);
+    for &r in list {
+        raw.push(r);
+        // Any range spanning multiple users already covers every intermediate user's sandbox block; only the last user
+        // (and when start/end are in the same user, that single user) can have an ordinary-app slice whose sandbox twin
+        // extends past r.end.
+        let u = r.end / USER_UID_OFFSET;
+        let base = u64::from(u) * u64::from(USER_UID_OFFSET);
+        let app_lo = base + u64::from(FIRST_APP_UID);
+        let app_hi = base + u64::from(LAST_APP_ID);
+        let lo = u64::from(r.start).max(app_lo);
+        let hi = u64::from(r.end).min(app_hi);
+        if lo <= hi {
+            let sb_lo = lo + u64::from(SANDBOX_OFFSET);
+            let sb_hi = hi + u64::from(SANDBOX_OFFSET);
+            if sb_hi <= u64::from(LAST_UID) {
+                raw.push(UidRange { start: sb_lo as u32, end: sb_hi as u32 });
+            }
+        }
+    }
+    raw.sort_by_key(|r| (r.start, r.end));
+    let mut merged: Vec<UidRange> = Vec::with_capacity(raw.len());
+    for r in raw {
+        if let Some(last) = merged.last_mut() {
+            if u64::from(r.start) <= u64::from(last.end) + 1 {
+                if r.end > last.end {
+                    last.end = r.end;
+                }
+                continue;
+            }
+        }
+        merged.push(r);
+    }
+    merged
+}
+
 fn rule(priority: u32, family: Family) -> Rule {
     Rule { priority, family, uids: None, proto: None, dport: None, dst: None, fwmark: None, action: Action::Nop }
 }
@@ -161,6 +204,11 @@ pub fn plan(spec: &RouteSpec) -> Result<Vec<RuleOp>, SpecError> {
     check_ranges(&spec.steer)?;
     check_ranges(&spec.tor_guard)?;
     if !disjoint(&spec.steer, &spec.tor_guard) {
+        return Err(SpecError::Overlap);
+    }
+    let steer = expand_with_sandboxes(&spec.steer);
+    let tor_guard = expand_with_sandboxes(&spec.tor_guard);
+    if !disjoint(&steer, &tor_guard) {
         return Err(SpecError::Overlap);
     }
     if let Some(id) = spec.oem_netid {
@@ -184,14 +232,14 @@ pub fn plan(spec: &RouteSpec) -> Result<Vec<RuleOp>, SpecError> {
     };
 
     // The anchor of the guard's `goto`, only when some uid is guarded.
-    if !spec.tor_guard.is_empty() {
+    if !tor_guard.is_empty() {
         for f in families {
             ops.push(RuleOp::RuleAdd(Rule { action: Action::Nop, ..rule(PRIO_GUARD_ANCHOR, f) }));
         }
     }
 
     let mut rules: Vec<Rule> = Vec::new();
-    for r in &spec.steer {
+    for r in &steer {
         for f in families {
             for (prio, proto) in [(PRIO_DNS_UDP, IPPROTO_UDP), (PRIO_DNS_TCP, IPPROTO_TCP)] {
                 rules.push(Rule {
@@ -205,7 +253,7 @@ pub fn plan(spec: &RouteSpec) -> Result<Vec<RuleOp>, SpecError> {
             rules.push(Rule { uids: Some(*r), dst: Some(fake(f)), action: Action::Lookup(TABLE), ..rule(PRIO_FAKE, f) });
         }
     }
-    for r in &spec.tor_guard {
+    for r in &tor_guard {
         for f in families {
             rules.push(Rule {
                 uids: Some(*r),
@@ -256,7 +304,7 @@ mod tests {
         assert_eq!(FAKE_V4, (Ipv4Addr::new(198, 18, 0, 0), 15));
         assert_eq!(FAKE_V6.1, 49);
         assert_eq!((IPPROTO_TCP, IPPROTO_UDP, DNS_PORT), (6, 17, 53));
-        assert_eq!((FIRST_APP_UID, LAST_UID, MAX_RANGES, NETID_MASK), (10000, 4294967294, 128, 0xffff));
+        assert_eq!((FIRST_APP_UID, LAST_UID, MAX_RANGES, NETID_MASK), (10000, 4294967294, 512, 0xffff));
     }
 
     #[test]
@@ -294,14 +342,19 @@ mod tests {
             ]
         );
         let got = rules(&ops);
-        assert_eq!(got.len(), 6, "udp 53, tcp 53 and the fake range, for two families");
+        assert_eq!(got.len(), 12, "udp 53, tcp 53 and the fake range, for host + SDK sandbox, for two families (audit H4)");
         let uid = Some(r(10000, 10230));
+        let sb = Some(r(20000, 20230));
         let lookup = Action::Lookup(4747);
         let expect = [
             Rule { priority: 13500, family: Family::V4, uids: uid, proto: Some(17), dport: Some(53), dst: None, fwmark: None, action: lookup },
             Rule { priority: 13500, family: Family::V6, uids: uid, proto: Some(17), dport: Some(53), dst: None, fwmark: None, action: lookup },
+            Rule { priority: 13500, family: Family::V4, uids: sb, proto: Some(17), dport: Some(53), dst: None, fwmark: None, action: lookup },
+            Rule { priority: 13500, family: Family::V6, uids: sb, proto: Some(17), dport: Some(53), dst: None, fwmark: None, action: lookup },
             Rule { priority: 13501, family: Family::V4, uids: uid, proto: Some(6), dport: Some(53), dst: None, fwmark: None, action: lookup },
             Rule { priority: 13501, family: Family::V6, uids: uid, proto: Some(6), dport: Some(53), dst: None, fwmark: None, action: lookup },
+            Rule { priority: 13501, family: Family::V4, uids: sb, proto: Some(6), dport: Some(53), dst: None, fwmark: None, action: lookup },
+            Rule { priority: 13501, family: Family::V6, uids: sb, proto: Some(6), dport: Some(53), dst: None, fwmark: None, action: lookup },
             Rule {
                 priority: 13510,
                 family: Family::V4,
@@ -322,8 +375,31 @@ mod tests {
                 fwmark: None,
                 action: lookup,
             },
+            Rule {
+                priority: 13510,
+                family: Family::V4,
+                uids: sb,
+                proto: None,
+                dport: None,
+                dst: Some(Dst::V4(Ipv4Addr::new(198, 18, 0, 0), 15)),
+                fwmark: None,
+                action: lookup,
+            },
+            Rule {
+                priority: 13510,
+                family: Family::V6,
+                uids: sb,
+                proto: None,
+                dport: None,
+                dst: Some(Dst::V6(Ipv6Addr::new(0xfd66, 0x7265, 0x6568, 0x8000, 0, 0, 0, 0), 49)),
+                fwmark: None,
+                action: lookup,
+            },
         ];
         assert_eq!(got, expect);
+        // A full-user ordinary app range coalesces with its SDK sandbox into one contiguous 10000..29999 rule set.
+        assert_eq!(expand_with_sandboxes(&[r(10000, 19999)]), vec![r(10000, 29999)]);
+        assert_eq!(expand_with_sandboxes(&[r(10000, 19999), r(1110000, 1119999)]), vec![r(10000, 29999), r(1110000, 1129999)]);
     }
 
     #[test]
@@ -331,26 +407,31 @@ mod tests {
         let ops = plan(&spec(vec![], vec![r(10231, 10231)], Some(101))).unwrap();
         let got = rules(&ops);
         let uid = Some(r(10231, 10231));
-        let at = |prio: u32, fam: Family| got.iter().find(|x| x.priority == prio && x.family == fam).copied().unwrap();
+        let sb = Some(r(20231, 20231));
+        let at = |prio: u32, fam: Family, u: Option<UidRange>| {
+            got.iter().find(|x| x.priority == prio && x.family == fam && x.uids == u).copied().unwrap()
+        };
         for f in [Family::V4, Family::V6] {
-            let anchor = at(13523, f);
+            let anchor = at(13523, f, None);
             assert_eq!((anchor.uids, anchor.action), (None, Action::Nop), "the anchor selects nothing");
-            let zero = at(13520, f);
-            assert_eq!((zero.uids, zero.fwmark, zero.action), (uid, Some((0, 0xffff)), Action::Goto(13523)));
-            let oem = at(13521, f);
-            assert_eq!((oem.uids, oem.fwmark, oem.action), (uid, Some((101, 0xffff)), Action::Goto(13523)));
-            let deny = at(13522, f);
-            assert_eq!((deny.uids, deny.fwmark, deny.action), (uid, None, Action::Prohibit));
+            for target in [uid, sb] {
+                let zero = at(13520, f, target);
+                assert_eq!((zero.uids, zero.fwmark, zero.action), (target, Some((0, 0xffff)), Action::Goto(13523)));
+                let oem = at(13521, f, target);
+                assert_eq!((oem.uids, oem.fwmark, oem.action), (target, Some((101, 0xffff)), Action::Goto(13523)));
+                let deny = at(13522, f, target);
+                assert_eq!((deny.uids, deny.fwmark, deny.action), (target, None, Action::Prohibit));
+            }
         }
-        assert_eq!(got.len(), 8, "four rules for each of two families");
+        assert_eq!(got.len(), 14, "2 anchors + 3 rules * 2 ranges (host + sandbox) * 2 families (audit H4)");
     }
 
     #[test]
     fn before_the_tor_network_exists_only_the_unmarked_socket_passes_the_guard() {
         let got = rules(&plan(&spec(vec![], vec![r(10231, 10231)], None)).unwrap());
         assert!(got.iter().all(|x| x.priority != PRIO_GUARD_OEM), "no rule for a network that does not exist");
-        assert_eq!(got.iter().filter(|x| x.priority == PRIO_GUARD_ZERO).count(), 2);
-        assert_eq!(got.iter().filter(|x| x.priority == PRIO_GUARD_DENY).count(), 2);
+        assert_eq!(got.iter().filter(|x| x.priority == PRIO_GUARD_ZERO).count(), 4);
+        assert_eq!(got.iter().filter(|x| x.priority == PRIO_GUARD_DENY).count(), 4);
     }
 
     #[test]

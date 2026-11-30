@@ -6,8 +6,8 @@
 use super::spec::{RouteSpec, UidRange, MAX_RANGES};
 use crate::control::{fixed, frame, split, DecodeError, ErrorCode};
 
-/// The wire version of the helper protocol.
-pub const ROUTE_PROTOCOL_VERSION: u8 = 1;
+/// The wire version of the helper protocol (v2: u16 range counts and MAX_RANGES=512, audit M7).
+pub const ROUTE_PROTOCOL_VERSION: u8 = 2;
 
 const TAG_HELLO: u8 = 0x01;
 const TAG_APPLY: u8 = 0x02;
@@ -40,7 +40,7 @@ pub enum RouteReply {
 fn put_ranges(p: &mut Vec<u8>, list: &[UidRange]) {
     // An encoder never emits more than the helper accepts.
     let list = &list[..list.len().min(MAX_RANGES)];
-    p.push(list.len() as u8);
+    p.extend_from_slice(&(list.len() as u16).to_be_bytes());
     for r in list {
         p.extend_from_slice(&r.start.to_be_bytes());
         p.extend_from_slice(&r.end.to_be_bytes());
@@ -77,10 +77,12 @@ pub fn encode_reply(r: &RouteReply) -> Vec<u8> {
     }
 }
 
-/// Reads a count byte and that many ranges from the front of `b`; returns the ranges and the rest.
+/// Reads a big-endian u16 count and that many ranges from the front of `b`; returns the ranges and the rest.
 fn take_ranges(b: &[u8]) -> Result<(Vec<UidRange>, &[u8]), DecodeError> {
-    let (n, rest) = b.split_first().ok_or(DecodeError::BadLength)?;
-    let want = usize::from(*n) * RANGE_BYTES;
+    let count_bytes: [u8; 2] = b.get(..2).and_then(|s| s.try_into().ok()).ok_or(DecodeError::BadLength)?;
+    let n = usize::from(u16::from_be_bytes(count_bytes));
+    let rest = &b[2..];
+    let want = n * RANGE_BYTES;
     let body = rest.get(..want).ok_or(DecodeError::BadLength)?;
     let ranges = body
         .chunks_exact(RANGE_BYTES)
@@ -166,7 +168,7 @@ mod tests {
 
     fn all_msgs() -> Vec<RouteMsg> {
         vec![
-            RouteMsg::Hello { version: 1 },
+            RouteMsg::Hello { version: 2 },
             RouteMsg::Clear { seq: 3 },
             RouteMsg::GetApplied { seq: 4 },
             RouteMsg::Apply { seq: 5, spec: spec(vec![], vec![], None) },
@@ -177,7 +179,7 @@ mod tests {
 
     fn all_replies() -> Vec<RouteReply> {
         let mut v = vec![
-            RouteReply::Ready { version: 1 },
+            RouteReply::Ready { version: 2 },
             RouteReply::Ack { seq: 9 },
             RouteReply::Applied { seq: 9, rules: 0 },
             RouteReply::Applied { seq: 9, rules: 0xabcd },
@@ -203,20 +205,20 @@ mod tests {
 
     #[test]
     fn wire_layout_is_fixed() {
-        assert_eq!(encode_msg(&RouteMsg::Hello { version: 1 }), [0, 0, 0, 2, 1, 1]);
+        assert_eq!(encode_msg(&RouteMsg::Hello { version: 2 }), [0, 0, 0, 2, 1, 2]);
         assert_eq!(encode_msg(&RouteMsg::Clear { seq: 3 }), [0, 0, 0, 2, 3, 3]);
         assert_eq!(encode_msg(&RouteMsg::GetApplied { seq: 4 }), [0, 0, 0, 2, 4, 4]);
         assert_eq!(
             encode_msg(&RouteMsg::Apply { seq: 5, spec: spec(vec![r(10000, 10230)], vec![r(10231, 10231)], Some(0x0102_0304)) }),
             [
-                0, 0, 0, 30, 2, // frame: the tag and 29 bytes
+                0, 0, 0, 32, 2, // frame: the tag and 31 bytes
                 5, 5, b'e', b'x', b'i', b't', b'0', // seq, name
                 1, 2, 3, 4, // network id
-                1, 0, 0, 0x27, 0x10, 0, 0, 0x27, 0xf6, // one steer range
-                1, 0, 0, 0x27, 0xf7, 0, 0, 0x27, 0xf7, // one guard range
+                0, 1, 0, 0, 0x27, 0x10, 0, 0, 0x27, 0xf6, // one steer range
+                0, 1, 0, 0, 0x27, 0xf7, 0, 0, 0x27, 0xf7, // one guard range
             ]
         );
-        assert_eq!(encode_reply(&RouteReply::Ready { version: 1 }), [0, 0, 0, 2, 0x81, 1]);
+        assert_eq!(encode_reply(&RouteReply::Ready { version: 2 }), [0, 0, 0, 2, 0x81, 2]);
         assert_eq!(encode_reply(&RouteReply::Ack { seq: 9 }), [0, 0, 0, 2, 0x84, 9]);
         assert_eq!(encode_reply(&RouteReply::Applied { seq: 9, rules: 0x0102 }), [0, 0, 0, 4, 0x86, 9, 1, 2]);
         assert_eq!(encode_reply(&RouteReply::Error { seq: 9, code: ErrorCode::Failed }), [0, 0, 0, 3, 0x85, 9, 5]);
@@ -225,7 +227,7 @@ mod tests {
     #[test]
     fn no_network_id_is_zero_on_the_wire_and_none_when_read() {
         let b = encode_msg(&RouteMsg::Apply { seq: 1, spec: spec(vec![], vec![], None) });
-        assert_eq!(&b[b.len() - 6..b.len() - 2], &[0, 0, 0, 0]);
+        assert_eq!(&b[b.len() - 8..b.len() - 4], &[0, 0, 0, 0]);
         assert!(matches!(decode_msg(&b), Ok((RouteMsg::Apply { spec: RouteSpec { oem_netid: None, .. }, .. }, _))));
     }
 
@@ -288,7 +290,7 @@ mod tests {
 
     #[test]
     fn the_encoder_never_emits_more_ranges_than_the_helper_accepts() {
-        let many: Vec<UidRange> = (0..300u32).map(|i| r(10000 + 2 * i, 10000 + 2 * i)).collect();
+        let many: Vec<UidRange> = (0..(MAX_RANGES as u32 + 50)).map(|i| r(10000 + 2 * i, 10000 + 2 * i)).collect();
         let b = encode_msg(&RouteMsg::Apply { seq: 1, spec: spec(many.clone(), many, None) });
         let (m, used) = decode_msg(&b).unwrap();
         assert_eq!(used, b.len());

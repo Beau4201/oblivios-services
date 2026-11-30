@@ -387,8 +387,8 @@ pub(crate) mod tests {
         let first_del = k.sent.iter().position(|x| *x == nl::RTM_DELRULE).unwrap();
         let last_add = k.sent.iter().rposition(|x| *x == nl::RTM_NEWRULE).unwrap();
         assert!(last_add < first_del, "every addition comes before the first removal: {:?}", k.sent);
-        assert_eq!(k.rules.len(), 6);
-        assert!(k.rules.iter().all(|x| x.uids == Some(r(10000, 10099)) ));
+        assert_eq!(k.rules.len(), 12);
+        assert!(k.rules.iter().all(|x| x.uids == Some(r(10000, 10099)) || x.uids == Some(r(20000, 20099))));
     }
 
     #[test]
@@ -438,7 +438,7 @@ pub(crate) mod tests {
         k.rules.push(extra);
         let out = apply(&mut k, &p).unwrap();
         assert_eq!((out.added, out.removed), (0, 1));
-        assert_eq!(k.rules.len(), 6);
+        assert_eq!(k.rules.len(), 12);
     }
 
     #[test]
@@ -565,9 +565,9 @@ pub(crate) mod tests {
         let mut k = FakeKernel::default();
         apply(&mut k, &plan_of(vec![r(10000, 10230)], vec![], None)).unwrap();
         let band = read_band(&mut k).unwrap();
-        assert_eq!(band.known.len(), 6);
-        assert_eq!(band.known.iter().filter(|x| x.family == Family::V4).count(), 3);
-        assert_eq!(band.known.iter().filter(|x| x.family == Family::V6).count(), 3);
+        assert_eq!(band.known.len(), 12);
+        assert_eq!(band.known.iter().filter(|x| x.family == Family::V4).count(), 6);
+        assert_eq!(band.known.iter().filter(|x| x.family == Family::V6).count(), 6);
         assert!(band.foreign.is_empty());
     }
 }

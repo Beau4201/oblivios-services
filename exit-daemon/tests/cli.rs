@@ -148,7 +148,7 @@ fn the_route_helper_serves_its_socket_with_the_real_kernel_behind_it() {
             }
         }
     };
-    assert_eq!(ask(RouteMsg::Hello { version: 1 }), RouteReply::Ready { version: 1 });
+    assert_eq!(ask(RouteMsg::Hello { version: 2 }), RouteReply::Ready { version: 2 });
     assert!(matches!(ask(RouteMsg::GetApplied { seq: 3 }), RouteReply::Applied { seq: 3, .. }), "the kernel answered the dump");
     drop(helper);
     std::fs::remove_dir_all(&dir).unwrap();

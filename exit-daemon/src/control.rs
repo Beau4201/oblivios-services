@@ -9,17 +9,16 @@
 //! counts that are due and the companies that the speed guard passes on to an app (`Promoted`, with `fresh` set once), and
 //! the app asks every few seconds. `Release` is the app's "Hide again" for one such company.
 
-/// The largest tag-plus-payload a peer may claim.
-pub const MAX_FRAME: usize = 4096;
+/// The largest tag-plus-payload a peer may claim (sized for MAX_CLASSES=1024 and MAX_RANGES=512, audit M7).
+pub const MAX_FRAME: usize = 16384;
 /// The longest interface name the kernel accepts (IFNAMSIZ - 1).
 pub const IFNAME_MAX: usize = 15;
-/// The wire version of this module. A `Hello` of another version is answered with `Error { Unsupported }`.
-pub const PROTOCOL_VERSION: u8 = 5;
+/// The wire version of this module (v6: u16 class count and MAX_CLASSES=1024, audit M7). A `Hello` of another version is answered with `Error { Unsupported }`.
+pub const PROTOCOL_VERSION: u8 = 6;
 /// The first uid of an ordinary app; ranges below it are never classified by the app.
 pub const FIRST_APP_UID: u32 = 10000;
-/// At most this many ranges in one class table.
-/// The count is one byte on the wire: 256 would be written as 0 and the frame refused (found in the review of 2026-10-22).
-pub const MAX_CLASSES: usize = 255;
+/// At most this many ranges in one class table (count is big-endian u16 on the wire, audit M7).
+pub const MAX_CLASSES: usize = 1024;
 /// At most this many companies in the override list of one uid.
 pub const MAX_OVERRIDES: usize = 32;
 
@@ -172,7 +171,8 @@ pub fn encode_to_daemon(m: &ToDaemon) -> Vec<u8> {
         ToDaemon::SetPolicy { seq, classes } => {
             // An encoder never emits more than the daemon accepts; a caller validates the table first.
             let classes = &classes[..classes.len().min(MAX_CLASSES)];
-            let mut p = vec![*seq, classes.len() as u8];
+            let mut p = vec![*seq];
+            p.extend_from_slice(&(classes.len() as u16).to_be_bytes());
             for c in classes {
                 p.extend_from_slice(&c.start.to_be_bytes());
                 p.extend_from_slice(&c.end.to_be_bytes());
@@ -309,8 +309,18 @@ pub fn decode_to_daemon(buf: &[u8]) -> Result<(ToDaemon, usize), DecodeError> {
         TAG_SHUTDOWN => ToDaemon::Shutdown { seq: fixed::<1>(payload)?[0] },
         TAG_GET_STATE => ToDaemon::GetState { seq: fixed::<1>(payload)?[0] },
         TAG_SET_POLICY => {
-            let (_, entries) = counted(payload, 1, 2, CLASS_BYTES)?;
-            let mut classes = Vec::with_capacity(entries.len() / CLASS_BYTES);
+            let count_bytes: [u8; 2] =
+                payload.get(1..3).and_then(|b| b.try_into().ok()).ok_or(DecodeError::BadLength)?;
+            let count = usize::from(u16::from_be_bytes(count_bytes));
+            let want = 3 + count * CLASS_BYTES;
+            if payload.len() < want {
+                return Err(DecodeError::BadLength);
+            }
+            if payload.len() > want {
+                return Err(DecodeError::Trailing);
+            }
+            let entries = &payload[3..];
+            let mut classes = Vec::with_capacity(count);
             for e in entries.chunks_exact(CLASS_BYTES) {
                 classes.push(UidClass { start: be32(&e[0..4])?, end: be32(&e[4..8])?, kind: kind_from(e[8])? });
             }
@@ -435,13 +445,13 @@ mod tests {
             (ToDaemon::RefreshAll { seq: 3 }, 1),
             (ToDaemon::Shutdown { seq: 4 }, 1),
             (ToDaemon::GetState { seq: 5 }, 1),
-            (ToDaemon::SetPolicy { seq: 6, classes: vec![] }, 2),
+            (ToDaemon::SetPolicy { seq: 6, classes: vec![] }, 3),
             (
                 ToDaemon::SetPolicy {
                     seq: 7,
                     classes: vec![cls(10000, 10230, Kind::Masked), cls(10231, 10231, Kind::Tor), cls(10232, 19999, Kind::Exempt)],
                 },
-                2 + 3 * CLASS_BYTES,
+                3 + 3 * CLASS_BYTES,
             ),
             (ToDaemon::SetOverrides { seq: 8, uid: 10231, companies: vec![] }, 6),
             (ToDaemon::SetOverrides { seq: 9, uid: 10231, companies: vec![3, 9, 0xffff, 0x1_0000, u32::MAX] }, 6 + 5 * 4),
@@ -504,7 +514,7 @@ mod tests {
         assert_eq!(encode_to_daemon(&ToDaemon::GetState { seq: 6 }), [0, 0, 0, 2, 0x06, 6]);
         assert_eq!(
             encode_to_daemon(&ToDaemon::SetPolicy { seq: 7, classes: vec![cls(10000, 10230, Kind::Masked)] }),
-            [0, 0, 0, 12, 0x07, 7, 1, 0, 0, 0x27, 0x10, 0, 0, 0x27, 0xf6, 2]
+            [0, 0, 0, 13, 0x07, 7, 0, 1, 0, 0, 0x27, 0x10, 0, 0, 0x27, 0xf6, 2]
         );
         assert_eq!(
             encode_to_daemon(&ToDaemon::SetOverrides { seq: 8, uid: 10231, companies: vec![0x0102, 0x0001_0003] }),
@@ -647,7 +657,7 @@ mod tests {
     #[test]
     fn a_counted_list_must_match_its_count_exactly() {
         let one = |extra: usize| {
-            let mut p = vec![7, 1];
+            let mut p = vec![7, 0, 1];
             p.extend_from_slice(&[0, 0, 0x27, 0x10, 0, 0, 0x27, 0x11, 1]);
             p.extend(vec![0; extra]);
             p
@@ -658,7 +668,8 @@ mod tests {
         short.pop();
         assert_eq!(decode_to_daemon(&frm(0x07, &short)), Err(DecodeError::BadLength));
         // A count that claims more than the frame can hold is a length error, not an allocation.
-        assert_eq!(decode_to_daemon(&frm(0x07, &[7, 255])), Err(DecodeError::BadLength));
+        assert_eq!(decode_to_daemon(&frm(0x07, &[7, 0xff, 0xff])), Err(DecodeError::BadLength));
+        assert_eq!(decode_to_daemon(&frm(0x07, &[7, 0])), Err(DecodeError::BadLength));
         assert_eq!(decode_to_daemon(&frm(0x07, &[7])), Err(DecodeError::BadLength));
         assert_eq!(decode_to_daemon(&frm(0x07, &[])), Err(DecodeError::BadLength));
         // Overrides: the count byte is the sixth byte.
@@ -747,12 +758,12 @@ mod tests {
     #[test]
     fn the_limits_are_the_documented_values() {
         // Wire-level contract with the app: a changed limit is a protocol change, not a refactoring.
-        assert_eq!(MAX_FRAME, 4096);
+        assert_eq!(MAX_FRAME, 16384);
         assert_eq!(IFNAME_MAX, 15);
-        assert_eq!(PROTOCOL_VERSION, 5);
+        assert_eq!(PROTOCOL_VERSION, 6);
         assert_eq!(FIRST_APP_UID, 10000);
-        assert_eq!(MAX_CLASSES, 255, "the count is one byte");
-        assert!(MAX_CLASSES <= usize::from(u8::MAX));
+        assert_eq!(MAX_CLASSES, 1024, "the count is u16 (audit M7)");
+        assert!(MAX_CLASSES <= usize::from(u16::MAX));
         assert_eq!(MAX_OVERRIDES, 32);
         let ready = |n: usize| {
             let mut p = vec![2];
@@ -761,17 +772,17 @@ mod tests {
         };
         assert_eq!(decode_from_daemon(&ready(16)), Err(DecodeError::BadIface));
         assert!(decode_from_daemon(&ready(15)).is_ok());
-        let mut at_limit = 4096u32.to_be_bytes().to_vec();
-        at_limit.extend(vec![0x7f; 4096]);
+        let mut at_limit = (MAX_FRAME as u32).to_be_bytes().to_vec();
+        at_limit.extend(vec![0x7f; MAX_FRAME]);
         assert_eq!(decode_to_daemon(&at_limit), Err(DecodeError::UnknownTag(0x7f)));
-        assert_eq!(decode_to_daemon(&4097u32.to_be_bytes()), Err(DecodeError::TooLong(4097)));
+        assert_eq!(decode_to_daemon(&((MAX_FRAME + 1) as u32).to_be_bytes()), Err(DecodeError::TooLong(MAX_FRAME + 1)));
     }
 
     #[test]
     fn the_encoder_never_emits_more_than_the_daemon_accepts() {
-        let many: Vec<UidClass> = (0..400u32).map(|i| cls(10000 + 2 * i, 10000 + 2 * i, Kind::Tor)).collect();
+        let many: Vec<UidClass> = (0..(MAX_CLASSES as u32 + 50)).map(|i| cls(10000 + 2 * i, 10000 + 2 * i, Kind::Tor)).collect();
         let bytes = encode_to_daemon(&ToDaemon::SetPolicy { seq: 1, classes: many });
-        assert_eq!(bytes.len(), 4 + 1 + 2 + MAX_CLASSES * CLASS_BYTES);
+        assert_eq!(bytes.len(), 4 + 1 + 3 + MAX_CLASSES * CLASS_BYTES);
         assert!(bytes.len() - 4 <= MAX_FRAME);
         let companies: Vec<u32> = (0..100).collect();
         let bytes = encode_to_daemon(&ToDaemon::SetOverrides { seq: 1, uid: 10000, companies });

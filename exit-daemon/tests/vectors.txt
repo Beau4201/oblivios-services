@@ -4,28 +4,28 @@
 # or read each frame independently from it, so that the two codecs cannot drift. Changing a line is a change of the wire
 # format: bump the protocol version and both codecs. The `const.` lines are the addresses that the exit app registers for the
 # Tor network and that the route helper writes (address and prefix length, the DNS listener's address): they must be equal.
-to_daemon.hello	000000020105
+to_daemon.hello	000000020106
 to_daemon.set_memory_max	0000000a02070000000004000000
 to_daemon.refresh_app	0000000603030000278b
 to_daemon.refresh_all	000000020404
 to_daemon.shutdown	000000020505
 to_daemon.get_state	000000020609
-to_daemon.set_policy	0000001e07010300002710000027100100002711000027f602000027f7000027f703
+to_daemon.set_policy	0000001f0701000300002710000027100100002711000027f602000027f7000027f703
 to_daemon.set_overrides	0000000f08020000278b020000000700011170
 to_daemon.release	0000000a090b0000278b00011170
 to_daemon.set_country	000000090a0c0000278b024553
 to_daemon.clear_country	000000070a0d0000278b00
-from_daemon.ready	0000000781056578697430
+from_daemon.ready	0000000781066578697430
 from_daemon.state_up	000000028201
 from_daemon.failures	0000000d830000278b0001117000000003
 from_daemon.promoted	0000000a860000278b0000000701
 from_daemon.ack	000000028409
 from_daemon.error	00000003850202
-route.hello	000000020101
-route.apply	0000001e0205056578697430010203040100002710000027f601000027f7000027f7
+route.hello	000000020102
+route.apply	00000020020505657869743001020304000100002710000027f60001000027f7000027f7
 route.clear	000000020303
 route.get_applied	000000020404
-route_reply.ready	000000028101
+route_reply.ready	000000028102
 route_reply.applied	0000000486090102
 route_reply.error	00000003850905
 const.tun_v4	a9fe2a7f18
