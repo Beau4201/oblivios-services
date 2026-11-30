@@ -398,7 +398,8 @@ class ConversationPlacerTest {
         assertTrue(calls[0] > 0, "the judge was never asked");
         int places = placed.unfilled().stream().filter(u -> u.startsWith(other.id() + " "))
                 .mapToInt(u -> Integer.parseInt(u.replaceAll(".* of (\\d+) places filled", "$1"))).sum();
-        assertTrue(calls[0] <= 4 * places, calls[0] + " calls for " + places + " places");
+        int reservePlaces = ConversationPlacer.weight(other.relation()) >= 2 ? 1 : 0; // the reserve is one place of its own
+        assertTrue(calls[0] <= 4 * (places + reservePlaces), calls[0] + " calls for " + places + " places and " + reservePlaces + " of the reserve");
     }
 
     private static final EventNote PHOTO_EVENT = new EventNote(1, "e1", EventKind.MEETUP, List.of("B"), 'A', null, 0, LocalTime.of(12, 0),
@@ -493,9 +494,196 @@ class ConversationPlacerTest {
         Fixture f = fixture();
         Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), List.of(), f.draws());
         assertTrue(placed.conversations().isEmpty());
-        assertEquals(f.contacts().size(), placed.unfilled().size(), "one entry per contact that is owed conversations");
+        assertEquals(f.contacts().size(), placed.unfilled().stream().filter(u -> !u.startsWith("groups:")).count(),
+                "one entry per contact that is owed conversations");
         for (WorldPerson p : f.contacts()) {
             assertTrue(placed.unfilled().stream().anyMatch(u -> u.startsWith(p.id() + " ")), p.id() + " is not reported");
         }
+    }
+
+    private record Circle(GroupKind kind, List<WorldPerson> members) {}
+
+    /** A kind of group and two people of the world, with a phone, who may belong to it. */
+    private static Circle circle(Fixture f) {
+        for (GroupKind kind : List.of(GroupKind.FAMILY, GroupKind.WORK_TEAM, GroupKind.HOUSEHOLD, GroupKind.SIBLINGS, GroupKind.NEIGHBOURHOOD)) {
+            List<WorldPerson> allowed = f.world().people().stream().filter(p -> p.phone() != null && ConversationPlacer.allowed(kind, p)).toList();
+            if (allowed.size() >= 2) {
+                return new Circle(kind, allowed.subList(0, 2));
+            }
+        }
+        throw new AssertionError("the world has no two people for a group");
+    }
+
+    /** A group conversation whose sides fit the persona and the members exactly; message {@code i} is written by side B, C, ... in turn. */
+    private static PoolConversation group(Fixture f, String id, Circle circle, List<String> texts, List<Annotation> notes) {
+        WorldPerson self = f.world().self();
+        List<PoolSide> sides = new ArrayList<>();
+        sides.add(new PoolSide('A', null, new AgeBand(f.age(self), f.age(self)), self.gender(), Register.NEUTRAL));
+        for (int i = 0; i < circle.members().size(); i++) {
+            WorldPerson m = circle.members().get(i);
+            sides.add(new PoolSide((char) ('B' + i), m.relation(), new AgeBand(f.age(m), f.age(m)), m.gender(), Register.NEUTRAL));
+        }
+        List<PoolMessage> messages = new ArrayList<>();
+        for (int i = 0; i < texts.size(); i++) {
+            char side = i == 0 ? 'A' : (char) ('B' + (i - 1) % circle.members().size());
+            messages.add(new PoolMessage(i / 2, 10 * 60 + 5 * i, side, texts.get(i)));
+        }
+        return new PoolConversation(id, "test-situation", "nl", circle.kind(), sides, List.of("tok"), Set.of(), "", messages, 2, notes);
+    }
+
+    private static List<PoolConversation> groups(Fixture f, Circle circle, int n, List<String> texts, List<Annotation> notes) {
+        List<PoolConversation> out = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            out.add(group(f, "nl-g-" + i, circle, texts, notes));
+        }
+        return out;
+    }
+
+    private static final List<String> GROUP_TEXTS = List.of("tok {NAME_B} {NAME_C}", "tok {NAME_A} {NAME_C}", "tok {NAME_A} {NAME_B}");
+
+    private static CountryPack packWithGroups(int min, int max) throws java.io.IOException {
+        java.util.Properties p = new java.util.Properties();
+        for (String code : List.of("XX", "NL")) {
+            try (java.io.InputStream in = Packs.class.getResourceAsStream("/org/oblivios/decoy/content/data/country/" + code + ".properties")) {
+                p.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+            }
+        }
+        p.setProperty("mms.groups", min + "-" + max);
+        return new org.oblivios.decoy.content.country.DataPack(p);
+    }
+
+    private static List<FilledConversation> groupsOf(Placed placed) {
+        return placed.conversations().stream().filter(c -> c.group() != null).toList();
+    }
+
+    @Test
+    void groupMembersAreOfTheKind() throws java.io.IOException {
+        Fixture f = fixture();
+        Circle circle = circle(f);
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), packWithGroups(1, 1),
+                groups(f, circle, 3, GROUP_TEXTS, List.of()), f.draws());
+        assertEquals(1, groupsOf(placed).size());
+        FilledConversation g = groupsOf(placed).get(0);
+        assertEquals(2, new java.util.HashSet<>(g.contactIds()).size(), "two different members");
+        for (String id : g.contactIds()) {
+            assertTrue(ConversationPlacer.allowed(circle.kind(), f.world().person(id).orElseThrow()), id + " is no member of a " + circle.kind());
+        }
+    }
+
+    @Test
+    void aGroupWhoseKindDoesNotAllowItsSidesIsNotPlaced() throws java.io.IOException {
+        Fixture f = fixture();
+        Circle circle = circle(f);
+        Circle wrong = new Circle(circle.kind() == GroupKind.SPORT_TEAM ? GroupKind.CLASS : GroupKind.SPORT_TEAM, circle.members());
+        assertTrue(circle.members().stream().noneMatch(p -> ConversationPlacer.allowed(wrong.kind(), p)), "the test needs a kind that excludes them");
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), packWithGroups(1, 1),
+                groups(f, wrong, 3, GROUP_TEXTS, List.of()), f.draws());
+        assertTrue(groupsOf(placed).isEmpty(), "a group took members its kind does not allow");
+    }
+
+    @Test
+    void groupCountFollowsThePack() throws java.io.IOException {
+        Fixture f = fixture();
+        Circle circle = circle(f);
+        PoolConversation other = group(f, "nl-h-0", circle, GROUP_TEXTS, List.of());
+        assertEquals(0, groupsOf(ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), packWithGroups(0, 0),
+                List.of(other), f.draws())).size());
+        assertEquals(1, groupsOf(ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), packWithGroups(1, 1),
+                List.of(other), f.draws())).size());
+    }
+
+    @Test
+    void aSecondGroupOfTheSameMembersIsNotPlaced() throws java.io.IOException {
+        Fixture f = fixture();
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), packWithGroups(2, 2),
+                groups(f, circle(f), 5, GROUP_TEXTS, List.of()), f.draws());
+        assertEquals(1, groupsOf(placed).size(), "one set of recipients is one thread on a phone");
+        assertTrue(placed.unfilled().contains("groups: 1 of 2 places filled"), placed.unfilled().toString());
+    }
+
+    @Test
+    void groupNamesAndSendersFollowTheSides() throws java.io.IOException {
+        Fixture f = fixture();
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), packWithGroups(1, 1),
+                groups(f, circle(f), 1, GROUP_TEXTS, List.of()), f.draws());
+        FilledConversation g = groupsOf(placed).get(0);
+        WorldPerson b = f.world().person(g.contactIds().get(0)).orElseThrow();
+        WorldPerson c = f.world().person(g.contactIds().get(1)).orElseThrow();
+        String back = b.addressesPersonaAs() == null || b.addressesPersonaAs().isBlank() ? given(f.world().self()) : b.addressesPersonaAs().trim();
+        assertEquals("tok " + calledBy(b) + " " + calledBy(c), g.messages().get(0).body());
+        assertEquals("tok " + back + " " + given(c), g.messages().get(1).body());
+        assertEquals(null, g.messages().get(0).from(), "the persona's own message has no member");
+        assertEquals(b.id(), g.messages().get(1).from());
+        assertEquals(c.id(), g.messages().get(2).from());
+    }
+
+    @Test
+    void aGroupEventNamesItsMembers() throws java.io.IOException {
+        Fixture f = fixture();
+        List<Annotation> notes = List.of(new EventNote(1, "e1", EventKind.MEETUP, List.of("B", "C"), 'A', null, 1, LocalTime.of(12, 0),
+                LocalTime.of(13, 0), Set.of()));
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), packWithGroups(1, 1),
+                groups(f, circle(f), 1, GROUP_TEXTS, notes), f.draws());
+        assertEquals(1, groupsOf(placed).size(), "nothing was placed, so nothing was checked");
+        assertEquals(1, placed.events().size());
+        assertEquals(groupsOf(placed).get(0).contactIds(), placed.events().get(0).people());
+    }
+
+    @Test
+    void aNameOfASideTheConversationLacksIsNeverPlaced() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyWith(f, other, 6, List.of("tok {NAME_C}", "tok", "tok"), List.of()), f.draws());
+        assertTrue(placed.conversations().isEmpty(), "a one-to-one conversation named a third side");
+    }
+
+    @Test
+    void theReserveHoldsOnlyConversationsNoDateCanContradict() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().stream().filter(p -> ConversationPlacer.weight(p.relation()) >= 2).findFirst().orElseThrow();
+        List<PoolConversation> pool = new ArrayList<>(many(f, other, 12, List.of()));
+        for (int i = 0; i < 12; i++) {
+            pool.add(conversation(f, "nl-d-" + i, other, 2, List.of(new DayNote(1, Set.of(DayKind.ANY), Set.of(), Set.of()))));
+        }
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), pool, f.draws());
+        assertEquals(1, placed.reserve().size(), "one reserve conversation for the contact");
+        FilledConversation kept = placed.reserve().get(0);
+        assertTrue(kept.poolId().startsWith("nl-p-"), kept.poolId() + " carries a date note");
+        assertTrue(kept.eventIds().isEmpty());
+        assertTrue(placed.conversations().stream().noneMatch(c -> c.poolId().equals(kept.poolId())), "the reserve is no thread");
+        assertEquals(List.of(other.id()), kept.contactIds());
+    }
+
+    @Test
+    void aReserveNeedsAConversationWithoutDates() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().stream().filter(p -> ConversationPlacer.weight(p.relation()) >= 2).findFirst().orElseThrow();
+        List<PoolConversation> dated = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            dated.add(conversation(f, "nl-d-" + i, other, 2, List.of(new DayNote(1, Set.of(DayKind.ANY), Set.of(), Set.of()))));
+        }
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), dated, f.draws());
+        assertFalse(placed.conversations().isEmpty(), "nothing was placed, so nothing was checked");
+        assertTrue(placed.reserve().isEmpty(), "a conversation with a day note went to the reserve");
+    }
+
+    @Test
+    void aReserveNeverRepeatsAThreadConversation() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().stream().filter(p -> ConversationPlacer.weight(p.relation()) >= 2).findFirst().orElseThrow();
+        // one conversation: the thread of the contact takes it, so nothing is left for the reserve
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 1, List.of()), f.draws());
+        assertEquals(1, placed.conversations().size());
+        assertTrue(placed.reserve().isEmpty(), "the reserve repeated a conversation of the thread");
+    }
+
+    @Test
+    void aContactOwedOneConversationHasNoReserve() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().stream().filter(p -> ConversationPlacer.weight(p.relation()) == 1).findFirst().orElseThrow();
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 12, List.of()), f.draws());
+        assertFalse(placed.conversations().isEmpty(), "nothing was placed, so nothing was checked");
+        assertTrue(placed.reserve().isEmpty());
     }
 }
