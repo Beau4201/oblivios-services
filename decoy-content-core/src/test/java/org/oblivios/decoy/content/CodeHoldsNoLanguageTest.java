@@ -53,7 +53,10 @@ class CodeHoldsNoLanguageTest {
     private static Set<String> valueWords(String tag) throws IOException {
         List<Properties> files = new ArrayList<>(List.of(read("lang/" + tag + ".properties")));
         for (String kind : read("text/" + tag + "/index.properties").getProperty("kinds").split("\\|")) {
-            files.add(read("text/" + tag + "/" + kind + ".properties"));
+            // the slips are misspellings of ordinary words (a Dutch "word" is an English word too), no vocabulary of the language
+            if (!kind.equals("typos")) {
+                files.add(read("text/" + tag + "/" + kind + ".properties"));
+            }
         }
         Set<String> out = new HashSet<>();
         files.forEach(p -> p.stringPropertyNames().forEach(k -> out.addAll(words(p.getProperty(k)))));
