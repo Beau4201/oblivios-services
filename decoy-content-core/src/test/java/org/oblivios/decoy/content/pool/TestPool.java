@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.pool;
 
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.random.RandomGenerator;
 import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.Seed;
+import org.oblivios.decoy.content.chronicle.EventKind;
 import org.oblivios.decoy.content.persona.PersonaProfile.Fact;
 import org.oblivios.decoy.content.persona.PersonaProfile.Gender;
 import org.oblivios.decoy.content.style.StyleVector;
@@ -18,6 +20,8 @@ import org.oblivios.decoy.content.surface.Relation;
 public final class TestPool {
     private static final List<String> TOPICS = List.of("food", "sport", "work", "music", "weekend", "travel", "family", "money",
             "health", "school");
+    /** The roles of {@code {NAME_OTHER}} that the people of a world can hold; a pet or a child may be missing. */
+    private static final List<Role> OTHER_ROLES = List.of(Role.COLLEAGUE, Role.MUTUAL_FRIEND, Role.OTHER_RELATIVE, Role.SIBLING, Role.PARENT);
     private static final String[] SLOTS = {"{NAME_B}", "{DAY}", "{TIME}", "{AMOUNT}", "{PLACE_CAFE}", "{NAME_OTHER}", "{NAME_A}"};
 
     private TestPool() {}
@@ -83,12 +87,48 @@ public final class TestPool {
             char side = k < n ? (char) ('A' + k) : (char) ('A' + r.nextInt(n));
             messages.add(new PoolMessage(d, 8 * 60 + j * 6 + r.nextInt(5), side, text(r, voice)));
         }
-        PoolConversation c = new PoolConversation(id, "test-situation", lang, kind, sides, topics, requires, "", messages);
+        PoolConversation c = new PoolConversation(id, "test-situation", lang, kind, sides, topics, requires, "", messages, 2,
+                annotations(messages, new java.util.Random(id.hashCode()))); // own stream: the tokens of tests tuned to a seed stay
         List<String> problems = PoolSchema.check(c);
         if (!problems.isEmpty()) {
             throw new AssertionError("test pool breaks the schema: " + problems);
         }
         return c;
+    }
+
+    /**
+     * The notes that {@link AnnotationGate} asks for the slots and markers of the random texts: one role for every
+     * {@code {NAME_OTHER}} of the conversation, a whole amount, a day later, a clock time after the message, and for a
+     * voice message an event of its own with the clock time of the message.
+     */
+    private static List<Annotation> annotations(List<PoolMessage> messages, RandomGenerator r) {
+        Role other = OTHER_ROLES.get(r.nextInt(OTHER_ROLES.size()));
+        List<Annotation> out = new ArrayList<>();
+        for (int i = 0; i < messages.size(); i++) {
+            int n = i + 1;
+            PoolMessage m = messages.get(i);
+            String text = m.text();
+            if (text.contains("{NAME_OTHER}")) {
+                out.add(new RoleNote(n, Slot.NAME_OTHER, other));
+            }
+            if (text.contains("{AMOUNT}")) {
+                out.add(new MoneyNote(n, String.valueOf(5 + r.nextInt(95)), m.side(), m.side() == 'A' ? "B" : "A"));
+            }
+            if (text.contains("{DAY}")) {
+                out.add(new TimeNote(n, "{DAY}", 1 + r.nextInt(5), null));
+            }
+            if (text.contains("{TIME}")) {
+                int minute = Math.min(m.minute() + 30 + r.nextInt(120), 23 * 60);
+                out.add(new TimeNote(n, "{TIME}", 0, LocalTime.of(minute / 60, minute % 60)));
+            }
+            if (text.startsWith("[voice")) {
+                String event = "voice" + n;
+                out.add(new EventNote(n, event, EventKind.MESSAGE, List.of(), m.side(), null, 0,
+                        LocalTime.of(m.minute() / 60, m.minute() % 60), null, Set.of()));
+                out.add(new MediaNote(n, MediaNote.Kind.AUDIO, m.side(), event));
+            }
+        }
+        return out;
     }
 
     /** The side that fits a contact exactly. */
