@@ -18,7 +18,7 @@ ADR-186); the design and plan documents are not published.
 | `src/server.rs` | the control server: peer check before the first byte (by SELinux type and a uid of user 0, or by exact uid), a new connection of the peer replaces the old one, a frame must be complete within ten seconds |
 | `src/routes/` | the route helper: `spec` (the closed rule language), `netlink` (messages and the parser of the kernel's rule dump), `reconcile` (adds before it removes, sends nothing when the plan is in place), `proto` and `helper` (its control protocol), `sys` (the only `unsafe` of the helper) |
 | `src/config.rs`, `src/args.rs`, `src/main.rs` | the Arti configuration with an explicit memory quota, the command line (`exitd` is the daemon and `exitd --routes` the route helper; the mask list is required and a daemon whose list does not load exits with status 2), the entry point (one policy table shared by the control server and the packet path; the Tor client is created at start and bootstrapped only when the table first holds a Tor or masked class) |
-| `third_party/onionmasq/` | the vendored library, see `SOURCE.md` (six patches; the fourth splits DNS by policy) |
+| `third_party/onionmasq/` | the vendored library, see `SOURCE.md` (seven patches; the fourth splits DNS by policy) |
 
 ## Build and test
 

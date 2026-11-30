@@ -4,7 +4,7 @@
 //! is too long, unknown or malformed ends the connection; the buffer never grows past one frame plus one read.
 
 use crate::control::{
-    decode_to_daemon, encode_from_daemon, validate_memory_max, DecodeError, ErrorCode, FromDaemon, ToDaemon, FIRST_APP_UID,
+    decode_to_daemon, encode_from_daemon, DecodeError, ErrorCode, FromDaemon, ToDaemon, FIRST_APP_UID,
     MAX_FRAME, PROTOCOL_VERSION,
 };
 use crate::masklist::MaskList;
@@ -115,13 +115,9 @@ impl Control {
             // A peer of another version learns that at once and the connection ends, so it cannot go on speaking a
             // protocol this daemon does not understand.
             ToDaemon::Hello { .. } => Reply::closing(FromDaemon::Error { seq: 0, code: ErrorCode::Unsupported }),
-            ToDaemon::SetMemoryMax { seq, bytes } => match validate_memory_max(bytes) {
-                Ok(valid) => {
-                    self.memory_max = valid;
-                    Reply::ack(seq)
-                }
-                Err(_) => Reply::error(seq, ErrorCode::BadValue),
-            },
+            // Audit L3: runtime memory-max reconfiguration is not applied to a running Arti instance; reject explicitly
+            // instead of silently ACKing a dead knob.
+            ToDaemon::SetMemoryMax { seq, .. } => Reply::error(seq, ErrorCode::Unsupported),
             ToDaemon::RefreshApp { seq, uid } => {
                 self.scaffolding.refresh_app(uid);
                 Reply::ack(seq)
@@ -170,7 +166,14 @@ impl Control {
             }
             ToDaemon::SetCountry { seq, uid, country } => {
                 let mut p = self.policy.write().unwrap_or_else(PoisonError::into_inner);
-                Reply::result(seq, p.set_country(uid, country))
+                let prev = p.country_of(uid);
+                let res = p.set_country(uid, country);
+                drop(p);
+                if res.is_ok() && prev != country {
+                    // Audit H5: immediately refresh circuits when a UID's exit country changes or is cleared.
+                    self.scaffolding.refresh_app(uid);
+                }
+                Reply::result(seq, res)
             }
         }
     }
@@ -766,17 +769,14 @@ mod tests {
     }
 
     #[test]
-    fn set_memory_max_below_the_bound_changes_nothing() {
+    fn set_memory_max_is_rejected_as_unsupported() {
         let mut c = control();
         let before = c.memory_max();
-        for bytes in [0, 1, 31 * MIB, 1024 * MIB + 1, u64::MAX] {
+        for bytes in [0, 1, 31 * MIB, 128 * MIB, 1024 * MIB + 1, u64::MAX] {
             let r = c.handle(ToDaemon::SetMemoryMax { seq: 5, bytes });
-            assert_eq!(r.msgs, vec![FromDaemon::Error { seq: 5, code: ErrorCode::BadValue }], "{bytes}");
+            assert_eq!(r.msgs, vec![FromDaemon::Error { seq: 5, code: ErrorCode::Unsupported }], "{bytes}");
             assert_eq!(c.memory_max(), before, "{bytes} changed the quota");
         }
-        let r = c.handle(ToDaemon::SetMemoryMax { seq: 6, bytes: 128 * MIB });
-        assert_eq!(r.msgs, vec![FromDaemon::Ack { seq: 6 }]);
-        assert_eq!(c.memory_max(), 128 * MIB);
     }
 
     #[test]
@@ -792,6 +792,36 @@ mod tests {
             }
             other => panic!("unexpected {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_changed_exit_country_gives_that_app_new_circuits_and_nothing_else_does() {
+        // Audit H5: a circuit built for an app under one exit country must not outlive a change or a clearing of it.
+        use futures::{FutureExt, StreamExt};
+        use onion_tunnel::scaffolding::TunnelCommand;
+        let s = scaffolding();
+        let mut stream = Box::into_pin(onion_tunnel::TunnelScaffolding::command_stream(&s).unwrap());
+        let mut c = Control::new(s, "exit0".into(), 64 * MIB);
+        let mut set = |seq: u8, uid: u32, country: Option<[u8; 2]>| c.handle(ToDaemon::SetCountry { seq, uid, country }).msgs;
+        fn refreshed<S: futures::Stream<Item = TunnelCommand> + Unpin>(stream: &mut S) -> Option<u64> {
+            match stream.next().now_or_never() {
+                Some(Some(TunnelCommand::RefreshCircuitsForApp { isolation_key })) => Some(isolation_key),
+                Some(Some(other)) => panic!("unexpected {other:?}"),
+                Some(None) | None => None,
+            }
+        }
+        assert_eq!(set(1, 10231, Some(*b"ES")), vec![FromDaemon::Ack { seq: 1 }]);
+        assert_eq!(refreshed(&mut stream), Some(10231), "a new country");
+        assert_eq!(set(2, 10231, Some(*b"ES")), vec![FromDaemon::Ack { seq: 2 }]);
+        assert_eq!(refreshed(&mut stream), None, "the same country again changes nothing");
+        assert_eq!(set(3, 10231, Some(*b"FR")), vec![FromDaemon::Ack { seq: 3 }]);
+        assert_eq!(refreshed(&mut stream), Some(10231), "another country");
+        assert_eq!(set(4, 10231, None), vec![FromDaemon::Ack { seq: 4 }]);
+        assert_eq!(refreshed(&mut stream), Some(10231), "a cleared country");
+        assert_eq!(set(5, 10231, None), vec![FromDaemon::Ack { seq: 5 }]);
+        assert_eq!(refreshed(&mut stream), None, "clearing what is not set changes nothing");
+        assert_eq!(set(6, 10232, Some(*b"es")), vec![FromDaemon::Error { seq: 6, code: ErrorCode::BadValue }]);
+        assert_eq!(refreshed(&mut stream), None, "a refused country leaves the circuits alone");
     }
 
     #[test]

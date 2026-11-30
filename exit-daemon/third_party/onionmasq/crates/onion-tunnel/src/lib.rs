@@ -307,6 +307,7 @@ where
             app_id,
             app_epoch: self.app_epochs.get(&app_id).copied().unwrap_or(0),
             global_epoch: self.global_epoch,
+            country_code,
         };
         let handle = socket.handle();
         trace!(

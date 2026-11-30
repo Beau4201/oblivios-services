@@ -89,22 +89,33 @@ impl Policy {
         Ok(())
     }
 
-    /// The country chosen for the connections of `uid`, if any.
-    pub fn country_of(&self, uid: u32) -> Option<[u8; 2]> {
-        self.countries.get(&uid).copied()
+    /// Maps an Android SDK sandbox UID (app id 20000..=29999) back to its host app UID in the same user (audit H4).
+    fn host_uid(uid: u32) -> u32 {
+        let app_id = uid % 100_000;
+        if (20_000..=29_999).contains(&app_id) {
+            uid - 10_000
+        } else {
+            uid
+        }
     }
 
-    /// The class of an app uid, or `None` when no range covers it (then the daemon treats the uid as exempt).
+    /// The country chosen for the connections of `uid` (or its host app for an SDK sandbox), if any.
+    pub fn country_of(&self, uid: u32) -> Option<[u8; 2]> {
+        self.countries.get(&Self::host_uid(uid)).copied()
+    }
+
+    /// The class of an app uid (or its host app for an SDK sandbox), or `None` when no range covers it.
     pub fn kind_of(&self, uid: u32) -> Option<Kind> {
         // The table is sorted and disjoint: the candidate is the last range that starts at or before the uid.
-        let after = self.classes.partition_point(|c| c.start <= uid);
+        let lookup = Self::host_uid(uid);
+        let after = self.classes.partition_point(|c| c.start <= lookup);
         let c = self.classes.get(after.checked_sub(1)?)?;
-        (uid <= c.end).then_some(c.kind)
+        (lookup <= c.end).then_some(c.kind)
     }
 
-    /// True when the user chose to show the real address of `company` to the app `uid`.
+    /// True when the user chose to show the real address of `company` to the app `uid` (or its host app).
     pub fn overridden(&self, uid: u32, company: u32) -> bool {
-        self.overrides.get(&uid).is_some_and(|v| v.contains(&company))
+        self.overrides.get(&Self::host_uid(uid)).is_some_and(|v| v.contains(&company))
     }
 
     /// True when some app is Tor or Masked: only then the Tor client is started. The daemon runs from boot with an
@@ -246,6 +257,33 @@ mod tests {
         assert_eq!(p.kind_of(10400), None);
         assert_eq!(p.kind_of(u32::MAX), None);
         assert_eq!(Policy::default().kind_of(10000), None, "an empty table covers nothing");
+    }
+
+    #[test]
+    fn an_sdk_sandbox_uid_has_the_class_the_country_and_the_overrides_of_its_host_app() {
+        // Audit H4: the sandbox of the app with uid 10231 of user 0 is 20231; of the app 1110231 of user 11 it is 1120231.
+        let mut p = Policy::default();
+        p.set_classes(vec![c(10000, 10230, Kind::Masked), c(10231, 10231, Kind::Tor), c(10300, 10399, Kind::Exempt)]).unwrap();
+        assert_eq!(p.kind_of(20231), Some(Kind::Tor));
+        assert_eq!(p.kind_of(20000), Some(Kind::Masked));
+        assert_eq!(p.kind_of(20300), Some(Kind::Exempt));
+        assert_eq!(p.kind_of(20232), None, "the host app has no class");
+        assert_eq!(p.kind_of(29999), None);
+        assert_eq!(p.kind_of(19999), None, "an app uid is its own host");
+        assert_eq!(p.kind_of(30231), None, "an app id of 30000 or more is no sandbox");
+        p.set_country(10231, Some(*b"ES")).unwrap();
+        assert_eq!(p.country_of(20231), Some(*b"ES"));
+        assert_eq!(p.country_of(20232), None);
+        assert_eq!(p.country_of(30231), None);
+        p.set_overrides(10231, vec![3]).unwrap();
+        assert!(p.overridden(20231, 3));
+        assert!(!p.overridden(20231, 4));
+        assert!(!p.overridden(20232, 3));
+        let mut q = Policy::default();
+        q.set_classes(vec![c(1_110_000, 1_119_999, Kind::Masked)]).unwrap();
+        assert_eq!(q.kind_of(1_120_231), Some(Kind::Masked), "the same rule in user 11");
+        assert_eq!(q.kind_of(1_130_231), None);
+        assert_eq!(q.kind_of(20231), None, "the sandbox of user 0 is not in user 11");
     }
 
     #[test]

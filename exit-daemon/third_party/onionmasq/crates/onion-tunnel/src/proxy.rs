@@ -208,8 +208,14 @@ where
                     sensitive(dest.addr)
                 );
                 TorAddr::from((hostname, dest.port))
+            } else if crate::dns::is_fake_address(&dest.addr) {
+                // Audit C4: never forward an unmapped fake DNS address (198.18.0.0/15 or fd66:7265:6568:8000::/49)
+                // over Tor via into_tor_addr_dangerously(); abort immediately instead.
+                return Err(Error::new(
+                    std::io::ErrorKind::ConnectionReset,
+                    "unmapped fake DNS address has no cookie for this app",
+                ));
             } else {
-                // FIXME(eta): This should reset the connection if we *should* have a cookie, but don't.
                 let ip_addr: IpAddr = dest.addr.into();
                 (ip_addr, dest.port).into_tor_addr_dangerously()
             }

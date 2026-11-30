@@ -102,6 +102,7 @@ impl<S: TunnelScaffolding> UdpSendContext<'_, '_, '_, '_, S> {
             app_id,
             global_epoch: self.global_epoch,
             app_epoch: self.app_epochs.get(&app_id).copied().unwrap_or(0),
+            country_code: None,
         }
     }
 }

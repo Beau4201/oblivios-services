@@ -53,15 +53,29 @@ fn valid_domain(d: &str) -> bool {
         })
 }
 
-/// A query name as the list sees it: lower case, one trailing dot removed. `None` for a name that cannot be a host name
-/// of the list (too long, empty label, a character outside letters, digits and hyphens), so that it is never masked.
+/// Query-name validation (audit H3): permits underscores (`_`) in DNS labels (such as `_443._https.tracker.com` or
+/// `pixel_v2.ads.example.com`) so valid DNS names with underscores cannot bypass masking; list-file rows stay strict.
+fn valid_query_domain(d: &str) -> bool {
+    !d.is_empty()
+        && d.len() <= MAX_DOMAIN
+        && d.split('.').all(|l| {
+            !l.is_empty()
+                && l.len() <= 63
+                && !l.starts_with('-')
+                && !l.ends_with('-')
+                && l.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_'))
+        })
+}
+
+/// A query name as the list sees it: lower case, one trailing dot removed. `None` for a name that cannot be a valid
+/// DNS query name, so that it is never masked.
 fn normalise(name: &str) -> Option<String> {
     let n = name.strip_suffix('.').unwrap_or(name);
     if n.is_empty() || n.len() > MAX_DOMAIN {
         return None;
     }
     let lower = n.to_ascii_lowercase();
-    valid_domain(&lower).then_some(lower)
+    valid_query_domain(&lower).then_some(lower)
 }
 
 impl MaskList {
@@ -182,7 +196,7 @@ mod tests {
     #[test]
     fn names_that_cannot_be_host_names_are_never_masked() {
         let l = list("example.com\t1\tE\n");
-        for bad in ["", ".", "a..example.com", "ex ample.example.com", "a_b.example.com", "é.example.com", "a/b.example.com", "x\0.example.com", "-a.example.com", "a-.example.com"] {
+        for bad in ["", ".", "a..example.com", "ex ample.example.com", "é.example.com", "a/b.example.com", "x\0.example.com", "-a.example.com", "a-.example.com"] {
             assert_eq!(l.classify(bad), None, "{bad:?}");
         }
         let long = format!("{}.example.com", "a".repeat(64));
@@ -192,6 +206,28 @@ mod tests {
         let too_long = format!("{}.example.com", vec!["a".repeat(60); 5].join("."));
         assert!(too_long.len() > MAX_DOMAIN);
         assert_eq!(l.classify(&too_long), None);
+    }
+
+    #[test]
+    fn an_underscore_in_a_query_label_is_a_host_name_but_not_a_list_row() {
+        // Audit H3: `_` is valid in a DNS label (service names, tracker pixels); a query with one below a listed domain
+        // is masked like any other name, while a row of the list keeps the strict grammar.
+        let l = list("example.com\t1\tE\ntracker.net\t2\tT\n");
+        for (name, company) in [
+            ("a_b.example.com", 1),
+            ("_443._https.example.com", 1),
+            ("pixel_v2.ads.tracker.net", 2),
+            ("A_B.Example.COM.", 1),
+        ] {
+            assert_eq!(l.classify(name), Some(company), "{name:?}");
+        }
+        assert_eq!(l.classify("a_b.other.org"), None, "an underscore name below an unlisted domain");
+        assert_eq!(l.classify("a_-b.example.com"), Some(1), "an underscore may sit beside a hyphen inside the label");
+        assert_eq!(l.classify("_-.example.com"), None, "a hyphen at the end is still refused");
+        assert_eq!(l.classify("-_.example.com"), None, "a hyphen at either end is still refused");
+        assert_eq!(l.classify("_.example.com"), Some(1), "a label of one underscore");
+        assert_eq!(l.classify("a__b.example.com"), Some(1));
+        assert_eq!(MaskList::parse(&format!("{HEADER}\na_b.com\t1\tN\n")).unwrap_err(), ListError::Domain(2));
     }
 
     #[test]
