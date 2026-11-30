@@ -318,6 +318,87 @@ class ConversationPlacerTest {
         assertTrue(placed.conversations().isEmpty(), "a club slot was filled");
     }
 
+    private static FilledConversation withBodies(FilledConversation c, java.util.function.UnaryOperator<String> change) {
+        List<org.oblivios.decoy.content.surface.SmsMessage> out = new ArrayList<>();
+        for (org.oblivios.decoy.content.surface.SmsMessage m : c.messages()) {
+            out.add(new org.oblivios.decoy.content.surface.SmsMessage(m.at(), m.sent(), m.incoming(), change.apply(m.body()), m.read(),
+                    m.from(), m.status(), m.mediaKey(), m.origin()));
+        }
+        return new FilledConversation(c.poolId(), c.situation(), c.group(), c.contactIds(), c.requires(), out, true);
+    }
+
+    @Test
+    void rewriteKeepsTheAnnotations() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        List<Annotation> notes = List.of(new MoneyNote(2, "25", 'A', "B"));
+        List<String> texts = List.of("tok", "tok {AMOUNT}", "tok");
+        Rewriter keeps = (c, owner, others, language) -> withBodies(c, b -> b + "!");
+        Placed ok = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), manyWith(f, other, 6, texts, notes),
+                f.draws(), keeps, null);
+        assertFalse(ok.conversations().isEmpty(), "nothing was placed, so nothing was checked");
+        for (FilledConversation c : ok.conversations()) {
+            assertTrue(c.rewritten(), "a placed conversation is not rewritten");
+            assertEquals("tok " + f.pack().amount(25) + "!", c.messages().get(1).body());
+        }
+        // a rewrite that loses the amount is not placed, and its events do not enter the chronicle
+        Rewriter loses = (c, owner, others, language) -> withBodies(c, b -> "tok");
+        Placed lost = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), manyWith(f, other, 6, texts, notes),
+                f.draws(), loses, null);
+        assertTrue(lost.conversations().isEmpty(), "a rewrite that lost the amount was placed");
+        assertTrue(lost.events().isEmpty());
+    }
+
+    @Test
+    void theRewriterGetsTheStylesOfTheWriters() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        List<StyleVector> seen = new ArrayList<>();
+        Rewriter spy = (c, owner, others, language) -> {
+            seen.add(owner);
+            seen.addAll(others);
+            assertEquals("nl", language);
+            return withBodies(c, b -> b);
+        };
+        ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 3, List.of()), f.draws(), spy, null);
+        assertFalse(seen.isEmpty());
+        assertEquals(f.styles().personaTowards().get(other.relation()), seen.get(0));
+        assertEquals(f.styles().contacts().get(other.id()), seen.get(1));
+    }
+
+    @Test
+    void aRejectedConversationIsReplacedAndLeavesNoEvent() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        EventNote meet = new EventNote(1, "e1", EventKind.MEETUP, List.of("B"), 'A', null, 1, LocalTime.of(12, 0), LocalTime.of(13, 0), Set.of());
+        List<PoolConversation> pool = many(f, other, 12, List.of(meet));
+        WorldJudge noZero = (c, self, others) -> new Judge.Verdict(!c.poolId().endsWith("-0"), "rejected for the test");
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), pool, f.draws(),
+                (c, owner, others, language) -> withBodies(c, b -> b), noZero);
+        assertFalse(placed.conversations().isEmpty());
+        assertTrue(placed.conversations().stream().noneMatch(c -> c.poolId().endsWith("-0")), "the rejected conversation was placed");
+        assertTrue(placed.events().stream().noneMatch(e -> e.id().startsWith("conv:nl-p-0:")), "its event stayed in the chronicle");
+        assertEquals(placed.conversations().size(), placed.events().size(), "one event per placed conversation");
+    }
+
+    @Test
+    void theJudgeIsAskedAtMostFourTimesPerPlace() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        int[] calls = {0};
+        WorldJudge never = (c, self, others) -> {
+            calls[0]++;
+            return new Judge.Verdict(false, "never");
+        };
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 200, List.of()),
+                f.draws(), (c, owner, others, language) -> withBodies(c, b -> b), never);
+        assertTrue(placed.conversations().isEmpty());
+        assertTrue(calls[0] > 0, "the judge was never asked");
+        int places = placed.unfilled().stream().filter(u -> u.startsWith(other.id() + " "))
+                .mapToInt(u -> Integer.parseInt(u.replaceAll(".* of (\\d+) places filled", "$1"))).sum();
+        assertTrue(calls[0] <= 4 * places, calls[0] + " calls for " + places + " places");
+    }
+
     @Test
     void unfilledPlacesAreReported() {
         Fixture f = fixture();

@@ -12,6 +12,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,14 +44,17 @@ import org.oblivios.decoy.content.world.WorldPlace;
  * times stay as written.
  *
  * <p>State of the task: one-to-one conversations that presume no fact, with every slot but {@code CLUB} filled from the
- * world and the notes, and events that name sides or roles. Presence notes, groups, the reserve, the rewrite and the
- * judge follow in the next slices of the task; until then they are not placed or not read.
+ * world and the notes, events that name sides or roles, the rewrite (kept only when it holds every fact of the pool
+ * text) and the judge, each place trying at most four candidates. Presence notes, groups and the reserve follow in the
+ * next slices of the task; until then they are not placed or not read.
  */
 public final class ConversationPlacer {
     private static final Pattern SLOT = Pattern.compile("\\{([A-Z_]+)}");
     /** The slots the placer fills; {@code CLUB} is not among them, since no club data exists. */
     private static final Set<String> FILLED = Set.of("NAME_A", "NAME_B", "NAME_OTHER", "PLACE_CAFE", "PLACE_SHOP", "SUPERMARKET", "CITY", "DAY",
             "TIME", "AMOUNT");
+    /** The first candidate and at most three replacements per place, the rewrite and the judge being the cost. */
+    private static final int TRIES = 4;
     /** An event without an end note lasts this long. */
     private static final long DEFAULT_EVENT_MINUTES = 60;
 
@@ -68,10 +72,20 @@ public final class ConversationPlacer {
         };
     }
 
+    /** Places without rewriting or judging: every conversation is marked unrewritten, so no device takes the plan. */
     public static Placed place(World w, Chronicle frame, StyleBook styles, LanguagePack lang, CountryPack pack, List<PoolConversation> pool,
             Draws d) {
-        return new Run(w, frame, styles, lang, pack, d).place(pool);
+        return place(w, frame, styles, lang, pack, pool, d, null, null);
     }
+
+    /** {@code rewriter} and {@code judge} are the local model on the device; either is null where none is given. */
+    public static Placed place(World w, Chronicle frame, StyleBook styles, LanguagePack lang, CountryPack pack, List<PoolConversation> pool,
+            Draws d, Rewriter rewriter, WorldJudge judge) {
+        return new Run(w, frame, styles, lang, pack, d, rewriter, judge).place(pool);
+    }
+
+    /** A conversation filled and dated, with the events it brings, before the rewrite and the judge have taken it. */
+    private record Pending(PoolConversation source, FilledConversation filled, List<Event> events) {}
 
     /** The first word of a given name. */
     static String given(WorldPerson p) {
@@ -107,6 +121,8 @@ public final class ConversationPlacer {
         final StyleBook styles;
         final LanguagePack lang;
         final CountryPack pack;
+        final Rewriter rewriter;
+        final WorldJudge judge;
         final Draws draws;
         final ZoneId zone;
         final LocalDate today;
@@ -116,7 +132,10 @@ public final class ConversationPlacer {
         final Set<String> used = new HashSet<>();
         final List<Event> events = new ArrayList<>();
 
-        Run(World world, Chronicle frame, StyleBook styles, LanguagePack lang, CountryPack pack, Draws draws) {
+        Run(World world, Chronicle frame, StyleBook styles, LanguagePack lang, CountryPack pack, Draws draws, Rewriter rewriter,
+                WorldJudge judge) {
+            this.rewriter = rewriter;
+            this.judge = judge;
             this.world = world;
             this.frame = frame;
             this.styles = styles;
@@ -166,17 +185,26 @@ public final class ConversationPlacer {
                 List<PoolConversation> fitting = ordered(byRelation.getOrDefault(contact.relation(), List.of()).stream()
                         .filter(c -> fits(c, self, contact)).toList(), r);
                 List<FilledConversation> thread = new ArrayList<>();
-                for (PoolConversation c : fitting) {
-                    if (thread.size() >= wanted) {
-                        break;
-                    }
-                    if (used.contains(c.id())) {
-                        continue;
-                    }
-                    FilledConversation f = take(c, contact, thread);
-                    if (f != null) {
+                Iterator<PoolConversation> candidates = fitting.iterator();
+                for (int place = 0; place < wanted; place++) {
+                    // the first candidate that the rewrite and the judge take, or one of at most three replacements
+                    for (int asked = 0; asked < TRIES && candidates.hasNext(); ) {
+                        PoolConversation c = candidates.next();
+                        if (used.contains(c.id())) {
+                            continue;
+                        }
+                        Pending pending = prepare(c, contact, thread);
+                        if (pending == null) {
+                            continue;
+                        }
                         used.add(c.id());
-                        thread.add(f);
+                        asked++;
+                        FilledConversation f = accept(pending, contact);
+                        if (f != null) {
+                            thread.add(f);
+                            events.addAll(pending.events());
+                            break;
+                        }
                     }
                 }
                 placed.addAll(thread);
@@ -309,8 +337,8 @@ public final class ConversationPlacer {
             return c.messages().stream().mapToInt(PoolMessage::day).max().orElse(0);
         }
 
-        /** The conversation placed in the thread of the contact, or null when no day of the chronicle suits it. */
-        FilledConversation take(PoolConversation c, WorldPerson contact, List<FilledConversation> thread) {
+        /** The conversation filled and dated for the contact, or null when the world or the chronicle has no place for it. */
+        Pending prepare(PoolConversation c, WorldPerson contact, List<FilledConversation> thread) {
             Cast cast = cast(c, contact);
             if (cast == null) {
                 return null;
@@ -326,8 +354,22 @@ public final class ConversationPlacer {
                 return null;
             }
             LocalDate start = starts.get(draws.stream("start." + c.id()).nextInt(starts.size()));
-            events.addAll(eventsOf(c, contact, cast, start));
-            return fill(c, contact, cast, start);
+            return new Pending(c, fill(c, contact, cast, start), eventsOf(c, contact, cast, start));
+        }
+
+        /**
+         * The rewrite of the pending conversation, kept when it holds every fact of the pool text, and judged; null when
+         * either refuses it. Without a rewriter the conversation stays unrewritten, as the picker left it.
+         */
+        FilledConversation accept(Pending p, WorldPerson contact) {
+            FilledConversation f = p.filled();
+            if (rewriter != null) {
+                f = rewriter.rewrite(f, styles.personaTowards().get(contact.relation()), List.of(styles.contacts().get(contact.id())), lang.tag());
+                if (!AnnotationGate.sameFacts(p.source(), f, lang).isEmpty()) {
+                    return null;
+                }
+            }
+            return judge == null || judge.judge(f, world.self(), List.of(contact)).ok() ? f : null;
         }
 
         boolean overlaps(List<FilledConversation> thread, LocalDate start, int lastDay) {
