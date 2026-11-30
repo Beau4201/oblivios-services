@@ -266,7 +266,14 @@ public final class AapCodec {
         if (f.length != 8) {
             throw new AirPodsValidationException("ear state frame length " + f.length);
         }
-        return new EarState(placement(f[6]), placement(f[7]));
+        EarState.Placement primary = placement(f[6]);
+        EarState.Placement secondary = placement(f[7]);
+        if (primary == null || secondary == null) {
+            // Placement bytes outside 0..2 (e.g. a dead or absent pod) stay unrecognised instead
+            // of counting toward the malformed-frame limit and closing the session.
+            return new UnrecognisedMessage(OPCODE_EAR_STATE, -1);
+        }
+        return new EarState(primary, secondary);
     }
 
     private static EarState.Placement placement(byte b) {
@@ -274,7 +281,7 @@ public final class AapCodec {
             case 0 -> EarState.Placement.IN_EAR;
             case 1 -> EarState.Placement.OUT_OF_EAR;
             case 2 -> EarState.Placement.IN_CASE;
-            default -> throw new AirPodsValidationException("pod placement " + u8(b));
+            default -> null;
         };
     }
 

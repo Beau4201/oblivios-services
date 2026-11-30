@@ -103,6 +103,10 @@ final class AapCodecTest {
         assertEquals(new UnrecognisedMessage(-1, -1), AapCodec.decode(hex("01 00 04 00 00 00 00 00")));
         assertEquals(new UnrecognisedMessage(-1, -1), AapCodec.decode(new byte[0]));
         assertEquals(new UnrecognisedMessage(-1, -1), AapCodec.decode(hex("04 00 04 00 04")));
+        // Placement bytes outside 0..2 (e.g. 0x03 for a dead/absent bud) stay unrecognised instead of ending the session.
+        assertEquals(new UnrecognisedMessage(6, -1), AapCodec.decode(hex("04 00 04 00 06 00 00 03")));
+        assertEquals(new UnrecognisedMessage(6, -1), AapCodec.decode(hex("04 00 04 00 06 00 03 00")));
+        assertEquals(new UnrecognisedMessage(6, -1), AapCodec.decode(hex("04 00 04 00 06 00 FF 01")));
     }
 
     @Test
@@ -120,7 +124,7 @@ final class AapCodecTest {
             "04 00 04 00 04 00 01 04 01 64 03 01",                        // status 3
             "04 00 04 00 04 00 02 04 01 64 02 01 04 01 50 02 01",         // component twice
             "04 00 04 00 06 00 00",                                       // ear state short
-            "04 00 04 00 06 00 00 03",                                    // placement 3
+            "04 00 04 00 06 00 00 01 00",                                 // ear state long
             "04 00 04 00 09 00 0D 05 00 00 00",                           // mode 5
             "04 00 04 00 09 00 0D 00 00 00 00",                           // mode 0
             "04 00 04 00 09 00 28 03 00 00 00",                           // setting 3
