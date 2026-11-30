@@ -172,6 +172,10 @@ impl Control {
                 if res.is_ok() && prev != country {
                     // Audit H5: immediately refresh circuits when a UID's exit country changes or is cleared.
                     self.scaffolding.refresh_app(uid);
+                    // The SDK sandbox of the app follows its country (policy.rs `country_of`) and has circuits of its own.
+                    if let Some(sandbox) = Policy::sandbox_of(uid) {
+                        self.scaffolding.refresh_app(sandbox);
+                    }
                 }
                 Reply::result(seq, res)
             }
@@ -803,25 +807,32 @@ mod tests {
         let mut stream = Box::into_pin(onion_tunnel::TunnelScaffolding::command_stream(&s).unwrap());
         let mut c = Control::new(s, "exit0".into(), 64 * MIB);
         let mut set = |seq: u8, uid: u32, country: Option<[u8; 2]>| c.handle(ToDaemon::SetCountry { seq, uid, country }).msgs;
-        fn refreshed<S: futures::Stream<Item = TunnelCommand> + Unpin>(stream: &mut S) -> Option<u64> {
-            match stream.next().now_or_never() {
-                Some(Some(TunnelCommand::RefreshCircuitsForApp { isolation_key })) => Some(isolation_key),
-                Some(Some(other)) => panic!("unexpected {other:?}"),
-                Some(None) | None => None,
+        // Every command waiting, as the isolation keys of the apps whose circuits are renewed.
+        fn refreshed<S: futures::Stream<Item = TunnelCommand> + Unpin>(stream: &mut S) -> Vec<u64> {
+            let mut keys = Vec::new();
+            while let Some(Some(command)) = stream.next().now_or_never() {
+                match command {
+                    TunnelCommand::RefreshCircuitsForApp { isolation_key } => keys.push(isolation_key),
+                    other => panic!("unexpected {other:?}"),
+                }
             }
+            keys
         }
+        let none: Vec<u64> = Vec::new();
         assert_eq!(set(1, 10231, Some(*b"ES")), vec![FromDaemon::Ack { seq: 1 }]);
-        assert_eq!(refreshed(&mut stream), Some(10231), "a new country");
+        assert_eq!(refreshed(&mut stream), vec![10231, 20231], "a new country: the app and its SDK sandbox");
         assert_eq!(set(2, 10231, Some(*b"ES")), vec![FromDaemon::Ack { seq: 2 }]);
-        assert_eq!(refreshed(&mut stream), None, "the same country again changes nothing");
+        assert_eq!(refreshed(&mut stream), none, "the same country again changes nothing");
         assert_eq!(set(3, 10231, Some(*b"FR")), vec![FromDaemon::Ack { seq: 3 }]);
-        assert_eq!(refreshed(&mut stream), Some(10231), "another country");
+        assert_eq!(refreshed(&mut stream), vec![10231, 20231], "another country");
         assert_eq!(set(4, 10231, None), vec![FromDaemon::Ack { seq: 4 }]);
-        assert_eq!(refreshed(&mut stream), Some(10231), "a cleared country");
+        assert_eq!(refreshed(&mut stream), vec![10231, 20231], "a cleared country");
         assert_eq!(set(5, 10231, None), vec![FromDaemon::Ack { seq: 5 }]);
-        assert_eq!(refreshed(&mut stream), None, "clearing what is not set changes nothing");
+        assert_eq!(refreshed(&mut stream), none, "clearing what is not set changes nothing");
         assert_eq!(set(6, 10232, Some(*b"es")), vec![FromDaemon::Error { seq: 6, code: ErrorCode::BadValue }]);
-        assert_eq!(refreshed(&mut stream), None, "a refused country leaves the circuits alone");
+        assert_eq!(refreshed(&mut stream), none, "a refused country leaves the circuits alone");
+        assert_eq!(set(7, 1_110_231, Some(*b"DE")), vec![FromDaemon::Ack { seq: 7 }]);
+        assert_eq!(refreshed(&mut stream), vec![1_110_231, 1_120_231], "the sandbox of the same user");
     }
 
     #[test]

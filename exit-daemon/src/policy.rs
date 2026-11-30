@@ -89,7 +89,8 @@ impl Policy {
         Ok(())
     }
 
-    /// Maps an Android SDK sandbox UID (app id 20000..=29999) back to its host app UID in the same user (audit H4).
+    /// Maps an Android SDK sandbox UID (app id 20000..=29999) back to its host app UID in the same user (audit H4); any other
+    /// uid is its own host.
     fn host_uid(uid: u32) -> u32 {
         let app_id = uid % 100_000;
         if (20_000..=29_999).contains(&app_id) {
@@ -99,23 +100,37 @@ impl Policy {
         }
     }
 
-    /// The country chosen for the connections of `uid` (or its host app for an SDK sandbox), if any.
+    /// The SDK sandbox uid of an ordinary app uid (app id 10000..=19999), the one whose circuits a change for the app must also
+    /// renew (audit H5 and H4); `None` for any other uid.
+    pub fn sandbox_of(uid: u32) -> Option<u32> {
+        (10_000..=19_999).contains(&(uid % 100_000)).then(|| uid + 10_000)
+    }
+
+    /// The country chosen for the connections of `uid`: its own entry, else (for an SDK sandbox) the one of its host app.
     pub fn country_of(&self, uid: u32) -> Option<[u8; 2]> {
-        self.countries.get(&Self::host_uid(uid)).copied()
+        self.countries.get(&uid).or_else(|| self.countries.get(&Self::host_uid(uid))).copied()
     }
 
-    /// The class of an app uid (or its host app for an SDK sandbox), or `None` when no range covers it.
+    /// The class of `uid`: the range that covers it, else (for an SDK sandbox) the class of its host app; `None` when no
+    /// range covers either. A sandbox is never left outside the class of its app by a table that lists only host uids.
     pub fn kind_of(&self, uid: u32) -> Option<Kind> {
-        // The table is sorted and disjoint: the candidate is the last range that starts at or before the uid.
-        let lookup = Self::host_uid(uid);
-        let after = self.classes.partition_point(|c| c.start <= lookup);
-        let c = self.classes.get(after.checked_sub(1)?)?;
-        (lookup <= c.end).then_some(c.kind)
+        self.range_kind(uid).or_else(|| {
+            let host = Self::host_uid(uid);
+            if host == uid { None } else { self.range_kind(host) }
+        })
     }
 
-    /// True when the user chose to show the real address of `company` to the app `uid` (or its host app).
+    fn range_kind(&self, uid: u32) -> Option<Kind> {
+        // The table is sorted and disjoint: the candidate is the last range that starts at or before the uid.
+        let after = self.classes.partition_point(|c| c.start <= uid);
+        let c = self.classes.get(after.checked_sub(1)?)?;
+        (uid <= c.end).then_some(c.kind)
+    }
+
+    /// True when the user chose to show the real address of `company` to the app `uid` (or, for an SDK sandbox, to its host app).
     pub fn overridden(&self, uid: u32, company: u32) -> bool {
-        self.overrides.get(&Self::host_uid(uid)).is_some_and(|v| v.contains(&company))
+        let has = |u: u32| self.overrides.get(&u).is_some_and(|v| v.contains(&company));
+        has(uid) || has(Self::host_uid(uid))
     }
 
     /// True when some app is Tor or Masked: only then the Tor client is started. The daemon runs from boot with an
@@ -284,6 +299,27 @@ mod tests {
         assert_eq!(q.kind_of(1_120_231), Some(Kind::Masked), "the same rule in user 11");
         assert_eq!(q.kind_of(1_130_231), None);
         assert_eq!(q.kind_of(20231), None, "the sandbox of user 0 is not in user 11");
+        // A range or an entry for the sandbox uid itself wins over the host app.
+        let mut r = Policy::default();
+        r.set_classes(vec![c(10231, 10231, Kind::Tor), c(20231, 20231, Kind::Exempt)]).unwrap();
+        assert_eq!(r.kind_of(10231), Some(Kind::Tor));
+        assert_eq!(r.kind_of(20231), Some(Kind::Exempt));
+        r.set_country(10231, Some(*b"ES")).unwrap();
+        r.set_country(20231, Some(*b"FR")).unwrap();
+        assert_eq!(r.country_of(20231), Some(*b"FR"));
+        assert_eq!(r.country_of(10231), Some(*b"ES"));
+    }
+
+    #[test]
+    fn the_sandbox_uid_of_an_app_is_ten_thousand_above_it_in_the_same_user_and_only_for_an_app() {
+        assert_eq!(Policy::sandbox_of(10231), Some(20231));
+        assert_eq!(Policy::sandbox_of(1_110_231), Some(1_120_231));
+        assert_eq!(Policy::sandbox_of(10000), Some(20000));
+        assert_eq!(Policy::sandbox_of(19999), Some(29999));
+        assert_eq!(Policy::sandbox_of(9999), None, "a system uid");
+        assert_eq!(Policy::sandbox_of(20231), None, "a sandbox has no sandbox");
+        assert_eq!(Policy::sandbox_of(90000), None, "an isolated process");
+        assert_eq!(Policy::sandbox_of(u32::MAX), None);
     }
 
     #[test]

@@ -114,14 +114,51 @@ index b28fd84..b413fab 100644
                  (ip_addr, dest.port).into_tor_addr_dangerously()
              }
 diff --git a/crates/onion-tunnel/src/udp_tunnel/send.rs b/crates/onion-tunnel/src/udp_tunnel/send.rs
-index 86b3445..e042f09 100644
+index 86b3445..7efb4f4 100644
 --- a/crates/onion-tunnel/src/udp_tunnel/send.rs
 +++ b/crates/onion-tunnel/src/udp_tunnel/send.rs
-@@ -102,6 +102,7 @@ impl<S: TunnelScaffolding> UdpSendContext<'_, '_, '_, '_, S> {
+@@ -4,7 +4,7 @@ use crate::{
+     dns::LockedDnsCookies, isolation::OnionIsolationKey, runtime::OnionTunnelArtiRuntime,
+     udp_tunnel::UdpData, TunnelScaffolding,
+ };
+-use arti_client::TorClient;
++use arti_client::{CountryCode, TorClient};
+ use safelog::sensitive;
+ use smoltcp::wire::IpEndpoint;
+ use std::{
+@@ -97,11 +97,12 @@ impl<S: TunnelScaffolding> UdpSendContext<'_, '_, '_, '_, S> {
+         }
+     }
+ 
+-    pub(super) fn onion_isolation_key(&self, app_id: u64) -> OnionIsolationKey {
++    pub(super) fn onion_isolation_key(&self, app_id: u64, country_code: Option<CountryCode>) -> OnionIsolationKey {
+         OnionIsolationKey {
              app_id,
              global_epoch: self.global_epoch,
              app_epoch: self.app_epochs.get(&app_id).copied().unwrap_or(0),
-+            country_code: None,
++            country_code,
          }
      }
  }
+diff --git a/crates/onion-tunnel/src/udp_tunnel/tunnel.rs b/crates/onion-tunnel/src/udp_tunnel/tunnel.rs
+index abc671d..7cb0f97 100644
+--- a/crates/onion-tunnel/src/udp_tunnel/tunnel.rs
++++ b/crates/onion-tunnel/src/udp_tunnel/tunnel.rs
+@@ -310,7 +310,7 @@ impl UdpTunnel {
+                             arti: context.arti.clone(),
+                             scaffolding: context.scaffolding.clone(),
+                             config: config.clone(),
+-                            isolation: context.onion_isolation_key(request.isolation_key),
++                            isolation: context.onion_isolation_key(request.isolation_key, request.country_code),
+                             country_code: request.country_code,
+                             address_family: RequestedAddressFamily(request.address_family.0),
+                             instigator: instigator.clone(),
+@@ -436,7 +436,7 @@ impl UdpTunnel {
+             country_code,
+             address_family: RequestedAddressFamily(address_family.0),
+         };
+-        let isolation = context.onion_isolation_key(app_id);
++        let isolation = context.onion_isolation_key(app_id, country_code);
+         let alloc_context = NewAllocationContext {
+             arti: context.arti.clone(),
+             scaffolding: context.scaffolding.clone(),

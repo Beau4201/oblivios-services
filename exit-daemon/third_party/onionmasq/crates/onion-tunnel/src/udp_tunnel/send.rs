@@ -4,7 +4,7 @@ use crate::{
     dns::LockedDnsCookies, isolation::OnionIsolationKey, runtime::OnionTunnelArtiRuntime,
     udp_tunnel::UdpData, TunnelScaffolding,
 };
-use arti_client::TorClient;
+use arti_client::{CountryCode, TorClient};
 use safelog::sensitive;
 use smoltcp::wire::IpEndpoint;
 use std::{
@@ -97,12 +97,12 @@ impl<S: TunnelScaffolding> UdpSendContext<'_, '_, '_, '_, S> {
         }
     }
 
-    pub(super) fn onion_isolation_key(&self, app_id: u64) -> OnionIsolationKey {
+    pub(super) fn onion_isolation_key(&self, app_id: u64, country_code: Option<CountryCode>) -> OnionIsolationKey {
         OnionIsolationKey {
             app_id,
             global_epoch: self.global_epoch,
             app_epoch: self.app_epochs.get(&app_id).copied().unwrap_or(0),
-            country_code: None,
+            country_code,
         }
     }
 }

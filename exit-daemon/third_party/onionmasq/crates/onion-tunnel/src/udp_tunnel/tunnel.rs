@@ -310,7 +310,7 @@ impl UdpTunnel {
                             arti: context.arti.clone(),
                             scaffolding: context.scaffolding.clone(),
                             config: config.clone(),
-                            isolation: context.onion_isolation_key(request.isolation_key),
+                            isolation: context.onion_isolation_key(request.isolation_key, request.country_code),
                             country_code: request.country_code,
                             address_family: RequestedAddressFamily(request.address_family.0),
                             instigator: instigator.clone(),
@@ -436,7 +436,7 @@ impl UdpTunnel {
             country_code,
             address_family: RequestedAddressFamily(address_family.0),
         };
-        let isolation = context.onion_isolation_key(app_id);
+        let isolation = context.onion_isolation_key(app_id, country_code);
         let alloc_context = NewAllocationContext {
             arti: context.arti.clone(),
             scaffolding: context.scaffolding.clone(),
