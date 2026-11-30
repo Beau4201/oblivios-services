@@ -7,7 +7,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -36,9 +35,7 @@ import org.oblivios.decoy.content.pool.Leanings;
 import org.oblivios.decoy.content.pool.Placed;
 import org.oblivios.decoy.content.pool.PoolConversation;
 import org.oblivios.decoy.content.pool.Rewriter;
-import org.oblivios.decoy.content.pool.WorldJudge;
 import org.oblivios.decoy.content.style.Typos;
-import org.oblivios.decoy.content.surface.Contact;
 import org.oblivios.decoy.content.world.WorldPerson;
 import org.oblivios.decoy.content.world.WorldPlace;
 import org.oblivios.decoy.content.style.StyleBook;
@@ -113,12 +110,7 @@ public final class ContentPlanner {
         Chronicle frame = ChronicleBuilder.frame(persona, world, data, volume, now, draws);
         People framePeople = PeopleSurface.generate(persona, world, frame, pack, draws);
         StyleBook styles = Styles.book(persona, framePeople, draws);
-        Map<String, Contact> contactsById = new HashMap<>();
-        framePeople.contacts().forEach(c -> contactsById.put(c.id(), c));
-        WorldJudge worldJudge = judge == null ? null
-                : (c, self, others) -> judge.judge(c, persona, others.stream().map(o -> contactsById.get(o.id())).toList());
-        Placed placed = ConversationPlacer.place(world, frame, styles, lang, pack, pool, draws, Leanings.of(persona), rewriter,
-                worldJudge);
+        Placed placed = ConversationPlacer.place(world, frame, styles, lang, pack, pool, draws, Leanings.of(persona), rewriter, judge);
         Chronicle chronicle = ChronicleBuilder.complete(frame, placed.events(), world, data, draws);
         Timeline timeline = Timeline.of(chronicle, world, lang);
         People generated = PeopleSurface.withGroups(PeopleSurface.generate(persona, world, chronicle, pack, draws), world,

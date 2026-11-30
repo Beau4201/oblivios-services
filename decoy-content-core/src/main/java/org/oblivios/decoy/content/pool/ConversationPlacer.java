@@ -94,13 +94,13 @@ public final class ConversationPlacer {
 
     /** {@code rewriter} and {@code judge} are the local model on the device; either is null where none is given. */
     public static Placed place(World w, Chronicle frame, StyleBook styles, LanguagePack lang, CountryPack pack, List<PoolConversation> pool,
-            Draws d, Rewriter rewriter, WorldJudge judge) {
+            Draws d, Rewriter rewriter, Judge judge) {
         return place(w, frame, styles, lang, pack, pool, d, Leanings.NONE, rewriter, judge);
     }
 
     /** As above, following what the persona's setup answers add to the world: {@link Leanings}. */
     public static Placed place(World w, Chronicle frame, StyleBook styles, LanguagePack lang, CountryPack pack, List<PoolConversation> pool,
-            Draws d, Leanings leanings, Rewriter rewriter, WorldJudge judge) {
+            Draws d, Leanings leanings, Rewriter rewriter, Judge judge) {
         return new Run(w, frame, styles, lang, pack, d, leanings, rewriter, judge).place(pool);
     }
 
@@ -163,7 +163,7 @@ public final class ConversationPlacer {
         final LanguagePack lang;
         final CountryPack pack;
         final Rewriter rewriter;
-        final WorldJudge judge;
+        final Judge judge;
         final Draws draws;
         final ZoneId zone;
         final LocalDate today;
@@ -177,7 +177,7 @@ public final class ConversationPlacer {
         final List<Event> events = new ArrayList<>();
 
         Run(World world, Chronicle frame, StyleBook styles, LanguagePack lang, CountryPack pack, Draws draws, Leanings leanings,
-                Rewriter rewriter, WorldJudge judge) {
+                Rewriter rewriter, Judge judge) {
             this.leanings = leanings;
             this.rewriter = rewriter;
             this.judge = judge;

@@ -5,8 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.oblivios.decoy.content.Seed;
@@ -18,6 +22,10 @@ import org.oblivios.decoy.content.persona.Question;
 import org.oblivios.decoy.content.pool.FilledConversation;
 import org.oblivios.decoy.content.pool.Judge;
 import org.oblivios.decoy.content.surface.Contact;
+import org.oblivios.decoy.content.surface.ContentSnapshot;
+import org.oblivios.decoy.content.surface.RollForward;
+import org.oblivios.decoy.content.surface.RollForwardEvent;
+import org.oblivios.decoy.content.surface.SmsThread;
 import org.oblivios.decoy.content.pool.PoolConversation;
 import org.oblivios.decoy.content.pool.TestPool;
 
@@ -76,5 +84,43 @@ class ContentPlannerPlacementTest {
             assertFalse(threads.contains(c.poolId()), c.poolId() + " is in the reserve and in a thread");
             assertEquals(List.of(), c.eventIds());
         }
+    }
+
+    @Test
+    void aContactIsLastContactedAtItsLatestPlacedMessageOrCall() {
+        ContentPlan plan = PlanHarness.build(Profiles.full(), Seed.of(12, 12), TestPool.random(30_000, Seed.of(17, 17)), TestBundles.all(),
+                PlanHarness.NOW);
+        assertFalse(plan.conversations().isEmpty(), "nothing was placed, so nothing was checked");
+        Map<String, Instant> latest = new HashMap<>();
+        plan.people().calls().forEach(c -> latest.merge(c.number(), c.at(), (a, b) -> a.isAfter(b) ? a : b));
+        for (SmsThread t : plan.people().threads()) {
+            if (t.senderKind() == null && t.members().isEmpty()) {
+                t.messages().forEach(m -> latest.merge(t.address(), m.at(), (a, b) -> a.isAfter(b) ? a : b));
+            }
+        }
+        for (Contact c : plan.people().contacts()) {
+            if (latest.containsKey(c.number())) {
+                assertFalse(c.lastContacted().isBefore(latest.get(c.number())), c.id());
+            }
+        }
+    }
+
+    @Test
+    void rollForwardSaysOnlyWhatTheReserveHolds() {
+        ContentPlan plan = PlanHarness.build(Profiles.full(), Seed.of(13, 13), TestPool.random(30_000, Seed.of(17, 17)), TestBundles.all(),
+                PlanHarness.NOW);
+        assertFalse(plan.reserve().isEmpty(), "no reserve, so nothing was checked");
+        Set<String> texts = new HashSet<>();
+        plan.reserve().forEach(c -> c.messages().forEach(m -> texts.add(m.body())));
+        ContentSnapshot snap = new ContentSnapshot(plan.persona(), PlanHarness.NOW.minus(Duration.ofDays(60)), plan.people().contacts());
+        int sms = 0;
+        for (RollForwardEvent e : RollForward.plan(snap, PlanHarness.NOW, Seed.of(1, 1), plan.reserve()).events()) {
+            if (e.kind().equals("SMS")) {
+                assertTrue(texts.contains(e.detail().split("\\|", 3)[2]), e.detail());
+                sms++;
+            }
+        }
+        assertTrue(sms > 0);
+        assertTrue(RollForward.plan(snap, PlanHarness.NOW, Seed.of(1, 1), List.of()).events().stream().noneMatch(e -> e.kind().equals("SMS")));
     }
 }

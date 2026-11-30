@@ -374,7 +374,7 @@ class ConversationPlacerTest {
         WorldPerson other = f.contacts().get(0);
         EventNote meet = new EventNote(1, "e1", EventKind.MEETUP, List.of("B"), 'A', null, 1, LocalTime.of(12, 0), LocalTime.of(13, 0), Set.of());
         List<PoolConversation> pool = many(f, other, 12, List.of(meet));
-        WorldJudge noZero = (c, self, others) -> new Judge.Verdict(!c.poolId().endsWith("-0"), "rejected for the test");
+        Judge noZero = (c, self, others) -> new Judge.Verdict(!c.poolId().endsWith("-0"), "rejected for the test");
         Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), pool, f.draws(),
                 (c, owner, others, language) -> withBodies(c, b -> b), noZero);
         assertFalse(placed.conversations().isEmpty());
@@ -388,7 +388,7 @@ class ConversationPlacerTest {
         Fixture f = fixture();
         WorldPerson other = f.contacts().get(0);
         int[] calls = {0};
-        WorldJudge never = (c, self, others) -> {
+        Judge never = (c, self, others) -> {
             calls[0]++;
             return new Judge.Verdict(false, "never");
         };
@@ -431,7 +431,7 @@ class ConversationPlacerTest {
         WorldPerson other = f.contacts().get(0);
         List<Annotation> notes = List.of(new MediaNote(1, MediaNote.Kind.PHOTO, 'A', "e1"), PHOTO_EVENT);
         List<String> judged = new ArrayList<>();
-        WorldJudge spy = (c, self, others) -> {
+        Judge spy = (c, self, others) -> {
             judged.add(c.messages().get(0).body());
             return new Judge.Verdict(true, "");
         };

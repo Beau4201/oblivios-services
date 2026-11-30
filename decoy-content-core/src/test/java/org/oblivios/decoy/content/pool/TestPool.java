@@ -37,7 +37,8 @@ public final class TestPool {
     /** Accepts every conversation. */
     public static final class AcceptAllJudge implements Judge {
         @Override
-        public Verdict judge(FilledConversation c, Persona p, List<Contact> others) {
+        public Verdict judge(FilledConversation c, org.oblivios.decoy.content.world.WorldPerson self,
+                List<org.oblivios.decoy.content.world.WorldPerson> others) {
             return new Verdict(true, "");
         }
     }
