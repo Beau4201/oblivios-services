@@ -138,7 +138,7 @@ public final class ConversationPicker {
                 Iterator<PoolConversation> candidates = ordered(fitting(oneToOne, contact), r).iterator();
                 List<FilledConversation> got = new ArrayList<>();
                 for (int slot = 0; slot < wanted; slot++) {
-                    FilledConversation f = firstTaken(candidates, List.of(contact), styles.personaTowards().get(contact.relation()), got);
+                    FilledConversation f = firstTaken(candidates, List.of(contact), styles.personaTowards().get(contact.id()), got);
                     if (f != null) {
                         got.add(f);
                     }
@@ -165,7 +165,7 @@ public final class ConversationPicker {
                 Iterator<PoolConversation> candidates =
                         ordered(fitting(oneToOne, contact), seed.stream("reserve." + contact.id())).iterator();
                 // the roll-forward moves a reserve conversation to new days, so it takes no day of the thread
-                FilledConversation f = firstTaken(candidates, List.of(contact), styles.personaTowards().get(contact.relation()), List.of());
+                FilledConversation f = firstTaken(candidates, List.of(contact), styles.personaTowards().get(contact.id()), List.of());
                 if (f != null) {
                     reserve.add(f);
                 }
@@ -298,7 +298,7 @@ public final class ConversationPicker {
         List<PoolConversation> fitting(Map<Relation, List<PoolConversation>> index, Contact contact) {
             List<PoolConversation> out = new ArrayList<>();
             int age = p.today().getYear() - contact.birthYear();
-            StyleVector towards = styles.personaTowards().get(contact.relation());
+            StyleVector towards = styles.personaTowards().get(contact.id());
             StyleVector theirs = styles.contacts().get(contact.id());
             for (PoolConversation c : index.getOrDefault(contact.relation(), List.of())) {
                 PoolSide a = c.sides().get(0);

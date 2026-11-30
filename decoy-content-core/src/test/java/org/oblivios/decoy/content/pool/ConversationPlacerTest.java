@@ -94,12 +94,12 @@ class ConversationPlacerTest {
         }
         Chronicle frame = ChronicleBuilder.frame(persona, world, data,
                 TestSetup.inputs(new VolumeCounts(counts), List.of(), List.of(), "AndroidWifi", null, null, NOW), draws);
-        Map<Relation, StyleVector> towards = new HashMap<>();
-        for (Relation r : Relation.values()) {
-            towards.put(r, NEUTRAL);
-        }
+        Map<String, StyleVector> towards = new HashMap<>();
         Map<String, StyleVector> theirs = new HashMap<>();
-        world.people().forEach(p -> theirs.put(p.id(), NEUTRAL));
+        world.people().forEach(p -> {
+            towards.put(p.id(), NEUTRAL);
+            theirs.put(p.id(), NEUTRAL);
+        });
         return new Fixture(world, frame, data, draws, new StyleBook(NEUTRAL, towards, theirs), LanguagePack.of("nl"), pack);
     }
 
@@ -362,7 +362,7 @@ class ConversationPlacerTest {
         };
         ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 3, List.of()), f.draws(), spy, null);
         assertFalse(seen.isEmpty());
-        assertEquals(f.styles().personaTowards().get(other.relation()), seen.get(0));
+        assertEquals(f.styles().personaTowards().get(other.id()), seen.get(0));
         assertEquals(f.styles().contacts().get(other.id()), seen.get(1));
     }
 

@@ -37,16 +37,13 @@ public final class RRegister implements OriginRule {
         // a language without a sourced list has no street words to judge by (ADR-336)
         Set<String> street = !lang.has("register.STREET.words") ? Set.of() : lang.list("register.STREET.words").stream()
                 .map(w -> w.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
-        Map<String, Relation> relations = new HashMap<>();
-        v.people().contacts().forEach(c -> relations.put(c.id(), c.relation()));
         // a word that is also a contact's name is that person, not the street word
         Set<String> names = v.people().contacts().stream()
                 .flatMap(c -> Stream.of(NOT_A_LETTER.split(c.name().toLowerCase(Locale.ROOT))))
                 .collect(Collectors.toSet());
         StyleBook styles = story.styles();
         Stream.concat(story.conversations().stream(), story.reserve().stream()).forEach(c -> {
-            Relation relation = c.group() == null ? relations.get(c.contactIds().get(0)) : null;
-            StyleVector own = relation == null ? styles.persona() : styles.personaTowards().getOrDefault(relation, styles.persona());
+            StyleVector own = c.group() == null ? styles.personaTowards().getOrDefault(c.contactIds().get(0), styles.persona()) : styles.persona();
             if (own.register() != StyleVector.Register.FORMAL && own.register() != StyleVector.Register.NEUTRAL) {
                 return;
             }

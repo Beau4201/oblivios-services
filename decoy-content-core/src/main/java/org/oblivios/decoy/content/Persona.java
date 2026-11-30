@@ -198,7 +198,7 @@ public record Persona(PersonaInputs inputs, Gender gender, LocalDate birthDate, 
         Texting texting = p.texting() != null ? p.texting()
                 : pick(d.stream("persona.texting"), age < 30 ? new int[] {15, 45, 40} : new int[] {30, 50, 20}, Texting.values());
         boolean voice = p.voiceNotes() != null ? p.voiceNotes() : d.stream("persona.voiceNotes").nextInt(100) < (age < 35 ? 60 : 35);
-        StyleVector style = p.style() != null ? p.style() : Styles.ageBand(age, d.stream("persona.style"));
+        StyleVector style = p.style() != null ? p.style() : Styles.ageBand(age, LanguagePack.of(languages.get(0)), d.stream("persona.style"));
         List<TripAnswer> trips = p.trips() != null ? p.trips() : List.of(); // no trip is invented
 
         return new Persona(in, gender, birthDate, nationality, languages, mix, background, job, jobField, work, rel, partnerAtHome,

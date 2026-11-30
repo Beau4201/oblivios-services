@@ -510,7 +510,7 @@ public final class RuleFixtures {
             ContentPlan b = bare();
             String street = firstWord(b.persona().language(), "register.STREET.words");
             StyleBook formal = new StyleBook(b.styles().persona().withRegister(Register.FORMAL),
-                    Map.of(Relation.FRIEND, b.styles().persona().withRegister(Register.FORMAL)), Map.of());
+                    Map.of("c1", b.styles().persona().withRegister(Register.FORMAL)), Map.of());
             return planted(with(b, people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)), List.of(), List.of()), formal,
                     conversation("c1", Set.of(), true, "ok " + street)));
         });

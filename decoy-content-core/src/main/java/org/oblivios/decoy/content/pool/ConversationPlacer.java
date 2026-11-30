@@ -315,7 +315,7 @@ public final class ConversationPlacer {
         boolean fits(PoolConversation c, WorldPerson self, WorldPerson contact) {
             PoolSide a = c.sides().get(0);
             PoolSide b = c.sides().get(1);
-            StyleVector towards = styles.personaTowards().get(contact.relation());
+            StyleVector towards = styles.personaTowards().get(contact.id());
             StyleVector theirs = styles.contacts().get(contact.id());
             return towards != null && theirs != null
                     && a.age().contains(age(self)) && a.gender() == self.gender() && near(a.register(), towards.register())
@@ -364,7 +364,7 @@ public final class ConversationPlacer {
         FilledConversation accept(Pending p, WorldPerson contact) {
             FilledConversation f = p.filled();
             if (rewriter != null) {
-                f = rewriter.rewrite(f, styles.personaTowards().get(contact.relation()), List.of(styles.contacts().get(contact.id())), lang.tag());
+                f = rewriter.rewrite(f, styles.personaTowards().get(contact.id()), List.of(styles.contacts().get(contact.id())), lang.tag());
                 if (!AnnotationGate.sameFacts(p.source(), f, lang).isEmpty()) {
                     return null;
                 }

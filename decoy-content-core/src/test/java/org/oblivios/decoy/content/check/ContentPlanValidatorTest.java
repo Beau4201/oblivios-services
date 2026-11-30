@@ -438,9 +438,10 @@ class ContentPlanValidatorTest {
     }
 
     private static StyleBook towards(ContentPlan p, Relation relation, Register register) {
-        Map<Relation, StyleVector> towards = new HashMap<>();
-        p.styles().personaTowards().forEach((r, style) -> towards.put(r, style.withRegister(Register.STREET)));
-        towards.put(relation, p.styles().persona().withRegister(register));
+        Map<String, StyleVector> towards = new HashMap<>();
+        p.styles().personaTowards().forEach((id, style) -> towards.put(id, style.withRegister(Register.STREET)));
+        p.people().contacts().stream().filter(c -> c.relation() == relation)
+                .forEach(c -> towards.put(c.id(), p.styles().persona().withRegister(register)));
         return new StyleBook(p.styles().persona().withRegister(Register.STREET), towards, p.styles().contacts());
     }
 

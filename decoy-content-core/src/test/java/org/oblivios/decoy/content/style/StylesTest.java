@@ -9,8 +9,10 @@ import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.oblivios.decoy.content.Persona;
@@ -18,6 +20,7 @@ import org.oblivios.decoy.content.PersonaInputs;
 import org.oblivios.decoy.content.Seed;
 import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.country.Packs;
+import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.persona.PersonaProfile;
 import org.oblivios.decoy.content.story.MonthCount;
 import org.oblivios.decoy.content.story.Timeline;
@@ -72,20 +75,33 @@ class StylesTest {
     @Test
     void personaWritesMoreFormallyToParentsThanToFriends() {
         for (Register r : List.of(Register.NEUTRAL, Register.CASUAL, Register.STREET)) {
-            StyleBook book = setup(2, b -> b.style(style(r))).book();
-            assertTrue(book.personaTowards().get(Relation.PARENT).register().ordinal()
-                    < book.personaTowards().get(Relation.FRIEND).register().ordinal(), r.name());
+            Setup s = setup(2, b -> b.style(style(r)));
+            Register parent = towards(s, Relation.PARENT);
+            Register friend = towards(s, Relation.FRIEND);
+            assertTrue(parent.ordinal() < friend.ordinal(), r.name());
         }
+    }
+
+    /** The register the persona writes in to the first contact of the relation. */
+    private static Register towards(Setup s, Relation r) {
+        Contact c = s.people().contacts().stream().filter(x -> x.relation() == r).findFirst()
+                .orElseThrow(() -> new AssertionError("the setup has no contact that is a " + r));
+        return s.book().personaTowards().get(c.id()).register();
     }
 
     @Test
     void streetRegisterNeverTowardsAParent() {
-        StyleBook book = setup(3, b -> b.style(style(Register.STREET))).book();
-        for (Relation r : List.of(Relation.PARENT, Relation.STEP_PARENT, Relation.GRANDPARENT, Relation.IN_LAW, Relation.COLLEAGUE,
-                Relation.MANAGER, Relation.TEACHER, Relation.LANDLORD)) {
-            assertNotEquals(Register.STREET, book.personaTowards().get(r).register(), r.name());
+        Setup s = setup(3, b -> b.style(style(Register.STREET)));
+        boolean seen = false;
+        for (Contact c : s.people().contacts()) {
+            if (List.of(Relation.PARENT, Relation.STEP_PARENT, Relation.GRANDPARENT, Relation.IN_LAW, Relation.COLLEAGUE,
+                    Relation.MANAGER, Relation.TEACHER, Relation.LANDLORD).contains(c.relation())) {
+                assertNotEquals(Register.STREET, s.book().personaTowards().get(c.id()).register(), c.relation().name());
+                seen = true;
+            }
         }
-        assertEquals(Register.STREET, book.personaTowards().get(Relation.FRIEND).register());
+        assertTrue(seen);
+        assertEquals(Register.STREET, towards(s, Relation.FRIEND));
     }
 
     @Test
@@ -143,25 +159,75 @@ class StylesTest {
     }
 
     @Test
-    void everyContactHasAStyle() {
+    void eachPersonHasOneStyle() {
         Setup s = setup(6, b -> b);
-        assertEquals(s.people().contacts().size(), s.book().contacts().size());
-        for (Relation r : Relation.values()) {
-            assertTrue(s.book().personaTowards().containsKey(r), r.name());
+        Set<String> ids = new HashSet<>();
+        s.people().contacts().forEach(c -> ids.add(c.id()));
+        assertEquals(ids, s.book().contacts().keySet(), "a contact has no style of its own, or a style has no contact");
+        assertEquals(ids, s.book().personaTowards().keySet(), "the persona has no one style towards each contact");
+    }
+
+    @Test
+    void aPairSharesItsEmoji() {
+        Setup s = setup(4, b -> b);
+        for (Contact c : s.people().contacts()) {
+            double expected = (s.book().persona().emojiRate() + s.book().contacts().get(c.id()).emojiRate()) / 2;
+            assertEquals(expected, s.book().personaTowards().get(c.id()).emojiRate(), 1e-9, c.id());
+        }
+    }
+
+    /** The value of a field of a band in the data of the language. */
+    private static double data(LanguagePack lang, String band, String field) {
+        return Double.parseDouble(lang.text("style.band." + band + "." + field));
+    }
+
+    @Test
+    void bandValuesFollowTheMeasuredChats() {
+        LanguagePack lang = LanguagePack.of("nl");
+        int writers = 8000;
+        for (String band : lang.list("style.bands")) {
+            String[] range = band.split("-");
+            int age = (Integer.parseInt(range[0]) + Integer.parseInt(range[1])) / 2;
+            var r = org.oblivios.decoy.content.Draws.of(Seed.of(1, 1)).stream("band." + band);
+            int lower = 0;
+            int none = 0;
+            int full = 0;
+            int shortLength = 0;
+            double emoji = 0;
+            double typo = 0;
+            double burst = 0;
+            for (int i = 0; i < writers; i++) {
+                StyleVector v = Styles.ageBand(age, lang, r);
+                lower += v.caps() == Caps.LOWER ? 1 : 0;
+                none += v.punctuation() == Punctuation.NONE ? 1 : 0;
+                full += v.punctuation() == Punctuation.FULL ? 1 : 0;
+                shortLength += v.length() == Length.SHORT ? 1 : 0;
+                emoji += v.emojiRate();
+                typo += v.typoRate();
+                burst += v.burst();
+            }
+            assertEquals(data(lang, band, "lower"), (double) lower / writers, 0.02, band + " lower case");
+            assertEquals(data(lang, band, "punct-none"), (double) none / writers, 0.02, band + " no end mark");
+            assertEquals(data(lang, band, "punct-full"), (double) full / writers, 0.02, band + " full stop");
+            assertEquals(data(lang, band, "short"), (double) shortLength / writers, 0.02, band + " short messages");
+            assertEquals(data(lang, band, "emoji"), emoji / writers, 0.01, band + " emoji");
+            assertEquals(data(lang, band, "typo"), typo / writers, 0.005, band + " slips");
+            double expectedBurst = 0;
+            for (int n = 1; n <= 4; n++) {
+                expectedBurst += n * data(lang, band, "burst-" + n);
+            }
+            assertEquals(expectedBurst, burst / writers, 0.05, band + " messages per turn");
         }
     }
 
     @Test
-    void ageBandStaysNearItsCentre() {
-        var r = org.oblivios.decoy.content.Draws.of(Seed.of(1, 1)).stream("band");
-        for (int i = 0; i < 2000; i++) {
-            StyleVector young = Styles.ageBand(20, r);
-            assertNotEquals(Register.STREET, young.register());
-            assertTrue(young.emojiRate() >= 0.3 * 0.7 - 1e-9 && young.emojiRate() <= 0.3 * 1.3 + 1e-9);
-            assertTrue(young.burst() >= 2 && young.burst() <= 4);
-            StyleVector old = Styles.ageBand(70, r);
-            assertTrue(old.register() == Register.NEUTRAL || old.register() == Register.FORMAL || old.register() == Register.CASUAL);
-            assertTrue(old.typoRate() <= 0.03 * 1.3 + 1e-9);
+    void aWriterNeverComesOutOfTheStreetBand() {
+        LanguagePack lang = LanguagePack.of("nl");
+        var r = org.oblivios.decoy.content.Draws.of(Seed.of(1, 2)).stream("band");
+        for (int age : List.of(11, 20, 40, 70)) {
+            for (int i = 0; i < 2000; i++) {
+                assertNotEquals(Register.STREET, Styles.ageBand(age, lang, r).register());
+            }
         }
     }
 

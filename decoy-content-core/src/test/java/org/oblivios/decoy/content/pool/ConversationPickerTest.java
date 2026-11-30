@@ -130,7 +130,7 @@ class ConversationPickerTest {
         RandomGenerator r = Seed.of(prefix.hashCode(), count).stream("fit");
         List<PoolConversation> out = new ArrayList<>();
         for (int i = 0; i < count; i++) {
-            List<PoolSide> sides = List.of(TestPool.personaSide(s.persona(), s.styles().personaTowards().get(c.relation()).register()),
+            List<PoolSide> sides = List.of(TestPool.personaSide(s.persona(), s.styles().personaTowards().get(c.id()).register()),
                     TestPool.sideFor('B', c, s.styles().contacts().get(c.id()), YEAR));
             PoolConversation base = TestPool.conversation(prefix + i, "nl", null, sides, requires, topics, false, r);
             out.add(withText(base, 3, text));
@@ -208,7 +208,7 @@ class ConversationPickerTest {
                     assertTrue(a.age().contains(s.persona().age()) && b.age().contains(YEAR - c.birthYear()));
                     assertEquals(s.persona().gender(), a.gender());
                     assertEquals(c.gender(), b.gender());
-                    Register towards = s.styles().personaTowards().get(c.relation()).register();
+                    Register towards = s.styles().personaTowards().get(c.id()).register();
                     assertTrue(Math.abs(a.register().ordinal() - towards.ordinal()) <= 1);
                     assertTrue(Math.abs(b.register().ordinal() - s.styles().contacts().get(c.id()).register().ordinal()) <= 1);
                     checked++;

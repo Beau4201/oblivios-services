@@ -33,7 +33,7 @@ class TyposTest {
     }
 
     private static StyleBook book(double persona, double contact) {
-        return new StyleBook(style(persona), Map.of(Relation.FRIEND, style(persona)), Map.of("c1", style(contact)));
+        return new StyleBook(style(persona), Map.of("c1", style(persona)), Map.of("c1", style(contact)));
     }
 
     /** {@code n} messages that alternate between the persona and the contact {@code c1}, each with the text given. */
