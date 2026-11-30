@@ -1201,7 +1201,7 @@ mod tests {
             (vec![cls(9999, 10005, Kind::Tor)], ErrorCode::BadValue),
             (vec![cls(10010, 10009, Kind::Tor)], ErrorCode::BadValue),
             (vec![cls(10000, 10010, Kind::Tor), cls(10010, 10020, Kind::Masked)], ErrorCode::BadValue),
-            ((0..257u32).map(|i| cls(10000 + 2 * i, 10000 + 2 * i, Kind::Tor)).collect(), ErrorCode::TooMany),
+            ((0..crate::control::MAX_CLASSES as u32 + 1).map(|i| cls(10000 + 2 * i, 10000 + 2 * i, Kind::Tor)).collect(), ErrorCode::TooMany),
         ];
         for (classes, code) in bad {
             let r = c.handle(ToDaemon::SetPolicy { seq: 9, classes });

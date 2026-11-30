@@ -382,8 +382,8 @@ pub(crate) mod tests {
         apply(&mut k, &plan_of(vec![r(10000, 10230)], vec![], None)).unwrap();
         k.sent.clear();
         let out = apply(&mut k, &plan_of(vec![r(10000, 10099)], vec![], None)).unwrap();
-        assert_eq!(out.added, 6, "the six rules of the new range");
-        assert_eq!(out.removed, 6, "the six rules of the old range");
+        assert_eq!(out.added, 12, "the twelve rules of the new range (host and SDK sandbox)");
+        assert_eq!(out.removed, 12, "the twelve rules of the old range (host and SDK sandbox)");
         let first_del = k.sent.iter().position(|x| *x == nl::RTM_DELRULE).unwrap();
         let last_add = k.sent.iter().rposition(|x| *x == nl::RTM_NEWRULE).unwrap();
         assert!(last_add < first_del, "every addition comes before the first removal: {:?}", k.sent);
@@ -446,7 +446,7 @@ pub(crate) mod tests {
         let mut k = FakeKernel::default();
         k.fail_with = Some((nl::RTM_NEWRULE, EEXIST));
         let out = apply(&mut k, &plan_of(vec![r(10000, 10230)], vec![], None)).unwrap();
-        assert_eq!(out.added, 6);
+        assert_eq!(out.added, 12);
         let mut k = FakeKernel::default();
         k.rules.push(outside(13555));
         k.fail_with = Some((nl::RTM_DELRULE, ENOENT));
@@ -543,7 +543,7 @@ pub(crate) mod tests {
         apply(&mut k, &plan_of(vec![r(10000, 10230)], vec![r(10231, 10231)], Some(9))).unwrap();
         k.rules.push(outside(16000));
         let out = clear(&mut k).unwrap();
-        assert_eq!(out.removed, 6 + 8);
+        assert_eq!(out.removed, 12 + 14, "host and SDK sandbox ranges of steer and guard");
         assert_eq!(k.rules, vec![outside(16000)]);
         assert!(k.routes.is_empty());
         let again = clear(&mut k).unwrap();
@@ -557,7 +557,7 @@ pub(crate) mod tests {
         // Somebody removed each rule between the read and the delete: ENOENT for every deletion.
         k.fail_with = Some((nl::RTM_DELRULE, ENOENT));
         let out = clear(&mut k).unwrap();
-        assert_eq!(out.removed, 6);
+        assert_eq!(out.removed, 12);
     }
 
     #[test]

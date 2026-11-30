@@ -142,7 +142,7 @@ mod tests {
             (spec(vec![r(1000, 2000)]), ErrorCode::BadValue),
             (spec(vec![r(10000, 10010), r(10005, 10020)]), ErrorCode::BadValue),
             (RouteSpec { oem_netid: Some(0), ..spec(vec![]) }, ErrorCode::BadValue),
-            (spec((0..129u32).map(|i| r(10000 + 2 * i, 10000 + 2 * i)).collect()), ErrorCode::TooMany),
+            (spec((0..crate::routes::spec::MAX_RANGES as u32 + 1).map(|i| r(10000 + 2 * i, 10000 + 2 * i)).collect()), ErrorCode::TooMany),
         ];
         for (s, code) in cases {
             assert_eq!(h.handle(RouteMsg::Apply { seq: 9, spec: s }), HelperReply::one(RouteReply::Error { seq: 9, code }));

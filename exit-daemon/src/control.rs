@@ -707,7 +707,7 @@ mod tests {
 
     #[test]
     fn a_class_kind_outside_the_three_is_refused() {
-        let entry = |k: u8| frm(0x07, &[1, 1, 0, 0, 0x27, 0x10, 0, 0, 0x27, 0x10, k]);
+        let entry = |k: u8| frm(0x07, &[1, 0, 1, 0, 0, 0x27, 0x10, 0, 0, 0x27, 0x10, k]);
         for bad in [0u8, 4, 255] {
             assert_eq!(decode_to_daemon(&entry(bad)), Err(DecodeError::BadValue), "kind {bad}");
         }

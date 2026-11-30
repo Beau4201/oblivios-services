@@ -566,6 +566,8 @@ mod tests {
                 let s = RouteSpec { iface: iface.into(), steer, tor_guard, oem_netid };
                 let Ok(ops) = plan(&s) else { continue };
                 accepted += 1;
+                // The helper also writes the SDK sandbox twin of every ordinary app range (audit H4): those are declared too.
+                let (steer_x, guard_x) = (expand_with_sandboxes(&s.steer), expand_with_sandboxes(&s.tor_guard));
                 for op in &ops {
                     match op {
                         RuleOp::AddrAdd { iface, .. } | RuleOp::LinkUp { iface } | RuleOp::RouteDefault { iface, .. } => {
@@ -581,7 +583,7 @@ mod tests {
                             match x.uids {
                                 Some(u) => {
                                     assert!(u.start >= FIRST_APP_UID && u.start <= u.end && u.end <= LAST_UID, "seed {seed}: {x:?}");
-                                    let declared = s.steer.iter().chain(s.tor_guard.iter()).any(|d| *d == u);
+                                    let declared = steer_x.iter().chain(guard_x.iter()).any(|d| *d == u);
                                     assert!(declared, "seed {seed}: a rule for a uid range nobody asked for: {x:?}");
                                 }
                                 None => assert_eq!(x.action, Action::Nop, "seed {seed}: a rule with no uid must be the anchor: {x:?}"),
@@ -596,8 +598,8 @@ mod tests {
                             }
                             // A steered uid is never also guarded.
                             if let Some(u) = x.uids {
-                                let in_steer = s.steer.contains(&u);
-                                let in_guard = s.tor_guard.contains(&u);
+                                let in_steer = steer_x.contains(&u);
+                                let in_guard = guard_x.contains(&u);
                                 assert!(in_steer != in_guard, "seed {seed}: {x:?}");
                             }
                         }

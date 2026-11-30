@@ -188,14 +188,23 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).into_owned()
     }
 
-    /// The same operations with the uid ranges replaced by 0-0, the one uid that exists in the namespace.
+    /// The same operations with the uid ranges replaced by 0-0, the one uid that exists in the namespace. A host range and its
+    /// SDK sandbox twin (audit H4) both become 0-0, so the rules that are then equal are listed once: the kernel holds one.
     fn as_uid_zero(ops: Vec<RuleOp>) -> Vec<RuleOp> {
-        ops.into_iter()
-            .map(|op| match op {
+        let mut out: Vec<RuleOp> = Vec::new();
+        for op in ops {
+            let op = match op {
                 RuleOp::RuleAdd(r) => RuleOp::RuleAdd(Rule { uids: r.uids.map(|_| UidRange { start: 0, end: 0 }), ..r }),
                 other => other,
-            })
-            .collect()
+            };
+            if let RuleOp::RuleAdd(r) = &op {
+                if out.iter().any(|o| matches!(o, RuleOp::RuleAdd(x) if x == r)) {
+                    continue;
+                }
+            }
+            out.push(op);
+        }
+        out
     }
 
     fn spec(netid: Option<u32>) -> RouteSpec {
