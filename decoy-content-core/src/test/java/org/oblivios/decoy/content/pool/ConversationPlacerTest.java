@@ -29,6 +29,8 @@ import org.oblivios.decoy.content.chronicle.ChronicleBuilder;
 import org.oblivios.decoy.content.chronicle.DayKind;
 import org.oblivios.decoy.content.chronicle.Event;
 import org.oblivios.decoy.content.chronicle.EventKind;
+import org.oblivios.decoy.content.chronicle.Trace;
+import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.country.Packs;
 import org.oblivios.decoy.content.data.DataSet;
@@ -324,7 +326,7 @@ class ConversationPlacerTest {
             out.add(new org.oblivios.decoy.content.surface.SmsMessage(m.at(), m.sent(), m.incoming(), change.apply(m.body()), m.read(),
                     m.from(), m.status(), m.mediaKey(), m.origin()));
         }
-        return new FilledConversation(c.poolId(), c.situation(), c.group(), c.contactIds(), c.requires(), out, true);
+        return c.with(out, true);
     }
 
     @Test
@@ -397,6 +399,93 @@ class ConversationPlacerTest {
         int places = placed.unfilled().stream().filter(u -> u.startsWith(other.id() + " "))
                 .mapToInt(u -> Integer.parseInt(u.replaceAll(".* of (\\d+) places filled", "$1"))).sum();
         assertTrue(calls[0] <= 4 * places, calls[0] + " calls for " + places + " places");
+    }
+
+    private static final EventNote PHOTO_EVENT = new EventNote(1, "e1", EventKind.MEETUP, List.of("B"), 'A', null, 0, LocalTime.of(12, 0),
+            LocalTime.of(13, 0), Set.of(Trace.PHOTO));
+
+    @Test
+    void photoMarkerBecomesAnMms() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        List<Annotation> notes = List.of(new MediaNote(1, MediaNote.Kind.PHOTO, 'A', "e1"), PHOTO_EVENT, new MediaNote(3, MediaNote.Kind.STICKER, 'A', null));
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyWith(f, other, 12, List.of("tok [photo]", "tok", "[sticker]"), notes), f.draws());
+        assertFalse(placed.conversations().isEmpty(), "nothing was placed, so nothing was checked");
+        for (FilledConversation c : placed.conversations()) {
+            String event = "conv:" + c.poolId() + ":e1";
+            assertEquals("tok", c.messages().get(0).body());
+            assertEquals(event, c.messages().get(0).mediaKey());
+            assertTrue(placed.events().stream().anyMatch(e -> e.id().equals(event)), "the picture belongs to no event of the chronicle");
+            assertEquals("tok", c.messages().get(1).body());
+            assertEquals(null, c.messages().get(1).mediaKey());
+            assertEquals("", c.messages().get(2).body(), "a sticker alone leaves an empty body");
+            assertEquals("sticker:" + c.poolId() + ":3", c.messages().get(2).mediaKey());
+        }
+    }
+
+    @Test
+    void theRewriteAndTheJudgeStillSeeTheMarker() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        List<Annotation> notes = List.of(new MediaNote(1, MediaNote.Kind.PHOTO, 'A', "e1"), PHOTO_EVENT);
+        List<String> judged = new ArrayList<>();
+        WorldJudge spy = (c, self, others) -> {
+            judged.add(c.messages().get(0).body());
+            return new Judge.Verdict(true, "");
+        };
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyWith(f, other, 6, List.of("tok [photo]", "tok", "tok"), notes), f.draws(), (c, owner, others, language) -> withBodies(c, b -> b), spy);
+        assertFalse(placed.conversations().isEmpty());
+        assertTrue(judged.stream().allMatch(b -> b.equals("tok [photo]")), judged.toString());
+    }
+
+    @Test
+    void aLinkIsNeverPlaced() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyWith(f, other, 6, List.of("tok [link]", "tok", "tok"), List.of(new MediaNote(1, MediaNote.Kind.LINK, 'A', null))), f.draws());
+        assertTrue(placed.conversations().isEmpty(), "a link was placed with no address to show");
+    }
+
+    @Test
+    void aLastingChangeIsNeverPlaced() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyWith(f, other, 6, List.of("tok", "tok", "tok"), List.of(new ChangeNote(1, "MOVE", "A"))), f.draws());
+        assertTrue(placed.conversations().isEmpty(), "a change of life was placed that the chronicle does not hold");
+    }
+
+    @Test
+    void aPlacedConversationRecordsItsStartDayEventsAndOrigin() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 8, List.of(PHOTO_EVENT)), f.draws());
+        assertFalse(placed.conversations().isEmpty(), "nothing was placed, so nothing was checked");
+        for (FilledConversation c : placed.conversations()) {
+            assertEquals(startDay(f, c.messages().get(0), 0), c.startDay());
+            assertEquals(List.of("conv:" + c.poolId() + ":e1"), c.eventIds());
+            assertEquals(Origin.world(other.id()), c.origin());
+        }
+    }
+
+    @Test
+    void theCastRecordsWhoHoldsEachRole() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        WorldPerson holder = f.world().people().stream().filter(p -> !p.id().equals(other.id()) && roleOf(p.relation()) != null
+                && roleOf(p.relation()) != Role.OWN_CHILD).findFirst().orElseThrow(() -> new AssertionError("the world has no other person with a role"));
+        Role role = roleOf(holder.relation());
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyWith(f, other, 6, List.of("tok {NAME_OTHER}", "tok", "tok"), List.of(new RoleNote(1, Slot.NAME_OTHER, role))), f.draws());
+        assertFalse(placed.conversations().isEmpty(), "nothing was placed, so nothing was checked");
+        for (FilledConversation c : placed.conversations()) {
+            assertEquals(Set.of(role), c.cast().keySet());
+            WorldPerson named = f.world().person(c.cast().get(role)).orElseThrow();
+            assertTrue(ConversationPlacer.holds(role, named), named.id() + " does not hold " + role);
+        }
     }
 
     @Test

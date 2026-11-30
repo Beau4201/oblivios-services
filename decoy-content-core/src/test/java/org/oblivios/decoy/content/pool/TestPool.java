@@ -26,7 +26,7 @@ public final class TestPool {
     public static final class IdentityRewriter implements Rewriter {
         @Override
         public FilledConversation rewrite(FilledConversation c, StyleVector owner, List<StyleVector> others, String language) {
-            return new FilledConversation(c.poolId(), c.situation(), c.group(), c.contactIds(), c.requires(), c.messages(), true);
+            return c.with(c.messages(), true);
         }
     }
 

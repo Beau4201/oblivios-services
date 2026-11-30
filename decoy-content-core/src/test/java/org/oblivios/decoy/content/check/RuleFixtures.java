@@ -502,6 +502,15 @@ public final class RuleFixtures {
             return planted(with(bare(p), conversation("c1", Set.of(Fact.CAR), true, "hello")));
         });
         CASES.put("R-UNREWRITTEN", () -> planted(with(bare(), conversation("c1", Set.of(), false, "hello"))));
+        // a friend named as the persona's own child
+        CASES.put("F-ROLE", () -> {
+            World b = base().world();
+            FilledConversation c = conversation("p1", Set.of(), true, "hello");
+            FilledConversation asChild = new FilledConversation(c.poolId(), c.situation(), null, c.contactIds(), c.requires(), c.messages(), true,
+                    null, List.of(), null, Map.of(org.oblivios.decoy.content.pool.Role.OWN_CHILD, "p1"));
+            WorldPerson friend = person("p1", Relation.FRIEND, given(Gender.FEMALE), "Example", Gender.FEMALE, "x");
+            return planted(with(bare(), new World(b.self(), List.of(friend), b.pets(), b.places(), b.choices(), b.habits()), asChild));
+        });
         CASES.put("R-FUTURE", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)),
                 List.of(RuleFixtures.call(number(1), NOW.plus(Duration.ofDays(1)), 5, CallType.INCOMING)), List.of()))));
         CASES.put("R-SLOT", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)), List.of(),

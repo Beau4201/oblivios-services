@@ -24,6 +24,7 @@ import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.chronicle.DayKind;
 import org.oblivios.decoy.content.chronicle.Event;
 import org.oblivios.decoy.content.chronicle.EventKind;
+import org.oblivios.decoy.content.chronicle.Trace;
 import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.origin.Origin;
@@ -50,6 +51,9 @@ import org.oblivios.decoy.content.world.WorldPlace;
  */
 public final class ConversationPlacer {
     private static final Pattern SLOT = Pattern.compile("\\{([A-Z_]+)}");
+    /** The markers that become the picture of an MMS, and {@code [link]}, which has no source and is never placed. */
+    private static final Pattern MEDIA_MARKER = Pattern.compile("\\[(?:photo|video|sticker|link|voice[^\\]]*)]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PICTURE_MARKER = Pattern.compile("\\s*\\[(?:photo|video|sticker|voice[^\\]]*)]\\s*", Pattern.CASE_INSENSITIVE);
     /** The slots the placer fills; {@code CLUB} is not among them, since no club data exists. */
     private static final Set<String> FILLED = Set.of("NAME_A", "NAME_B", "NAME_OTHER", "PLACE_CAFE", "PLACE_SHOP", "SUPERMARKET", "CITY", "DAY",
             "TIME", "AMOUNT");
@@ -98,7 +102,7 @@ public final class ConversationPlacer {
     }
 
     /** Whether the person holds the role to the persona. */
-    static boolean holds(Role role, WorldPerson p) {
+    public static boolean holds(Role role, WorldPerson p) {
         Relation r = p.relation();
         return switch (role) {
             case OWN_CHILD -> r == Relation.CHILD;
@@ -238,9 +242,55 @@ public final class ConversationPlacer {
                     return false; // shortcut: the amount of a pack has whole units only, add decimals with the formats of the pack
                 } else if (a instanceof EventNote e && !e.who().stream().allMatch(s -> s.equals("A") || s.equals("B") || role(s) != null && role(s) != Role.PET)) {
                     return false;
+                } else if (a instanceof ChangeNote) {
+                    return false; // shortcut: no lasting change is in the chronicle (ruling 94), so no talk of one is placed; add it with a CHANGE event
+                }
+            }
+            for (int n = 1; n <= c.messages().size(); n++) {
+                Matcher marker = MEDIA_MARKER.matcher(c.messages().get(n - 1).text());
+                while (marker.find()) {
+                    if (mediaKey(c, n, marker.group()) == null) {
+                        return false;
+                    }
                 }
             }
             return others.size() <= 1;
+        }
+
+        /**
+         * The key of the picture, video, voice message or sticker that the marker stands for in message {@code n}: the
+         * chronicle event that leaves it, or for a sticker the message itself. Null where none can be named, which is
+         * every {@code [link]}: no source of addresses is read for a message yet.
+         */
+        static String mediaKey(PoolConversation c, int n, String marker) {
+            String lower = marker.toLowerCase(java.util.Locale.ROOT);
+            MediaNote.Kind kind = lower.equals("[photo]") ? MediaNote.Kind.PHOTO : lower.equals("[video]") ? MediaNote.Kind.VIDEO
+                    : lower.startsWith("[voice") ? MediaNote.Kind.AUDIO : lower.equals("[sticker]") ? MediaNote.Kind.STICKER : null;
+            if (kind == null) {
+                return null;
+            }
+            if (kind == MediaNote.Kind.STICKER) {
+                return "sticker:" + c.id() + ":" + n;
+            }
+            for (Annotation a : c.annotations()) {
+                if (a.message() == n && a instanceof MediaNote m && m.kind() == kind) {
+                    return eventKey(c, m.event());
+                }
+            }
+            if (kind == MediaNote.Kind.PHOTO) { // the gate also takes an event of the message that leaves a photograph
+                for (Annotation a : c.annotations()) {
+                    if (a.message() == n && a instanceof EventNote e && e.at() != null && e.leaves().contains(Trace.PHOTO)) {
+                        return eventKey(c, e.id());
+                    }
+                }
+            }
+            return null;
+        }
+
+        /** The chronicle id of the event of the note, null when the note places no event (it has no clock time). */
+        static String eventKey(PoolConversation c, String id) {
+            return c.annotations().stream().anyMatch(a -> a instanceof EventNote e && e.id().equals(id) && e.at() != null)
+                    ? "conv:" + c.id() + ":" + id : null;
         }
 
         static Role role(String name) {
@@ -354,7 +404,27 @@ public final class ConversationPlacer {
                 return null;
             }
             LocalDate start = starts.get(draws.stream("start." + c.id()).nextInt(starts.size()));
-            return new Pending(c, fill(c, contact, cast, start), eventsOf(c, contact, cast, start));
+            List<Event> events = eventsOf(c, contact, cast, start);
+            return new Pending(c, fill(c, contact, cast, start, events), events);
+        }
+
+        /**
+         * A message that holds a picture, video, voice message or sticker marker becomes an MMS: the marker leaves the body,
+         * which may stay empty, and {@code mediaKey} names the event or message the picture belongs to. This runs after
+         * the rewrite and the judge, which read the marker. shortcut: one key per message, the first marker's.
+         */
+        FilledConversation withMedia(PoolConversation c, FilledConversation f) {
+            List<SmsMessage> out = new ArrayList<>(f.messages());
+            for (int i = 0; i < out.size(); i++) {
+                SmsMessage m = out.get(i);
+                Matcher marker = MEDIA_MARKER.matcher(m.body());
+                if (marker.find()) {
+                    String body = PICTURE_MARKER.matcher(m.body()).replaceAll(" ").trim();
+                    out.set(i, new SmsMessage(m.at(), m.sent(), m.incoming(), body, m.read(), m.from(), m.status(),
+                            mediaKey(c, i + 1, marker.group()), m.origin()));
+                }
+            }
+            return f.with(out, f.rewritten());
         }
 
         /**
@@ -369,7 +439,7 @@ public final class ConversationPlacer {
                     return null;
                 }
             }
-            return judge == null || judge.judge(f, world.self(), List.of(contact)).ok() ? f : null;
+            return judge == null || judge.judge(f, world.self(), List.of(contact)).ok() ? withMedia(p.source(), f) : null;
         }
 
         boolean overlaps(List<FilledConversation> thread, LocalDate start, int lastDay) {
@@ -446,7 +516,7 @@ public final class ConversationPlacer {
             return out;
         }
 
-        FilledConversation fill(PoolConversation c, WorldPerson contact, Cast cast, LocalDate start) {
+        FilledConversation fill(PoolConversation c, WorldPerson contact, Cast cast, LocalDate start, List<Event> events) {
             RandomGenerator delays = draws.stream("sent." + c.id());
             WorldPerson self = world.self();
             String back = contact.addressesPersonaAs() == null || contact.addressesPersonaAs().isBlank() ? given(self)
@@ -468,7 +538,10 @@ public final class ConversationPlacer {
                 out.add(new SmsMessage(at, sent, incoming, sb.toString(), true, null,
                         incoming ? SmsMessage.MessageStatus.RECEIVED : SmsMessage.MessageStatus.SENT, null, Origin.world(contact.id())));
             }
-            return new FilledConversation(c.id(), c.situation(), c.group(), List.of(contact.id()), c.requires(), out, false);
+            Map<Role, String> holders = new EnumMap<>(Role.class);
+            cast.holders().forEach((role, person) -> holders.put(role, person.id()));
+            return new FilledConversation(c.id(), c.situation(), c.group(), List.of(contact.id()), c.requires(), out, false, start,
+                    events.stream().map(Event::id).toList(), Origin.world(contact.id()), holders);
         }
 
         /** The text of one slot in message {@code n}: a name as its writer's side would write it, a time as its note says. */

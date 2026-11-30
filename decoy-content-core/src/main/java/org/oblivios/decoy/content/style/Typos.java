@@ -66,7 +66,7 @@ public final class Typos {
                 out.add(with(m, "*" + fix, CORRECTION_SECONDS_FROM + r.nextInt(CORRECTION_SECONDS_TO - CORRECTION_SECONDS_FROM + 1)));
             }
         }
-        return new FilledConversation(c.poolId(), c.situation(), c.group(), c.contactIds(), c.requires(), out, c.rewritten());
+        return c.with(out, c.rewritten());
     }
 
     private static SmsMessage with(SmsMessage m, String body, int later) {
