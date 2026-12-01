@@ -119,6 +119,25 @@ class ContentPlannerPlacementTest {
         assertTrue(corrections > 0, "no thread of six plans holds a correction, so no slip was made");
     }
 
+    /** The messages of the threads are no share of `G-CLOCK` (more than 5 percent of the logged instants on an exact minute). */
+    @Test
+    void theMessagesOfAPlanAreOnNoExactMinuteInExcess() {
+        long exact = 0;
+        long total = 0;
+        for (int s = 30; s < 36; s++) {
+            ContentPlan plan = PlanHarness.build(Profiles.full(), Seed.of(s, s), TestPool.random(30_000, Seed.of(17, 17)), TestBundles.all(),
+                    PlanHarness.NOW);
+            for (SmsThread t : plan.people().threads()) {
+                for (var m : t.messages()) {
+                    total++;
+                    exact += m.at().getEpochSecond() % 60 == 0 && m.at().getNano() == 0 ? 1 : 0;
+                }
+            }
+        }
+        assertTrue(total > 0, "no message, so nothing was checked");
+        assertTrue(exact * 100 <= total * 5, exact + " of " + total + " thread messages are on an exact minute");
+    }
+
     @Test
     void rollForwardSaysOnlyWhatTheReserveHolds() {
         ContentPlan plan = PlanHarness.build(Profiles.full(), Seed.of(13, 13), TestPool.random(30_000, Seed.of(17, 17)), TestBundles.all(),
