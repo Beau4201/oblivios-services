@@ -17,6 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.oblivios.decoy.content.Seed;
 import org.oblivios.decoy.content.check.Checks;
 import org.oblivios.decoy.content.check.ContentPlanValidator;
+import org.oblivios.decoy.content.check.PhoneViews;
+import org.oblivios.decoy.content.persona.PersonaProfile;
+import org.oblivios.decoy.content.plan.ContentPlan;
 import org.oblivios.decoy.content.harness.PlanHarness.Config;
 import org.oblivios.decoy.content.harness.PlanHarness.Report;
 import org.oblivios.decoy.content.pool.PoolConversation;
@@ -141,6 +144,80 @@ public class HarnessTest {
         assertEquals(r.places(), sum);
         assertEquals(lines.subList(header + 1, lines.size()).stream().map(l -> Integer.parseInt(l.split("\t")[7])).sorted(java.util.Comparator.reverseOrder()).toList(),
                 lines.subList(header + 1, lines.size()).stream().map(l -> Integer.parseInt(l.split("\t")[7])).toList(), "the most missing first");
+    }
+
+    /** The first plan of the classes that builds, with the answers it was built from (a class can be refused). */
+    private static Object[] firstPlan(Config c) {
+        int year = c.now().atZone(java.time.ZoneOffset.UTC).getYear();
+        for (int n = 0; n < c.seeds(); n++) {
+            PersonaProfile answers = PlanHarness.profile(c, n, year);
+            try {
+                return new Object[] {PlanHarness.build(answers, PlanHarness.seed(n), POOL, c.bundles(), c.now()), answers};
+            } catch (IllegalArgumentException refused) {
+                // the next class
+            }
+        }
+        throw new AssertionError("no plan was built");
+    }
+
+    @Test
+    void renderHoldsEveryStore() {
+        Object[] built = firstPlan(new Config(PersonaClass.all("nl", "NL"), 8, POOL, PlanHarness.NOW, false));
+        PhoneViews v = PhoneViews.of((ContentPlan) built[0]);
+        PersonaProfile answers = (PersonaProfile) built[1];
+        String text = PhoneRenderer.render(v, answers);
+        assertTrue(text.startsWith("# Setup answers\n"), "the setup answers come first");
+        assertTrue(text.contains("Sanne"), "the given name is a setup answer");
+        int at = -1;
+        for (String store : PhoneRenderer.STORES) {
+            int next = text.indexOf("\n## " + store + "\n");
+            assertTrue(next > at, store + ": missing or out of order");
+            at = next;
+        }
+        // one line per item, and a reader's line is never split by a value that holds a line break
+        assertEquals(v.items().size(), text.lines().filter(l -> l.stripLeading().startsWith("- ")).count());
+        assertTrue(text.contains(v.people().contacts().get(0).label()), "a contact is missing");
+        assertEquals(text, PhoneRenderer.render(v, answers), "the same views are rendered the same");
+    }
+
+    /** What the examiner may read is the phone; where a fact came from is the story. */
+    @Test
+    void renderLeavesTheStoryOut() {
+        Object[] built = firstPlan(new Config(PersonaClass.all("nl", "NL"), 8, POOL, PlanHarness.NOW, false));
+        ContentPlan plan = (ContentPlan) built[0];
+        String text = PhoneRenderer.render(PhoneViews.of(plan), (PersonaProfile) built[1]);
+        assertFalse(text.contains("origin="), "an origin is shown");
+    }
+
+    record Sample(String kind, int n, String note) {}
+
+    @Test
+    void aValueThatIsTheSameOnEveryItemIsWrittenOnce() {
+        List<String> lines = PhoneRenderer.storeLines(List.of(new Sample("A", 1, "x\ny"), new Sample("A", 2, null), new Sample("A", 3, "x\ny")));
+        assertEquals("(the same on every item: kind=\"A\")", lines.get(0));
+        assertEquals(List.of("- Sample n=1 note=\"x\\ny\"", "- Sample n=2", "- Sample n=3 note=\"x\\ny\""), lines.subList(1, 4));
+        // a note that is missing on one item is not the same on every item; two items are too few to compare
+        assertEquals(List.of("- Sample kind=\"A\" n=1", "- Sample kind=\"A\" n=2"),
+                PhoneRenderer.storeLines(List.of(new Sample("A", 1, null), new Sample("A", 2, null))));
+    }
+
+    record Stamped(java.time.Instant at, int n) {}
+
+    @Test
+    void aLargeStoreIsSummarisedByMonthAndByHour() {
+        List<Stamped> items = new java.util.ArrayList<>();
+        for (int i = 0; i < 100; i++) { // 23:30Z on 31 January is 00:30 in Amsterdam on 1 February; 10:00Z in June is 12:00
+            items.add(new Stamped(i < 50 ? java.time.Instant.parse("2026-01-31T23:30:00Z") : java.time.Instant.parse("2026-06-01T10:00:00Z"), i));
+        }
+        List<String> lines = PhoneRenderer.storeLines(items, 60, java.time.ZoneId.of("Europe/Amsterdam"));
+        assertEquals(2 * PhoneRenderer.EDGE, lines.stream().filter(l -> l.startsWith("- ")).count(), "the first and the last are written out");
+        assertTrue(lines.contains("(" + (100 - 2 * PhoneRenderer.EDGE) + " items not written out)"));
+        assertTrue(lines.stream().anyMatch(l -> l.startsWith("Per month (at): ") && l.contains("2026-02=50") && l.contains("2026-06=50")), lines.toString());
+        assertTrue(lines.stream().anyMatch(l -> l.startsWith("Per hour of the day") && l.contains("00=50") && l.contains("12=50") && l.contains("03=0")),
+                lines.toString());
+        // at or under the limit, and with the limit off, every item is written out
+        assertEquals(100, PhoneRenderer.storeLines(items, 100, java.time.ZoneOffset.UTC).stream().filter(l -> l.startsWith("- ")).count());
+        assertEquals(100, PhoneRenderer.storeLines(items, 0, java.time.ZoneOffset.UTC).stream().filter(l -> l.startsWith("- ")).count());
     }
 
     @Test

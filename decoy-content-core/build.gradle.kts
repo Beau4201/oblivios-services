@@ -29,6 +29,15 @@ tasks.register<JavaExec>("poolDemand") {
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
 }
 
+// The phones of many plans as a parser lists them, for the hostile reading (plan Task 29):
+// ./gradlew :decoy-content-core:renderDecoys --args="--seeds 20 --pool <file> --out <dir>"
+tasks.register<JavaExec>("renderDecoys") {
+    description = "Writes one rendered phone per seed over the persona classes (PhoneRenderer)."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("org.oblivios.decoy.content.harness.PhoneRenderer")
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+}
+
 // The checkers over many plans: ./gradlew :decoy-content-core:harness --args="--seeds 300 --pool <file> --out <tsv> [--audit]"
 tasks.register<JavaExec>("harness") {
     description = "Runs both checkers of the decoy generator over many plans (PlanHarness)."
