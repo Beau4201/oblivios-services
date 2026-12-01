@@ -21,7 +21,13 @@ import org.oblivios.decoy.content.data.MailTexts;
 import org.oblivios.decoy.content.Draws;
 import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.SetupInputs;
+import java.util.stream.Collectors;
+import org.oblivios.decoy.content.check.Checks;
+import org.oblivios.decoy.content.check.Violation;
+import org.oblivios.decoy.content.review.Pins;
 import org.oblivios.decoy.content.review.ReviewEdits;
+import org.oblivios.decoy.content.review.ReviewItems;
+import org.oblivios.decoy.content.review.ReviewRefusal;
 import org.oblivios.decoy.content.PersonaInputs;
 import org.oblivios.decoy.content.Seed;
 import org.oblivios.decoy.content.country.CountryPack;
@@ -79,13 +85,30 @@ public final class ContentPlanner {
 
     public static ContentPlan build(PersonaProfile profile, SetupInputs setup, ReviewEdits edits, Seed seed,
             List<PoolConversation> pool, List<Bundle> bundles, Rewriter rewriter, Judge judge) {
-        if (!edits.isEmpty()) {
-            // shortcut: the review is not built, so edits are refused rather than dropped (plan Task 28)
-            throw new IllegalArgumentException("edits: the review edits are not applied yet");
+        if (edits.isEmpty()) {
+            return build(profile, setup, edits, seed, pool, bundles, rewriter, judge, Pins.none());
         }
+        ContentPlan edited = build(profile, setup, edits, seed, pool, bundles, rewriter, judge, Pins.of(edits));
+        ContentPlan plain = build(profile, setup, ReviewEdits.none(), seed, pool, bundles, rewriter, judge, Pins.none());
+        // an edit may not make the plan break a rule that the plan without the edits passes. A rule that the plan
+        // already breaks is the generator's defect, not the edit's: its detail also changes with every edit (it
+        // counts, or prints a record), so it is not held against the owner. shortcut: a second breach of such a rule
+        // by an edit goes unseen, add when the harness has no known-failing rule left to tell the two apart
+        Set<String> broken = Checks.all(plain).stream().map(Violation::ruleId).collect(Collectors.toSet());
+        for (Violation v : Checks.all(edited)) {
+            if (!broken.contains(v.ruleId())) {
+                throw new ReviewRefusal(v);
+            }
+        }
+        return edited;
+    }
+
+    private static ContentPlan build(PersonaProfile profile, SetupInputs setup, ReviewEdits edits, Seed seed,
+            List<PoolConversation> poolAll, List<Bundle> bundles, Rewriter rewriter, Judge judge, Pins pins) {
+        List<PoolConversation> pool = ReviewItems.kept(edits, poolAll);
         PersonaInputs in = profile.inputs();
         Instant now = setup.now();
-        Draws draws = Draws.of(seed);
+        Draws draws = ReviewItems.redraw(Draws.of(seed), edits);
         CountryPack pack = Packs.forDevice(in.countryCode(), in.zone(), in.locale()).pack();
         DataSet data = DataSet.of(pack.code());
         Persona persona = Persona.derive(draws, profile, now.atZone(in.zone()).toLocalDate(), pack, data);
@@ -102,7 +125,8 @@ public final class ContentPlanner {
         data.network(); // records the version of the network names (WorldBuilder and NetworkSurface read it)
         Bundle bundle = BundlePicker.pick(bundles, persona, draws);
         VolumeModel volume = VolumeModel.fromCounts(setup.counts(), draws);
-        World world = WorldBuilder.build(persona, pack, data, bundle, draws);
+        World world = WorldBuilder.build(persona, pack, data, bundle, draws, pins);
+        ReviewItems.check(edits, pins, world);
         LanguagePack lang = LanguagePack.of(persona.language());
         Chronicle frame = ChronicleBuilder.frame(persona, world, data, volume, now, draws);
         StyleBook styles = Styles.book(persona, world, draws);
@@ -131,7 +155,7 @@ public final class ContentPlanner {
             warnings.add("pool: no conversation of format 2 in " + persona.language() + ", so no conversation is placed");
         }
         Map<String, String> versions = new TreeMap<>(data.versions());
-        versions.put("pool", digest(pool));
+        versions.put("pool", digest(poolAll)); // the whole pool: the removals are part of the edits
         versions.put("bundle", bundle.id() + " " + digest(List.of(bundle)));
         return new ContentPlan(persona, world, chronicle, timeline, people, calendar, travel,
                 DeviceSurface.generate(persona, world, chronicle, people, styles, setup.device(), data.spreads(), draws), NetworkSurface.generate(persona, world, chronicle, data.network(), draws),

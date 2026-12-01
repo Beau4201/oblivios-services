@@ -33,6 +33,7 @@ import org.oblivios.decoy.content.persona.ChildAnswer;
 import org.oblivios.decoy.content.persona.ChildAnswer.Custody;
 import org.oblivios.decoy.content.persona.ParentAnswer;
 import org.oblivios.decoy.content.persona.PersonaProfile.Gender;
+import org.oblivios.decoy.content.review.Pins;
 import org.oblivios.decoy.content.persona.PersonaProfile.Housing;
 import org.oblivios.decoy.content.persona.PersonaProfile.JobKind;
 import org.oblivios.decoy.content.persona.PersonaProfile.Relationship;
@@ -101,12 +102,14 @@ public final class WorldBuilder {
     private final DataSet data;
     private final Draws draws;
     private final CityRef city;
+    private final Pins pins;
 
-    private WorldBuilder(Persona p, CountryPack pack, DataSet data, Draws draws) {
+    private WorldBuilder(Persona p, CountryPack pack, DataSet data, Draws draws, Pins pins) {
         this.p = p;
         this.pack = pack;
         this.data = data;
         this.draws = draws;
+        this.pins = pins;
         this.city = PlaceData.require(pack.code(), p.inputs().city());
     }
 
@@ -120,7 +123,12 @@ public final class WorldBuilder {
      * country without number, name or place data.
      */
     public static World build(Persona p, CountryPack pack, DataSet data, Bundle words, Draws draws) {
-        WorldBuilder builder = new WorldBuilder(p, pack, data, draws); // refuses the city
+        return build(p, pack, data, words, draws, Pins.none());
+    }
+
+    /** As above, with the values the owner pinned in the review set after the builder drew them. */
+    public static World build(Persona p, CountryPack pack, DataSet data, Bundle words, Draws draws, Pins pins) {
+        WorldBuilder builder = new WorldBuilder(p, pack, data, draws, pins); // refuses the city
         return builder.build(data.numbers(), words);
     }
 
@@ -185,7 +193,8 @@ public final class WorldBuilder {
         if (last.isAfter(p.today())) {
             last = p.today();
         }
-        return new Draft(m, id, first.plusDays(r.nextLong(ChronoUnit.DAYS.between(first, last) + 1)));
+        LocalDate drawn = first.plusDays(r.nextLong(ChronoUnit.DAYS.between(first, last) + 1));
+        return new Draft(m, id, pins.birthDate(id, p.today()).orElse(drawn));
     }
 
     private int age(LocalDate birthDate) {
@@ -401,14 +410,20 @@ public final class WorldBuilder {
     private void given(Draft d, Set<String> taken) {
         if (!d.member.given().isBlank()) {
             d.given = d.member.given().trim();
-            taken.add(key(d));
-            return;
+        } else {
+            drawGiven(d, taken);
         }
+        // the pin comes after the draw, so that what is pinned never depends on a draw
+        pins.text(d.id, "given").ifPresent(pinned -> d.given = pinned.trim());
+        taken.add(key(d));
+    }
+
+    private void drawGiven(Draft d, Set<String> taken) {
         NameData names = data.names(d.background);
         RandomGenerator r = stream(d, "given");
         for (int i = 0; i < NAME_TRIES; i++) {
             d.given = names.given(d.gender(), d.birthDate.getYear(), r);
-            if (taken.add(key(d))) {
+            if (!taken.contains(key(d))) {
                 return;
             }
         }
@@ -431,7 +446,8 @@ public final class WorldBuilder {
         WorldPerson bare = new WorldPerson(d.id, d.relation(), d.given, d.family, d.used, d.gender(), d.birthDate,
                 d.background, d.parentIds, d.partnerId, d.atHome, at, phone, "", "", self.given, closeness, d.member.origin(),
                 colleague && has(places, WORK) ? WORK : null, answer(question(d.relation())));
-        return named(bare, "", Labels.addressedAs(bare, d.member.calledAs(), lang, stream(d, "addressed")));
+        String addressed = Labels.addressedAs(bare, d.member.calledAs(), lang, stream(d, "addressed"));
+        return named(bare, "", pins.text(d.id, "addressedAs").orElse(addressed));
     }
 
     private static WorldPerson named(WorldPerson w, String label, String addressedAs) {
@@ -471,7 +487,7 @@ public final class WorldBuilder {
             if (w.phone() != null) {
                 String label = Labels.label(w, p, habits.labels(), context(words, w), lang, taken,
                         draws.stream("world.person." + w.id() + ".label"));
-                people.set(i, named(w, label, w.addressedAs()));
+                people.set(i, named(w, pins.text(w.id(), "label").orElse(label), w.addressedAs()));
             }
         }
     }

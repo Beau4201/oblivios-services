@@ -41,7 +41,7 @@ class CodeHoldsNoTextTest {
             "cam-", "appstate:", "boardingpass:", "doc:receipt", "doc:scan", "doc:ticket", "fill:", "saved:", "gps",
             "CALL", "IN", "OUT", "SMS", ".body", ".subject",
             // the world's ids, the parts of its streams' names, a component named by a null check, parts of diagnostics
-            "origin", "self", "work", "family", "pet", ".birth", ".label", ".noNumber", ".percent", "addressed", "background", "given",
+            "origin", "self", "work", "family", "pet", ".birth", ".label", ".noNumber", ".percent", "addressed", "addressedAs", "background", "given",
             "address", "placeId", "security", "ssid", "surname", "phone", "used", " born ", ": no family name beside one", ": no free given name for ",
             "title", "start", "end", "description", "recurrence", "time", "label", "created", "edited", "text",
             "from", "subject", "body", "date", "folder", "url", "domain", "expires", "password", "username", "transition", "at",
