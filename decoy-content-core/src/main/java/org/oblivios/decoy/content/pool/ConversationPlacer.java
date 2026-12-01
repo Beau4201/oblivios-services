@@ -75,7 +75,7 @@ public final class ConversationPlacer {
     private ConversationPlacer() {}
 
     /** How many conversations a contact of this relation is owed, before chance. */
-    static int weight(Relation r) {
+    public static int weight(Relation r) {
         return switch (r) {
             case PARTNER -> 8;
             case BEST_FRIEND -> 5;
@@ -212,7 +212,17 @@ public final class ConversationPlacer {
 
         Placed place(List<PoolConversation> pool) {
             WorldPerson self = world.self();
-            List<PoolConversation> eligible = pool.stream().filter(this::eligible).toList();
+            Map<String, Integer> ineligible = new HashMap<>();
+            List<PoolConversation> eligible = new ArrayList<>();
+            for (PoolConversation c : pool) {
+                String why = ineligible(c);
+                if (why == null) {
+                    eligible.add(c);
+                } else {
+                    ineligible.merge(why, 1, Integer::sum);
+                }
+            }
+            List<Demand> demand = new ArrayList<>();
             Map<Relation, List<PoolConversation>> byRelation = new EnumMap<>(Relation.class);
             List<PoolConversation> groupPool = new ArrayList<>();
             for (PoolConversation c : eligible) {
@@ -233,10 +243,12 @@ public final class ConversationPlacer {
                 }
                 RandomGenerator r = draws.stream("place." + contact.id());
                 int wanted = Math.max(1, (int) Math.round(weight * leanings.volume() * (0.5 + r.nextDouble())));
-                List<PoolConversation> fitting = ordered(byRelation.getOrDefault(contact.relation(), List.of()).stream()
-                        .filter(c -> fits(c, self, contact)).toList(), r);
+                List<PoolConversation> ofRelation = byRelation.getOrDefault(contact.relation(), List.of());
+                List<PoolConversation> fitting = ordered(ofRelation.stream().filter(c -> fits(c, self, contact)).toList(), r);
                 List<FilledConversation> thread = new ArrayList<>();
                 Iterator<PoolConversation> candidates = fitting.iterator();
+                int unplaceable = 0;
+                int refused = 0;
                 for (int place = 0; place < wanted; place++) {
                     // the first candidate that the rewrite and the judge take, or one of at most three replacements
                     for (int asked = 0; asked < TRIES && candidates.hasNext(); ) {
@@ -246,6 +258,7 @@ public final class ConversationPlacer {
                         }
                         Pending pending = prepare(c, List.of(contact), thread);
                         if (pending == null) {
+                            unplaceable++;
                             continue;
                         }
                         used.add(c.id());
@@ -256,15 +269,39 @@ public final class ConversationPlacer {
                             events.addAll(pending.events());
                             break;
                         }
+                        refused++;
                     }
                 }
                 placed.addAll(thread);
                 if (thread.size() < wanted) {
                     unfilled.add(contact.id() + " " + contact.relation() + ": " + thread.size() + " of " + wanted + " places filled");
+                    StyleVector towards = styles.personaTowards().get(contact.id());
+                    StyleVector theirs = styles.contacts().get(contact.id());
+                    if (towards != null && theirs != null) {
+                        demand.add(new Demand(contact.id(), contact.relation(), age(self), self.gender(), towards.register(), age(contact),
+                                contact.gender(), theirs.register(), dayKinds(), wanted, wanted - thread.size(), ofRelation.size(),
+                                fitting.size(), unplaceable, refused));
+                    }
                 }
             }
             placed.addAll(groups(groupPool, contacts, unfilled));
-            return new Placed(placed, reserve(byRelation, contacts), events, unfilled);
+            return new Placed(placed, reserve(byRelation, contacts), events, unfilled,
+                    new Supply(pool.size(), eligible.size(), ineligible, demand));
+        }
+
+        /** The kinds of day the chronicle has, which the day notes of a conversation may name. */
+        Set<DayKind> dayKinds() {
+            Set<DayKind> out = EnumSet.of(DayKind.WEEKEND, DayKind.ANY);
+            if (!workDays.isEmpty()) {
+                out.add(DayKind.WORKDAY);
+            }
+            if (!schoolDays.isEmpty()) {
+                out.add(DayKind.SCHOOL_DAY);
+            }
+            if (!holidays.isEmpty()) {
+                out.add(DayKind.HOLIDAY);
+            }
+            return out;
         }
 
         /**
@@ -402,26 +439,43 @@ public final class ConversationPlacer {
                     && c.messages().stream().noneMatch(m -> MEDIA_MARKER.matcher(m.text()).find());
         }
 
-        boolean eligible(PoolConversation c) {
+        /**
+         * The first check the conversation fails, or null when it may be placed: {@code format}, {@code language},
+         * {@code facts} (it presumes a fact the persona lacks), {@code mix}, {@code shape} (a group where a thread is
+         * wanted or the reverse), {@code gate}, {@code voice}, {@code slot} (a slot the placer does not fill, or a name
+         * of a side it does not have), {@code note} (an annotation the placer cannot place) and {@code media}.
+         */
+        String ineligible(PoolConversation c) {
             int sides = c.sides().size();
-            if (c.format() != 2 || !c.language().equals(lang.tag()) || !leanings.facts().containsAll(c.requires())
-                    || !(c.mix().isEmpty() || c.mix().equals(leanings.mixLanguage())) || c.isGroup() == (sides == 2)) {
-                return false;
+            if (c.format() != 2) {
+                return "format";
+            }
+            if (!c.language().equals(lang.tag())) {
+                return "language";
+            }
+            if (!leanings.facts().containsAll(c.requires())) {
+                return "facts";
+            }
+            if (!(c.mix().isEmpty() || c.mix().equals(leanings.mixLanguage()))) {
+                return "mix";
+            }
+            if (c.isGroup() == (sides == 2)) {
+                return "shape";
             }
             // a persona who sends no voice message has no conversation in which it does
             boolean noVoice = styles.persona().voiceRate() == 0;
             if (!AnnotationGate.findings(c, lang).isEmpty()) {
-                return false;
+                return "gate";
             }
             for (PoolMessage m : c.messages()) {
                 if (noVoice && m.side() == 'A' && m.text().contains("[voice")) {
-                    return false;
+                    return "voice";
                 }
                 Matcher x = SLOT.matcher(m.text());
                 while (x.find()) {
                     String slot = x.group(1);
                     if (!FILLED.contains(slot) || slot.startsWith("NAME_") && !slot.equals("NAME_OTHER") && slot.charAt(5) - 'A' >= sides) {
-                        return false; // a name of a side the conversation does not have
+                        return "slot"; // a name of a side the conversation does not have
                     }
                 }
             }
@@ -430,23 +484,23 @@ public final class ConversationPlacer {
                 if (a instanceof RoleNote n && n.slot() == Slot.NAME_OTHER) {
                     others.add(n.role());
                 } else if (a instanceof MoneyNote n && !n.value().matches("\\d{1,6}")) {
-                    return false; // shortcut: the amount of a pack has whole units only, add decimals with the formats of the pack
+                    return "note"; // shortcut: the amount of a pack has whole units only, add decimals with the formats of the pack
                 } else if (a instanceof EventNote e && !e.who().stream().allMatch(s -> s.length() == 1 ? s.charAt(0) >= 'A' && s.charAt(0) < 'A' + sides
                         : role(s) != null && role(s) != Role.PET)) {
-                    return false;
+                    return "note";
                 } else if (a instanceof ChangeNote) {
-                    return false; // shortcut: no lasting change is in the chronicle (ruling 94), so no talk of one is placed; add it with a CHANGE event
+                    return "note"; // shortcut: no lasting change is in the chronicle (ruling 94), so no talk of one is placed; add it with a CHANGE event
                 }
             }
             for (int n = 1; n <= c.messages().size(); n++) {
                 Matcher marker = MEDIA_MARKER.matcher(c.messages().get(n - 1).text());
                 while (marker.find()) {
                     if (mediaKey(c, n, marker.group()) == null) {
-                        return false;
+                        return "media";
                     }
                 }
             }
-            return others.size() <= 1;
+            return others.size() <= 1 ? null : "note";
         }
 
         /**

@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -99,6 +102,76 @@ public class HarnessTest {
                 reasons.forEach(why -> assertTrue(why.matches("[a-zA-Z.]+: .+"), c.name() + ": the refusal names no field: " + why));
             }
         }
+    }
+
+    /** A pool too small to fill every thread, so that places stay empty. */
+    private static final List<PoolConversation> SMALL = POOL.subList(0, 60);
+
+    @Test
+    void demandIsWrittenForUnfilledPlaces() throws IOException {
+        Config c = new Config(PersonaClass.all("nl", "NL"), 8, SMALL, PlanHarness.NOW, false);
+        PoolDemand.Result r = PoolDemand.run(c);
+        assertTrue(r.plans() > 0 && r.places() > 0, "no plan built or no place left empty, so nothing was checked");
+        // every place a placement reports empty is in a row: the sum of the missing places of the plans built again
+        int missing = 0;
+        int year = PlanHarness.NOW.atZone(java.time.ZoneOffset.UTC).getYear();
+        for (int n = 0; n < c.seeds(); n++) {
+            try {
+                missing += PlanHarness.build(PlanHarness.profile(c, n, year), PlanHarness.seed(n), SMALL, c.bundles(), c.now()).supply().demand()
+                        .stream().mapToInt(d -> d.missing()).sum();
+            } catch (IllegalArgumentException refused) {
+                // a class the plan refuses has no places
+            }
+        }
+        assertEquals(missing, r.places());
+        Path out = Files.createTempFile("demand", ".tsv");
+        PoolDemand.write(r, out);
+        List<String> lines = Files.readAllLines(out);
+        int header = lines.indexOf(PoolDemand.HEADER);
+        assertTrue(header > 0, "the header is missing");
+        assertTrue(lines.subList(0, header).stream().allMatch(l -> l.startsWith("# ")));
+        int sum = 0;
+        for (String row : lines.subList(header + 1, lines.size())) {
+            String[] cols = row.split("\t", -1);
+            assertEquals(8, cols.length, row);
+            assertTrue(cols[2].matches("\\d+-\\d+/\\d+-\\d+"), row);
+            sum += Integer.parseInt(cols[7]);
+        }
+        assertEquals(r.places(), sum);
+        assertEquals(lines.subList(header + 1, lines.size()).stream().map(l -> Integer.parseInt(l.split("\t")[7])).sorted(java.util.Comparator.reverseOrder()).toList(),
+                lines.subList(header + 1, lines.size()).stream().map(l -> Integer.parseInt(l.split("\t")[7])).toList(), "the most missing first");
+    }
+
+    @Test
+    void aLargerPoolLeavesFewerPlacesEmpty() {
+        // the large pool fills far more places than the small one
+        Config big = new Config(PersonaClass.all("nl", "NL"), 8, POOL, PlanHarness.NOW, false);
+        Config small = new Config(PersonaClass.all("nl", "NL"), 8, SMALL, PlanHarness.NOW, false);
+        assertTrue(PoolDemand.run(big).places() < PoolDemand.run(small).places());
+    }
+
+    @Test
+    void theLimitNamesTheStageWhereTheSupplyEnded() {
+        assertEquals("relation", PoolDemand.limit(demand(0, 0, 0, 0)));
+        assertEquals("sides", PoolDemand.limit(demand(5, 0, 0, 0)));
+        assertEquals("place", PoolDemand.limit(demand(5, 3, 2, 1)));
+        assertEquals("judge", PoolDemand.limit(demand(5, 3, 1, 2)));
+        assertEquals("used", PoolDemand.limit(demand(5, 3, 0, 0)));
+    }
+
+    private static org.oblivios.decoy.content.pool.Demand demand(int ofRelation, int fitting, int unplaceable, int refused) {
+        return new org.oblivios.decoy.content.pool.Demand("c1", org.oblivios.decoy.content.surface.Relation.FRIEND, 30,
+                org.oblivios.decoy.content.persona.PersonaProfile.Gender.FEMALE, org.oblivios.decoy.content.style.StyleVector.Register.NEUTRAL, 31,
+                org.oblivios.decoy.content.persona.PersonaProfile.Gender.MALE, org.oblivios.decoy.content.style.StyleVector.Register.CASUAL,
+                Set.of(), 2, 1, ofRelation, fitting, unplaceable, refused);
+    }
+
+    @Test
+    void anAgeIsWrittenAsItsDecade() {
+        assertEquals("30-39", PoolDemand.band(34, 16));
+        assertEquals("16-19", PoolDemand.band(17, 16));
+        assertEquals("12-19", PoolDemand.band(14, 12));
+        assertEquals("80-89", PoolDemand.band(80, 16));
     }
 
     @Test

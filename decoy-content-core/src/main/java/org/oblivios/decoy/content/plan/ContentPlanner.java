@@ -143,7 +143,7 @@ public final class ContentPlanner {
                 VaultSurface.generate(chronicle, data.sites(), setup.mailAddress(), draws),
                 TracesSurface.generate(chronicle, setup.device(), draws), media, MailSurface.generate(persona, world, chronicle, pack,
                         MailTexts.of(pack, LanguagePack.forService(pack, persona.language()).tag()), setup.probe(), draws), styles,
-                conversations, reserve, warnings, versions, setup.simNumber(), setup.device());
+                conversations, reserve, warnings, versions, setup.simNumber(), setup.device(), placed.supply());
     }
 
     /** The names and places the placer fills into a conversation: a slip never lands in one. */

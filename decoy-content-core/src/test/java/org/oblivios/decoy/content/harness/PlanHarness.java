@@ -158,10 +158,9 @@ public final class PlanHarness {
         int refused = 0;
         int year = c.now().atZone(ZoneOffset.UTC).getYear();
         for (int n = 0; n < c.seeds(); n++) {
-            Seed seed = Seed.of(n, 7919L * n);
-            PersonaClass cls = c.audit() ? null : c.classes().get(n % c.classes().size());
-            PersonaProfile profile = cls == null ? PersonaProfile.open(inputs("nl", "NL"))
-                    : cls.profile(inputs(cls.language(), cls.country()), seed.stream("harness.class"), year);
+            Seed seed = seed(n);
+            PersonaClass cls = classOf(c, n);
+            PersonaProfile profile = profile(c, n, year);
             int[] count = cls == null ? null : classes.computeIfAbsent(cls, k -> new int[2]);
             ContentPlan p;
             try {
@@ -195,6 +194,23 @@ public final class PlanHarness {
         return new Report(byRule, classes, plans, refused, examples);
     }
 
+    /** The seed of plan {@code n}. */
+    static Seed seed(int n) {
+        return Seed.of(n, 7919L * n);
+    }
+
+    /** The class plan {@code n} takes; null in an audit run. */
+    static PersonaClass classOf(Config c, int n) {
+        return c.audit() ? null : c.classes().get(n % c.classes().size());
+    }
+
+    /** The answers of plan {@code n}: its class's, or the audit's inputs. */
+    static PersonaProfile profile(Config c, int n, int year) {
+        PersonaClass cls = classOf(c, n);
+        return cls == null ? PersonaProfile.open(inputs("nl", "NL"))
+                : cls.profile(inputs(cls.language(), cls.country()), seed(n).stream("harness.class"), year);
+    }
+
     private static void add(Map<String, List<String>> examples, String key, String text) {
         List<String> list = examples.computeIfAbsent(key, k -> new ArrayList<>());
         if (list.size() < EXAMPLES) {
@@ -202,11 +218,22 @@ public final class PlanHarness {
         }
     }
 
-    /**
-     * {@code --seeds <n> --pool <file> --out <tsv> [--bundles <file>] [--audit] [--language <tag>] [--country <cc>]};
-     * without {@code --bundles} the plans take the test bundles.
-     */
     public static void main(String[] args) throws IOException {
+        Map<String, String> a = arguments(args);
+        PoolRead read = readPool(a);
+        Config c = config(a, read);
+        Report r = run(c);
+        Path out = Path.of(a.get("out"));
+        if (out.getParent() != null) {
+            Files.createDirectories(out.getParent());
+        }
+        write(r, out);
+        System.out.println("pool: " + read.conversations().size() + " conversations, " + read.errors().size() + " errors; plans: " + r.plans()
+                + ", refused: " + r.refused() + "; written to " + out);
+    }
+
+    /** The {@code --key value} pairs of a command line ({@code --audit} alone is {@code audit=true}); {@code seeds}, {@code pool} and {@code out} are required. */
+    static Map<String, String> arguments(String[] args) {
         Map<String, String> a = new LinkedHashMap<>();
         for (int i = 0; i < args.length; i++) {
             if (args[i].equals("--audit")) {
@@ -222,10 +249,17 @@ public final class PlanHarness {
                 throw new IllegalArgumentException("--" + need + " is required");
             }
         }
-        PoolRead read;
+        return a;
+    }
+
+    static PoolRead readPool(Map<String, String> a) throws IOException {
         try (Reader in = Files.newBufferedReader(Path.of(a.get("pool")), StandardCharsets.UTF_8)) {
-            read = PoolReader.read(in);
+            return PoolReader.read(in);
         }
+    }
+
+    /** The run of the arguments: the persona classes of {@code --language} and {@code --country}, the pool read and the bundles of {@code --bundles} or the test bundles. */
+    static Config config(Map<String, String> a, PoolRead read) throws IOException {
         String language = a.getOrDefault("language", "nl");
         String country = a.getOrDefault("country", "NL");
         List<Bundle> bundles = TestBundles.all();
@@ -236,16 +270,8 @@ public final class PlanHarness {
                 bundles = found.bundles();
             }
         }
-        Config c = new Config(PersonaClass.all(language, country), Integer.parseInt(a.get("seeds")), read.conversations(),
+        return new Config(PersonaClass.all(language, country), Integer.parseInt(a.get("seeds")), read.conversations(),
                 bundles, NOW, a.containsKey("audit"));
-        Report r = run(c);
-        Path out = Path.of(a.get("out"));
-        if (out.getParent() != null) {
-            Files.createDirectories(out.getParent());
-        }
-        write(r, out);
-        System.out.println("pool: " + read.conversations().size() + " conversations, " + read.errors().size() + " errors; plans: " + r.plans()
-                + ", refused: " + r.refused() + "; written to " + out);
     }
 
     /** One line per rule (every rule, 0 included), a blank line, then one line per class. */

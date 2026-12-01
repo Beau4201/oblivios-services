@@ -41,15 +41,31 @@ public final class TDayPart implements ExaminerRule {
                 LocalTime at = LocalTime.ofInstant(m.sent(), persona.inputs().zone());
                 int minute = at.getHour() * 60 + at.getMinute();
                 for (String part : PARTS) {
-                    int from = Integer.parseInt(lang.text("daypart." + part + ".from"));
-                    int until = Integer.parseInt(lang.text("daypart." + part + ".until"));
-                    boolean inside = from <= until ? minute >= from && minute < until : minute >= from || minute < until;
-                    if (!inside && contains(words, words(lang.text("daypart." + part + ".words")))) {
+                    if (!inside(lang, part, minute) && contains(words, words(lang.text("daypart." + part + ".words")))) {
                         out.add(new Violation(id(), "'" + Checks.shown(m.body()) + "' says " + part + " at " + at));
                     }
                 }
             }
         }
+    }
+
+    /**
+     * Whether a phrase of the part is right at this minute of the day: inside the part by the rule of CLDR, or inside the
+     * window the language adds ({@code daypart.<PART>.also.from} and {@code .until}, ruling 166: CLDR labels a time, it
+     * does not say when a person uses the phrase). A language without a window has none.
+     */
+    static boolean inside(LanguagePack lang, String part, int minute) {
+        String key = "daypart." + part;
+        if (within(minute, lang.text(key + ".from"), lang.text(key + ".until"))) {
+            return true;
+        }
+        return lang.has(key + ".also.from") && within(minute, lang.text(key + ".also.from"), lang.text(key + ".also.until"));
+    }
+
+    private static boolean within(int minute, String from, String until) {
+        int a = Integer.parseInt(from);
+        int b = Integer.parseInt(until);
+        return a <= b ? minute >= a && minute < b : minute >= a || minute < b;
     }
 
     private static List<String> words(String text) {

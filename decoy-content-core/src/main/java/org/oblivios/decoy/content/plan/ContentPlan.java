@@ -8,6 +8,7 @@ import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.world.World;
 import org.oblivios.decoy.content.pool.FilledConversation;
+import org.oblivios.decoy.content.pool.Supply;
 import org.oblivios.decoy.content.story.Timeline;
 import org.oblivios.decoy.content.style.StyleBook;
 import org.oblivios.decoy.content.surface.AppsPlan;
@@ -30,12 +31,24 @@ import org.oblivios.decoy.content.surface.VaultPlan;
  * name file that was read, as {@code pool} a digest of the conversation pool and as {@code bundle} the id and a digest
  * of the writer bundle, so that a plan can be built again.
  * {@code simNumber} is the setup's number of the SIM, the only number a view may state as the phone's own;
- * {@code facts} is what the setup read on the device, which the examiner holds the views to.
+ * {@code facts} is what the setup read on the device, which the examiner holds the views to. {@code supply} is what the
+ * pool gave the placement and the places of the threads it left empty (plan Task 27); it is not a view, and a plan made
+ * by hand has {@link Supply#NONE}.
  */
 public record ContentPlan(Persona persona, World world, Chronicle chronicle, Timeline timeline, People people, CalendarPlan calendar, TravelPlan travel, DevicePlan device,
         NetworkPlan network, UsagePlan usage, AppsPlan apps, BrowserPlan browser, VaultPlan vault, TracesPlan traces, MediaPlan media,
         MailPlan mail, StyleBook styles, List<FilledConversation> conversations, List<FilledConversation> reserve, List<String> warnings,
-        Map<String, String> dataVersions, String simNumber, DeviceFacts facts) {
+        Map<String, String> dataVersions, String simNumber, DeviceFacts facts, Supply supply) {
+    /** A plan that holds no account of its placement: what the checkers' fixtures build. */
+    public ContentPlan(Persona persona, World world, Chronicle chronicle, Timeline timeline, People people, CalendarPlan calendar,
+            TravelPlan travel, DevicePlan device, NetworkPlan network, UsagePlan usage, AppsPlan apps, BrowserPlan browser,
+            VaultPlan vault, TracesPlan traces, MediaPlan media, MailPlan mail, StyleBook styles, List<FilledConversation> conversations,
+            List<FilledConversation> reserve, List<String> warnings, Map<String, String> dataVersions, String simNumber,
+            DeviceFacts facts) {
+        this(persona, world, chronicle, timeline, people, calendar, travel, device, network, usage, apps, browser, vault, traces,
+                media, mail, styles, conversations, reserve, warnings, dataVersions, simNumber, facts, Supply.NONE);
+    }
+
     public ContentPlan {
         dataVersions = Map.copyOf(dataVersions);
         conversations = List.copyOf(conversations);

@@ -523,6 +523,77 @@ class ConversationPlacerTest {
         }
     }
 
+    /** Plan Task 27: an empty place says who it is for, so that the writer can be briefed for exactly it. */
+    @Test
+    void anEmptyPlaceSaysWhoItIsFor() {
+        Fixture f = fixture();
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), List.of(), f.draws());
+        Supply supply = placed.supply();
+        assertEquals(0, supply.pool());
+        assertEquals(f.contacts().size(), supply.demand().size(), "one demand per contact that is owed conversations");
+        WorldPerson first = f.contacts().get(0);
+        Demand d = supply.demand().stream().filter(x -> x.contact().equals(first.id())).findFirst().orElseThrow();
+        assertEquals(first.relation(), d.relation());
+        assertEquals(f.age(first), d.contactAge());
+        assertEquals(first.gender(), d.contactGender());
+        assertEquals(Register.NEUTRAL, d.contactRegister());
+        assertEquals(f.age(f.world().self()), d.ownAge());
+        assertEquals(f.world().self().gender(), d.ownGender());
+        assertEquals(Register.NEUTRAL, d.ownRegister());
+        assertTrue(d.missing() >= 1);
+        assertEquals(0, d.ofRelation());
+        assertTrue(d.dayKinds().containsAll(Set.of(DayKind.WORKDAY, DayKind.WEEKEND)), "an office worker has workdays and weekends: " + d.dayKinds());
+    }
+
+    @Test
+    void aDemandHoldsOnlyTheDayKindsTheChronicleHas() {
+        Fixture f = fixture();
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), List.of(), f.draws());
+        // this persona has no school and no child to bring: a conversation of a school day is no use to it
+        for (Demand d : placed.supply().demand()) {
+            assertFalse(d.dayKinds().contains(DayKind.SCHOOL_DAY), d.contact());
+        }
+    }
+
+    @Test
+    void theSupplyEndsWhereTheFiltersEndIt() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        List<PoolConversation> pool = many(f, other, 3, List.of());
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), pool, f.draws());
+        assertEquals(3, placed.supply().pool());
+        assertEquals(3, placed.supply().eligible());
+        List<Demand> elsewhere = placed.supply().demand().stream().filter(d -> d.relation() != other.relation()).toList();
+        assertFalse(elsewhere.isEmpty(), "no contact of another relation was left without a conversation, so nothing was checked");
+        for (Demand d : elsewhere) {
+            assertEquals(0, d.ofRelation(), d.contact() + " of another relation than the pool's");
+            assertEquals(0, d.fitting(), d.contact());
+        }
+        for (Demand d : placed.supply().demand()) {
+            if (d.relation() == other.relation()) {
+                assertEquals(3, d.ofRelation(), d.contact());
+                assertTrue(d.fitting() <= 3, d.contact());
+            }
+        }
+    }
+
+    @Test
+    void aConversationIsCountedUnderTheFirstCheckItFails() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        PoolConversation good = conversation(f, "nl-p-1", other, 2, List.of());
+        PoolConversation old = conversation(f, "nl-p-2", other, 1, List.of());
+        PoolConversation english = new PoolConversation("en-p-3", good.situation(), "en", null, good.sides(), good.topics(), Set.of(), "",
+                good.messages(), 2, List.of());
+        PoolConversation needsACar = new PoolConversation("nl-p-4", good.situation(), "nl", null, good.sides(), good.topics(),
+                Set.of(PersonaProfile.Fact.CAR), "", good.messages(), 2, List.of());
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), List.of(good, old, english, needsACar), f.draws());
+        Supply s = placed.supply();
+        assertEquals(4, s.pool());
+        assertEquals(1, s.eligible());
+        assertEquals(Map.of("format", 1, "language", 1, "facts", 1), s.ineligible());
+    }
+
     private record Circle(GroupKind kind, List<WorldPerson> members) {}
 
     /** A kind of group and two people of the world, with a phone, who may belong to it. */

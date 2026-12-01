@@ -20,6 +20,15 @@ dependencies {
 
 tasks.test { useJUnitPlatform() }
 
+// The places of the threads that the pool left empty, for the writer's briefs (plan Task 27):
+// ./gradlew :decoy-content-core:poolDemand --args="--seeds 2000 --pool <file> --out <tsv>"
+tasks.register<JavaExec>("poolDemand") {
+    description = "Writes the places of the threads the pool left empty, one row per kind of place (PoolDemand)."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("org.oblivios.decoy.content.harness.PoolDemand")
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+}
+
 // The checkers over many plans: ./gradlew :decoy-content-core:harness --args="--seeds 300 --pool <file> --out <tsv> [--audit]"
 tasks.register<JavaExec>("harness") {
     description = "Runs both checkers of the decoy generator over many plans (PlanHarness)."
