@@ -42,6 +42,13 @@ import org.oblivios.decoy.content.surface.Call;
 import org.oblivios.decoy.content.surface.CallType;
 import org.oblivios.decoy.content.surface.Contact;
 import org.oblivios.decoy.content.surface.Relation;
+import static org.oblivios.decoy.content.check.RuleFixtures.ZONE;
+import java.util.Map;
+import java.util.Set;
+import org.oblivios.decoy.content.chronicle.Chronicle;
+import org.oblivios.decoy.content.surface.MediaItem;
+import org.oblivios.decoy.content.surface.MediaKind;
+import org.oblivios.decoy.content.surface.MediaPlan;
 import org.oblivios.decoy.content.surface.TravelPlan;
 
 class OriginRulesTest {
@@ -213,5 +220,37 @@ class OriginRulesTest {
     void workPlaceWithoutAJobIsReported() {
         assertEquals(1, count(bare(persona(b -> b.job(JobKind.RETIRED))), "O-PRESUMES"));
         assertEquals(0, count(bare(persona(b -> b.job(JobKind.OFFICE))), "O-PRESUMES"));
+    }
+
+    @Test
+    void exposureDisagreeingWithTheSunIsReported() {
+        org.oblivios.decoy.content.surface.Exposure bright = new org.oblivios.decoy.content.surface.Exposure(1.0 / 500, 100, 6.9);
+        org.oblivios.decoy.content.surface.Exposure dark = new org.oblivios.decoy.content.surface.Exposure(1.0 / 4, 800, 6.9);
+        org.oblivios.decoy.content.surface.Exposure dim = new org.oblivios.decoy.content.surface.Exposure(1.0 / 60, 400, 6.9);
+        Instant juneNoon = Instant.parse("2026-06-21T11:40:00Z");
+        Instant juneMidnight = Instant.parse("2026-06-21T23:40:00Z");
+        String homeId = bare().world().places().stream()
+                .filter(p -> p.kind() == org.oblivios.decoy.content.story.PlaceKind.HOME).findFirst().orElseThrow().id();
+        Event noonEvent = new Event("ev-noon", EventKind.ACTIVITY, juneNoon.minusSeconds(60), juneNoon.plusSeconds(60),
+                ZONE, homeId, List.of(), Event.Layer.ROUTINE, Set.of(), Map.of(), Origin.answer("ACTIVITIES"));
+        Event nightEvent = new Event("ev-night", EventKind.ACTIVITY, juneMidnight.minusSeconds(60), juneMidnight.plusSeconds(60),
+                ZONE, homeId, List.of(), Event.Layer.ROUTINE, Set.of(), Map.of(), Origin.answer("ACTIVITIES"));
+        Chronicle c = chronicle(noonEvent, nightEvent);
+
+        // No GPS: M-EXIF reads the place from the event named by origin
+        MediaItem brightAtNight = new MediaItem(MediaKind.CAMERA_CHOSEN, "PXL_1.jpg", juneMidnight, juneMidnight.plusSeconds(1),
+                "/sdcard/a.jpg", null, 0, 0, true, null, null, null, Set.of("gps"), "", bright, Origin.event("ev-night"));
+        MediaItem darkAtNoon = new MediaItem(MediaKind.CAMERA_CHOSEN, "PXL_2.jpg", juneNoon, juneNoon.plusSeconds(1),
+                "/sdcard/b.jpg", null, 0, 0, true, null, null, null, Set.of("gps"), "", dark, Origin.event("ev-noon"));
+        MediaItem brightAtNoon = new MediaItem(MediaKind.CAMERA_CHOSEN, "PXL_3.jpg", juneNoon, juneNoon.plusSeconds(1),
+                "/sdcard/c.jpg", null, 0, 0, true, null, null, null, Set.of("gps"), "", bright, Origin.event("ev-noon"));
+        MediaItem darkAtNight = new MediaItem(MediaKind.CAMERA_CHOSEN, "PXL_4.jpg", juneMidnight, juneMidnight.plusSeconds(1),
+                "/sdcard/d.jpg", null, 0, 0, true, null, null, null, Set.of("gps"), "", dark, Origin.event("ev-night"));
+        MediaItem dimAtNoon = new MediaItem(MediaKind.CAMERA_CHOSEN, "PXL_5.jpg", juneNoon, juneNoon.plusSeconds(1),
+                "/sdcard/e.jpg", null, 0, 0, true, null, null, null, Set.of("gps"), "", dim, Origin.event("ev-noon"));
+
+        assertEquals(1, count(with(bare(), c, new MediaPlan(List.of(brightAtNight), List.of())), "M-EXIF"));
+        assertEquals(1, count(with(bare(), c, new MediaPlan(List.of(darkAtNoon), List.of())), "M-EXIF"));
+        assertEquals(0, count(with(bare(), c, new MediaPlan(List.of(brightAtNoon, darkAtNight, dimAtNoon), List.of())), "M-EXIF"));
     }
 }

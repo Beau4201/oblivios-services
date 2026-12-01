@@ -16,7 +16,7 @@ public record Exposure(double seconds, int iso, double focalMm) {
 
     public Exposure {
         if (seconds <= 0 || iso <= 0 || focalMm <= 0) {
-            throw new IllegalArgumentException("exposure " + seconds + " s, ISO " + iso + ", " + focalMm + " mm");
+            throw new IllegalArgumentException(String.format("exposure %s s, ISO %d, %s mm", seconds, iso, focalMm));
         }
     }
 
@@ -25,8 +25,22 @@ public record Exposure(double seconds, int iso, double focalMm) {
         return seconds * iso / 100.0;
     }
 
+    /** Below this solar altitude (civil twilight), a bright daylight exposure is impossible; {@code [assumption]}. */
+    public static final double NIGHT_ALTITUDE_DEGREES = -6.0;
+    /** Above this solar altitude (sun clearly up), a night/dark exposure is impossible; {@code [assumption]}. */
+    public static final double DAY_ALTITUDE_DEGREES = 6.0;
+
     public Light light() {
         double d = darkness();
         return d <= DAYLIGHT_LIMIT ? Light.DAYLIGHT : d >= DARK_LIMIT ? Light.DARK : Light.DIM;
+    }
+
+    /** Whether this exposure's light class is physically plausible at the given solar altitude in degrees. */
+    public boolean fitsSun(double sunAltitudeDegrees) {
+        return switch (light()) {
+            case DAYLIGHT -> sunAltitudeDegrees >= NIGHT_ALTITUDE_DEGREES;
+            case DARK -> sunAltitudeDegrees <= DAY_ALTITUDE_DEGREES;
+            case DIM -> true;
+        };
     }
 }

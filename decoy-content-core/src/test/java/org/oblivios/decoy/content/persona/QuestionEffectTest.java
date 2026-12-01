@@ -36,10 +36,10 @@ class QuestionEffectTest {
             Map.entry(Question.TRIPS, Set.of("media", "calendar")), Map.entry(Question.JOB, Set.of("people", "calendar")),
             Map.entry(Question.WORK_PATTERN, Set.of("people", "calendar")), Map.entry(Question.TEXTING, Set.of("people")),
             Map.entry(Question.STYLE, Set.of("people")), Map.entry(Question.VOICE_NOTES, Set.of("people")),
-            Map.entry(Question.CHILDREN, Set.of("calendar", "people")), Map.entry(Question.PETS, Set.of("calendar")),
+            Map.entry(Question.CHILDREN, Set.of("calendar", "media", "people")), Map.entry(Question.PETS, Set.of("calendar", "media")),
             Map.entry(Question.GIVEN_NAME, Set.of("people")), Map.entry(Question.FAMILY_NAME, Set.of("people")),
-            Map.entry(Question.TRANSPORT, Set.of("calendar")), Map.entry(Question.ACTIVITIES, Set.of("calendar")),
-            Map.entry(Question.INTERESTS, Set.of("browser")), Map.entry(Question.LANGUAGES, Set.of("device")),
+            Map.entry(Question.TRANSPORT, Set.of("calendar")), Map.entry(Question.ACTIVITIES, Set.of("calendar", "media")),
+            Map.entry(Question.INTERESTS, Set.of("browser", "media")), Map.entry(Question.LANGUAGES, Set.of("device")),
             Map.entry(Question.FRIEND_GROUPS, Set.of("people")), Map.entry(Question.RELATIONSHIP, Set.of("people")),
             Map.entry(Question.PARTNER_AT_HOME, Set.of("people")), Map.entry(Question.HOUSEHOLD, Set.of("people")));
     // MIX_LANGUAGE and STYLE do not drive the device (ruling 147 (e)): the mix lives in the words of the pool's conversations, and a

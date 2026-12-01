@@ -69,6 +69,7 @@ import org.oblivios.decoy.content.surface.MailPlan;
 import org.oblivios.decoy.content.surface.MediaItem;
 import org.oblivios.decoy.content.surface.MediaKind;
 import org.oblivios.decoy.content.surface.MediaPlan;
+import org.oblivios.decoy.content.surface.MediaSurface;
 import org.oblivios.decoy.content.surface.NetworkPlan;
 import org.oblivios.decoy.content.surface.People;
 import org.oblivios.decoy.content.surface.ServerProbe;
@@ -157,13 +158,10 @@ class ContentPlanValidatorTest {
     void photoGpsOutsideThePlaceOfTheDay() {
         ContentPlan p = plan(1);
         List<MediaItem> items = new ArrayList<>(p.media().items());
-        int at = 0;
-        while (items.get(at).kind() != MediaKind.CAMERA_FILL || items.get(at).lat() == null) {
-            at++;
-        }
-        MediaItem i = items.get(at);
-        items.set(at, new MediaItem(i.kind(), i.name(), i.taken(), i.added(), i.sourceId(), i.copyOf(), i.width(), i.height(), i.exif(),
-                i.profileId(), i.lat() + 1.0, i.lon(), i.stripFields()));
+        Instant taken = NOW.minus(Duration.ofDays(5));
+        items.add(new MediaItem(MediaKind.CAMERA_CHOSEN, "PXL_planted.jpg", taken, taken.plusSeconds(1),
+                "/sdcard/DCIM/planted.jpg", null, 0, 0, true, null, 0.0, 0.0, MediaSurface.ALWAYS_STRIP, "", null,
+                Origin.world("self")));
         assertOnly("R-PHOTO-PLACE", with(p, null, null, null, new MediaPlan(items, p.media().warnings()), null));
     }
 
@@ -309,10 +307,10 @@ class ContentPlanValidatorTest {
         planted.put("note", swap(p, new CalendarPlan(p.calendar().events(), p.calendar().alarms(), plus(p.calendar().notes(), RuleFixtures.note("x", late, false)))));
         planted.put("trip", swap(p, new TravelPlan(plus(p.travel().trips(), new Trip("tx", List.of(p.world().places().get(0)),
                 TravelMode.CAR, late, late.plus(Duration.ofDays(1)), p.chronicle().zone(), Origin.answer("TRIPS"))))));
-        planted.put("taken", swap(p, new MediaPlan(plus(p.media().items(), new MediaItem(MediaKind.DOCUMENT, "Scan_a.pdf", late, NOW.minus(Duration.ofHours(1)),
-                "doc:scan", null, 0, 0, false, null, null, null, Set.of())), p.media().warnings())));
-        planted.put("added", swap(p, new MediaPlan(plus(p.media().items(), new MediaItem(MediaKind.DOCUMENT, "Scan_b.pdf", NOW.minus(Duration.ofDays(1)), late,
-                "doc:scan", null, 0, 0, false, null, null, null, Set.of())), p.media().warnings())));
+        planted.put("taken", swap(p, new MediaPlan(plus(p.media().items(), new MediaItem(MediaKind.DOWNLOAD, "download (99).pdf", late, NOW.minus(Duration.ofHours(1)),
+                "download:late", null, 0, 0, false, null, null, null, Set.of(), "", null, Origin.world("self"))), p.media().warnings())));
+        planted.put("added", swap(p, new MediaPlan(plus(p.media().items(), new MediaItem(MediaKind.DOWNLOAD, "download (98).pdf", NOW.minus(Duration.ofDays(1)), late,
+                "download:late2", null, 0, 0, false, null, null, null, Set.of(), "", null, Origin.world("self"))), p.media().warnings())));
         planted.put("mail", swap(p, new MailPlan(plus(p.mail().messages(), RuleFixtures.mail("ING", "Future", "x", late, Origin.world("self"))), p.mail().refusedNotice())));
         planted.put("wifi", swap(p, new NetworkPlan(plus(p.network().wifi(), new WifiNetwork("Late", p.world().places().get(0).id(),
                 WifiNetwork.Security.OPEN, false, late, late, Origin.world("self"))), p.network().bluetooth())));
@@ -526,9 +524,9 @@ class ContentPlanValidatorTest {
             sentencesOfPlan.add(longTexts);
             Set<String> nums = new HashSet<>();
             nums.addAll(p.people().savedNumbers());
-            // saved-image names are what a browser writes, the same on every phone by nature; the rest is generated
+            // browser fallback download names are the same on every phone by nature; the rest is generated
             Set<String> names = p.media().items().stream()
-                    .filter(i -> i.kind() != MediaKind.SAVED && !(i.kind() == MediaKind.COPY && i.sourceId().startsWith("saved:")))
+                    .filter(i -> i.kind() != MediaKind.DOWNLOAD)
                     .map(MediaItem::name).collect(Collectors.toSet());
             // a single short phrase is drawn from a shared list of common ones; a whole conversation is the signature
             Set<String> threads = p.people().threads().stream()

@@ -63,6 +63,7 @@ import org.oblivios.decoy.content.surface.MailPlan;
 import org.oblivios.decoy.content.surface.MediaItem;
 import org.oblivios.decoy.content.surface.MediaKind;
 import org.oblivios.decoy.content.surface.MediaPlan;
+import org.oblivios.decoy.content.surface.MediaSurface;
 import org.oblivios.decoy.content.surface.NetworkPlan;
 import org.oblivios.decoy.content.surface.People;
 import org.oblivios.decoy.content.surface.ContactNumber;
@@ -564,6 +565,21 @@ public final class RuleFixtures {
         CASES.put("G-TIDY", () -> planted(tidy(20, 20, 20, 20)));
         CASES.put("T-ONE-PLACE", () -> planted(with(bare(), new MediaPlan(List.of(photo(52.09, 5.12, ago(9, 0)),
                 photo(51.92, 4.48, ago(9, 0).plus(Duration.ofMinutes(10)))), List.of()))));
+        CASES.put("M-EXIF", () -> {
+            Instant juneMidnight = Instant.parse("2026-06-21T23:40:00Z");
+            org.oblivios.decoy.content.surface.Exposure bright = new org.oblivios.decoy.content.surface.Exposure(1.0 / 500, 100, 6.9);
+            MediaItem bad = new MediaItem(MediaKind.CAMERA_CHOSEN, "PXL_bad.jpg", juneMidnight, juneMidnight.plusSeconds(1),
+                    "/sdcard/DCIM/bad.jpg", null, 0, 0, true, null, null, null, MediaSurface.ALWAYS_STRIP, "", bright,
+                    Origin.world("self"));
+            return planted(with(bare(), new MediaPlan(List.of(bad), List.of())));
+        });
+        CASES.put("L-LANGUAGE", () -> {
+            Persona nlOnly = persona(b -> b.languages(List.of("nl")).mixLanguage(""));
+            MediaItem doc = new MediaItem(MediaKind.DOCUMENT, "Receipt_from_the_order.pdf", ago(3, 0),
+                    ago(3, 0).plusMillis(10), "doc:1", null, 0, 0, false, null, null, null, Set.of(), "", null,
+                    Origin.world("self"));
+            return planted(with(bare(nlOnly), new MediaPlan(List.of(doc), List.of())));
+        });
     }
 
     public static Event event(String id, EventKind kind, Instant start, Instant end) {
@@ -664,8 +680,8 @@ public final class RuleFixtures {
     }
 
     public static MediaItem photo(double lat, double lon, Instant taken) {
-        return new MediaItem(MediaKind.CAMERA_FILL, "PXL_x.jpg", taken, taken.plusSeconds(1), "fill:1", null, 4080, 3072, true, "cam", lat, lon,
-                Set.of());
+        return new MediaItem(MediaKind.CAMERA_CHOSEN, "PXL_x.jpg", taken, taken.plusSeconds(1), "/sdcard/DCIM/own.jpg", null,
+                0, 0, true, null, lat, lon, MediaSurface.ALWAYS_STRIP, "", null, Origin.world("self"));
     }
 
     /** A one-to-one conversation with the contact, one outgoing message of the persona. */

@@ -35,7 +35,11 @@ import org.oblivios.decoy.content.surface.CallType;
 import org.oblivios.decoy.content.surface.Contact;
 import org.oblivios.decoy.content.surface.Cookie;
 import org.oblivios.decoy.content.surface.MailPlan;
+import java.util.Set;
+import org.oblivios.decoy.content.surface.MediaItem;
+import org.oblivios.decoy.content.surface.MediaKind;
 import org.oblivios.decoy.content.surface.MediaPlan;
+import org.oblivios.decoy.content.surface.Note;
 import java.util.Optional;
 import org.oblivios.decoy.content.surface.NetworkPlan;
 import org.oblivios.decoy.content.surface.People;
@@ -308,5 +312,33 @@ class ExaminerRulesTest {
         assertEquals(0, count(device.apply(f.defaultDeviceName(), f.defaultRingtone()), "G-PLATFORM"));
         assertEquals(1, count(device.apply("Ada's phone", f.defaultRingtone()), "G-PLATFORM"));
         assertEquals(1, count(device.apply(f.defaultDeviceName(), "No such tone"), "G-PLATFORM"));
+    }
+
+    @Test
+    void foreignLanguageTextIsReportedOutsideServiceSenders() {
+        Persona nlOnly = persona(b -> b.languages(List.of("nl")).mixLanguage(""));
+        Persona bilingual = persona(b -> b.languages(List.of("nl", "en")).mixLanguage(""));
+        var self = org.oblivios.decoy.content.origin.Origin.world("self");
+
+        MediaItem englishDoc = new MediaItem(MediaKind.DOCUMENT, "Receipt_from_the_order.pdf", ago(3, 0), ago(3, 0).plusMillis(15),
+                "doc:1", null, 0, 0, false, null, null, null, Set.of(), "", null, self);
+        MediaItem fallbackDownload = new MediaItem(MediaKind.DOWNLOAD, "download (1).pdf", ago(3, 0), ago(3, 0).plusMillis(15),
+                "download:1", null, 0, 0, false, null, null, null, Set.of(), "", null, self);
+        CalEvent englishTitle = RuleFixtures.event("Meeting with the team at home", ago(4, 0), false);
+        CalEvent nlTitle = RuleFixtures.event("Vergadering met het team op kantoor", ago(4, 0), false);
+        Note englishNote = RuleFixtures.note("Buy the groceries before the trip", ago(5, 0), false);
+
+        assertEquals(1, count(with(bare(nlOnly), new MediaPlan(List.of(englishDoc), List.of())), "L-LANGUAGE"));
+        assertEquals(0, count(with(bare(nlOnly), new MediaPlan(List.of(fallbackDownload), List.of())), "L-LANGUAGE"));
+        assertEquals(1, count(with(bare(nlOnly), new CalendarPlan(List.of(englishTitle), List.of(), List.of())), "L-LANGUAGE"));
+        assertEquals(0, count(with(bare(nlOnly), new CalendarPlan(List.of(nlTitle), List.of(), List.of())), "L-LANGUAGE"));
+        assertEquals(1, count(with(bare(nlOnly), new CalendarPlan(List.of(), List.of(), List.of(englishNote))), "L-LANGUAGE"));
+        assertEquals(0, count(with(bare(bilingual), new CalendarPlan(List.of(englishTitle), List.of(), List.of(englishNote))), "L-LANGUAGE"));
+
+        // Service sender text is outside L-LANGUAGE
+        ContentPlan senderEnglish = with(bare(nlOnly), people(List.of(), List.of(),
+                List.of(RuleFixtures.smsThread(RuleFixtures.sender(SenderKind.PARCEL), SenderKind.PARCEL,
+                        List.of(RuleFixtures.sms(ago(2, 0), true, "Your package will be delivered at the door", null)), List.of()))));
+        assertEquals(0, count(senderEnglish, "L-LANGUAGE"));
     }
 }

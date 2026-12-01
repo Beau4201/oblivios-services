@@ -47,7 +47,7 @@ public final class TAsleep implements OriginRule {
             }
         }
         for (MediaItem i : v.media().items()) {
-            if (i.kind() == MediaKind.CAMERA_FILL || i.kind() == MediaKind.CAMERA_CHOSEN) {
+            if (i.kind() == MediaKind.CAMERA_CHOSEN) {
                 judge("photo", i.taken(), sleeps, out);
             }
         }

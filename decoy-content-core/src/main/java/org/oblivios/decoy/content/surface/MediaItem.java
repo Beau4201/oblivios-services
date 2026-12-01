@@ -2,28 +2,32 @@
 package org.oblivios.decoy.content.surface;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Set;
+import org.oblivios.decoy.content.origin.Origin;
+import org.oblivios.decoy.content.origin.Sourced;
 
 /**
- * One file of the decoy gallery.
+ * One file of the decoy gallery or downloads store.
  *
- * <p>{@code taken} is the capture time (the writer sets EXIF and the media database from it), {@code added} the
- * time the file reached the phone: one calendar day for all items, the restore day of the story. {@code sourceId}
- * is a selection key, never a URL: for {@code CAMERA_FILL} the downloader resolves it to one public-domain image
- * of a large public source, for {@code CAMERA_CHOSEN} it is the owner's file path, for a boarding pass screenshot
- * {@code boardingpass:<trip id>}. {@code copyOf} names the item a {@code COPY} was made from.
+ * <p>{@code taken} is the capture or creation time, {@code added} the seeding time on the restore day (with
+ * milliseconds). {@code sourceId} is a selection key, never a URL: for {@code CAMERA_CHOSEN} the owner's file path, for
+ * {@code SAVED} a selection key naming season, light, subject and a 16-hex Open Images slot (ADR-380), for a boarding
+ * pass screenshot {@code boardingpass:<trip id>}. {@code copyOf} names the item a {@code COPY} was made from.
  *
- * <p>{@code width} and {@code height} are the stored pixel size; 0 where the real file or the display decides.
- * {@code profileId} is {@link DeviceCameraProfile#id()} for rendered fill. {@code exif} says whether the file
- * carries a camera EXIF block; {@code lat} and {@code lon} are the GPS tag, null where there is none.
- *
- * <p>{@code stripFields} are the metadata fields the writer must remove from the real file before it enters the
- * decoy: the owner's marks plus {@code "gps"} always, because the real tag is the owner's real place. It is empty
- * for everything that is not a chosen photo or a copy of one, and a copy carries the set of its original.
+ * <p>{@code width} and {@code height} are the stored pixel size, 0 where the writer reads them from the file (screenshots
+ * carry the device screen size). {@code exif} says whether the file carries a camera EXIF block; {@code lat} and
+ * {@code lon} are the GPS tag (null for chosen photos per ADR-379). {@code stripFields} lists every metadata field the
+ * writer must remove from a chosen photo (always GPS, camera serial, face tags and comments). {@code album} is the
+ * sourced album name (a trip destination or empty), {@code exposure} the EXIF exposure (null when the item has none),
+ * and {@code origin} the story entry or event that caused this item.
  */
 public record MediaItem(MediaKind kind, String name, Instant taken, Instant added, String sourceId, String copyOf,
-        int width, int height, boolean exif, String profileId, Double lat, Double lon, Set<String> stripFields) {
+        int width, int height, boolean exif, String profileId, Double lat, Double lon, Set<String> stripFields,
+        String album, Exposure exposure, Origin origin) implements Sourced {
     public MediaItem {
+        Objects.requireNonNull(origin, "origin");
         stripFields = Set.copyOf(stripFields);
+        album = album == null ? "" : album;
     }
 }

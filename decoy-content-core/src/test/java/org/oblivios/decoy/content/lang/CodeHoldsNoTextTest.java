@@ -37,8 +37,9 @@ class CodeHoldsNoTextTest {
             // slots of a language template, record fields, settings keys and values, default-app roles
             "name", "place", "code", "ref", "customer", "display_size", "font_scale", "browser", "dialer", "sms", "home",
             "default", "off", "en-US", "trip",
-            // internal ids, prefixes of a media source, roll-forward event kinds, mail template parts
-            "cam-", "appstate:", "boardingpass:", "doc:receipt", "doc:scan", "doc:ticket", "fill:", "saved:", "gps",
+            // internal ids, prefixes of a media source, metadata strip identifiers, roll-forward event kinds, mail template parts
+            "cam-", "appstate:", "boardingpass:", "confirmation:", "download:", "saved:",
+            "gps", "camera-serial", "face-tags", "comments",
             "CALL", "IN", "OUT", "SMS", ".body", ".subject",
             // the world's ids, the parts of its streams' names, a component named by a null check, parts of diagnostics
             "origin", "self", "work", "family", "pet", ".birth", ".label", ".noNumber", ".percent", "addressed", "addressedAs", "background", "given",
@@ -59,11 +60,7 @@ class CodeHoldsNoTextTest {
             "cannot be built here: every message would carry today's date, which is a tell. Use another address, or skip the mailbox step.");
 
     /** Texts still written in the code, as {@code file#literal}. The list only shrinks; after the views it is empty. */
-    static final Set<String> HAND_WRITTEN = Set.of(
-            "MediaSurface.java#'Screenshot_'yyyyMMdd-HHmmss'.png'", "MediaSurface.java#-edited", "MediaSurface.java#IMG",
-            "MediaSurface.java#Receipt", "MediaSurface.java#Scan_", "MediaSurface.java#Ticket_",
-            "MediaSurface.java#download", "MediaSurface.java#image", "MediaSurface.java#images",
-            "MediaSurface.java#photo", "MediaSurface.java#unnamed", "MediaSurface.java#wallpaper");
+    static final Set<String> HAND_WRITTEN = Set.of();
 
     private static Stream<Path> walk(String name) {
         try {
@@ -73,19 +70,23 @@ class CodeHoldsNoTextTest {
         }
     }
 
+    private static void scan(String fileName, String source, Set<String> out) {
+        String code = NOT_SHOWN.matcher(COMMENT.matcher(source).replaceAll("")).replaceAll("(");
+        Matcher m = LITERAL.matcher(code);
+        while (m.find()) {
+            String text = m.group().substring(1, m.group().length() - 1);
+            if (TWO_LETTERS.matcher(text.replaceAll("\\\\.", " ")).find() && !KEY.matcher(text).matches()
+                    && !NAMES.contains(text)) {
+                out.add(fileName + "#" + text);
+            }
+        }
+    }
+
     private static Set<String> found() {
         Set<String> out = new TreeSet<>();
         try (Stream<Path> files = Stream.of("surface", "story", "world").flatMap(CodeHoldsNoTextTest::walk)) {
             for (Path p : files.filter(f -> f.toString().endsWith(".java")).toList()) {
-                String code = NOT_SHOWN.matcher(COMMENT.matcher(Files.readString(p)).replaceAll("")).replaceAll("(");
-                Matcher m = LITERAL.matcher(code);
-                while (m.find()) {
-                    String text = m.group().substring(1, m.group().length() - 1);
-                    if (TWO_LETTERS.matcher(text.replaceAll("\\\\.", " ")).find() && !KEY.matcher(text).matches()
-                            && !NAMES.contains(text)) {
-                        out.add(p.getFileName() + "#" + text);
-                    }
-                }
+                scan(p.getFileName().toString(), Files.readString(p), out);
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -109,6 +110,8 @@ class CodeHoldsNoTextTest {
 
     @Test
     void theScanSeesALiteralOfAView() {
-        assertTrue(List.copyOf(found()).stream().anyMatch(f -> f.equals("MediaSurface.java#Receipt")), found().toString());
+        Set<String> seen = new TreeSet<>();
+        scan("ExampleSurface.java", "String x = \"Receipt\";", seen);
+        assertTrue(List.copyOf(seen).stream().anyMatch(f -> f.equals("ExampleSurface.java#Receipt")), seen.toString());
     }
 }

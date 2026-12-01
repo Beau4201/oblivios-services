@@ -27,8 +27,7 @@ class ViewsReadOnlyTheStoryTest {
     // PeopleSurface reads the persona for its language, which the world does not hold
     private static final Map<String, Set<String>> NOT_YET = Map.of("BrowserSurface", Set.of("Persona"),
             "CalendarSurface", Set.of("Persona"), "DeviceSurface", Set.of("Persona"), "MailSurface", Set.of("Persona"),
-            "MediaSurface", Set.of("Timeline", "TravelPlan"), "NetworkSurface", Set.of("Persona"),
-            "PeopleSurface", Set.of("Persona"));
+            "NetworkSurface", Set.of("Persona"), "PeopleSurface", Set.of("Persona"));
 
     @Test
     void surfacesImportNoOtherView() throws IOException {

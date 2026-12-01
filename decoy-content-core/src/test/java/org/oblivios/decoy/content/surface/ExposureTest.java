@@ -38,4 +38,19 @@ class ExposureTest {
         assertThrows(IllegalArgumentException.class, () -> new Exposure(0.01, 0, 6.9));
         assertThrows(IllegalArgumentException.class, () -> new Exposure(0.01, 100, -1));
     }
+
+    @Test
+    void fitsSunRejectsDaylightAtNightAndDarkInFullSun() {
+        Exposure bright = new Exposure(1.0 / 500, 100, 6.9);
+        Exposure dim = new Exposure(1.0 / 60, 400, 6.9);
+        Exposure dark = new Exposure(1.0 / 4, 800, 6.9);
+        assertEquals(true, bright.fitsSun(30.0));
+        assertEquals(true, bright.fitsSun(-2.0));
+        assertEquals(false, bright.fitsSun(-12.0));
+        assertEquals(true, dim.fitsSun(45.0));
+        assertEquals(true, dim.fitsSun(-15.0));
+        assertEquals(true, dark.fitsSun(-10.0));
+        assertEquals(true, dark.fitsSun(2.0));
+        assertEquals(false, dark.fitsSun(20.0));
+    }
 }

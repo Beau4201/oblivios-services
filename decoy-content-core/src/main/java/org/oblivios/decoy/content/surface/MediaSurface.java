@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.surface;
 
-import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -11,327 +11,683 @@ import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.random.RandomGenerator;
+import org.oblivios.decoy.content.DeviceFacts;
 import org.oblivios.decoy.content.Draws;
-import org.oblivios.decoy.content.country.CountryPack;
-import org.oblivios.decoy.content.country.Sender;
-import org.oblivios.decoy.content.country.SenderKind;
+import org.oblivios.decoy.content.chronicle.Availability;
+import org.oblivios.decoy.content.chronicle.Bursts;
+import org.oblivios.decoy.content.chronicle.Chronicle;
+import org.oblivios.decoy.content.chronicle.Event;
+import org.oblivios.decoy.content.chronicle.EventKind;
+import org.oblivios.decoy.content.chronicle.SunPosition;
+import org.oblivios.decoy.content.chronicle.Trace;
+import org.oblivios.decoy.content.chronicle.YearFrame;
+import org.oblivios.decoy.content.lang.LanguagePack;
+import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.persona.PersonaProfile.TravelMode;
-import org.oblivios.decoy.content.story.Place;
+import org.oblivios.decoy.content.story.MonthCount;
 import org.oblivios.decoy.content.story.PlaceKind;
-import org.oblivios.decoy.content.story.Timeline;
+import org.oblivios.decoy.content.story.VolumeCounts;
 import org.oblivios.decoy.content.story.VolumeModel;
+import org.oblivios.decoy.content.world.World;
+import org.oblivios.decoy.content.world.WorldPet;
 import org.oblivios.decoy.content.world.WorldPlace;
 
 /**
- * The gallery of the decoy: per month the counts of the volume model, split over the owner's chosen photos (moved
- * to times of the story, renamed to the camera's pattern) and fill in the shape of this device's camera, saved web
- * images, screenshots (one per boarding-pass trip), a few documents, and edited copies of about one photo in ten.
- * Every item is taken inside the story and added on the one restore day.
+ * The gallery and downloads store of the decoy as a view of the world and the chronicle.
  *
- * <p>No image data is chosen here: a fill item holds a selection key that the downloader resolves against a large
- * public source (no bundled pool). A fill photo sits at a place of its day (home, work, a trip place) when the
- * camera writes GPS, which is what the contradiction checker tests.
+ * <p>Camera photos are the owner's chosen photos only (ADR-379; no {@code CAMERA_FILL} and no faked metadata): each is
+ * placed at a fitting event of the chronicle (matching season, time of day and solar altitude for its real
+ * {@link Exposure}, grouped in bursts when several share an event), carries no GPS, and lists {@link #ALWAYS_STRIP}
+ * beside the owner's own marks. Saved images carry Open Images selection keys (ADR-380) naming season, light and
+ * subject (driven by the world's pets, interests and events) with 16-hex filenames {@code [assumption]} and no EXIF.
+ * Screenshots use the device screen size and the measured {@code PRIV-002} pattern from {@code files.properties}.
+ * Downloads follow Chromium's fallback rule ({@code download.pdf}, {@code download (1).pdf}); no sender-named
+ * {@code DOCUMENT} and no {@code COPY} are made (ADR-336). A few recent items are marked {@code TRASHED}. The gallery
+ * stays under {@link #GALLERY_CAP_BYTES} by the owner's bytes per item.
  */
 public final class MediaSurface {
-    private static final double GPS_JITTER_DEGREES = 0.0002; // about 22 m
-    private static final List<String> SAVED_BASES = List.of("download", "images", "image", "photo", "wallpaper", "unnamed", "IMG");
-    private static final List<String> SAVED_EXTENSIONS = List.of(".jpg", ".jpeg", ".png", ".webp");
-    // shortcut: web-image sizes written by hand; upgrade when the sources record measures real ones.
-    private static final List<int[]> SAVED_SIZES = List.of(new int[] {1080, 1350}, new int[] {1200, 800}, new int[] {800, 600},
-            new int[] {1280, 720}, new int[] {1080, 1080}, new int[] {2048, 1365});
-    // shortcut: the system's screenshot name is assumed to be the AOSP pattern; Task 17 reads it from the device.
-    private static final DateTimeFormatter SCREENSHOT = DateTimeFormatter.ofPattern("'Screenshot_'yyyyMMdd-HHmmss'.png'", Locale.ROOT);
+    public static final long GALLERY_CAP_BYTES = 2_000_000_000L;
+    public static final Set<String> ALWAYS_STRIP = Set.of("gps", "camera-serial", "face-tags", "comments");
+    private static final int USAGE_WINDOW_DAYS = 28;
+    private static final Duration USAGE_MAX_EVENT = Duration.ofHours(2);
+    private static final int TRASH_RETENTION_DAYS = 30;
+    private static final double BOOKING_DOWNLOAD_SHARE = 0.5;
+    private static final double ORDER_DOWNLOAD_SHARE = 0.25;
+    private static final int BOARDING_PASS_PERCENT = 70;
+    private static final int BURST_MIN_SECONDS = 8;
+    private static final int BURST_MAX_SECONDS = 180;
+    private static final int[] DAY_CANDIDATE_HOURS = {12, 14, 10, 16, 15, 11};
+    private static final int[] DARK_CANDIDATE_HOURS = {21, 22, 20, 19, 23, 6};
 
     private MediaSurface() {}
 
-    public static MediaPlan generate(VolumeModel v, Timeline t, TravelPlan travel, CountryPack c, DeviceCameraProfile cam,
-            List<ChosenPhoto> chosen, Draws s) {
-        return new Builder(v, t, travel, c, cam, s).build(chosen);
+    public static MediaPlan generate(World world, Chronicle chronicle, VolumeModel volume, VolumeCounts counts,
+            DeviceFacts device, DeviceCameraProfile cam, List<ChosenPhoto> chosen, LanguagePack lang,
+            Set<String> interests, Draws draws) {
+        return new Builder(world, chronicle, volume, counts, device, cam, lang, interests, draws).build(chosen);
     }
 
     private static final class Builder {
+        private final World world;
+        private final Chronicle chronicle;
         private final VolumeModel volume;
-        private final Timeline timeline;
-        private final TravelPlan travel;
-        private final CountryPack pack;
+        private final VolumeCounts counts;
+        private final DeviceFacts device;
         private final DeviceCameraProfile cam;
-        private final Draws seed;
+        private final LanguagePack lang;
+        private final Set<String> interests;
+        private final Draws draws;
         private final ZoneId zone;
+        private final Instant phoneStart;
         private final Instant now;
+        private final Availability availability;
+        private final List<Event> sleeps;
+        private final WorldPlace home;
+        private final Map<String, WorldPlace> placesById = new HashMap<>();
+        private final Map<String, Trip> tripsById = new HashMap<>();
         private final List<MediaItem> items = new ArrayList<>();
         private final List<String> warnings = new ArrayList<>();
         private final Set<String> names = new HashSet<>();
         private final Map<YearMonth, Instant[]> windows = new TreeMap<>();
         private final Instant restoreStart;
-        private final long minutesSinceRestoreStart;
         private final RandomGenerator addedStream;
         private final Function<Instant, String> cameraName;
         private final Function<Instant, String> screenshotName;
+        private final String downloadFallback;
+        private final Origin selfOrigin;
 
-        Builder(VolumeModel v, Timeline t, TravelPlan travel, CountryPack c, DeviceCameraProfile cam, Draws s) {
-            this.volume = v;
-            this.timeline = t;
-            this.travel = travel;
-            this.pack = c;
+        Builder(World world, Chronicle chronicle, VolumeModel volume, VolumeCounts counts, DeviceFacts device,
+                DeviceCameraProfile cam, LanguagePack lang, Set<String> interests, Draws draws) {
+            this.world = world;
+            this.chronicle = chronicle;
+            this.volume = volume;
+            this.counts = counts;
+            this.device = device;
             this.cam = cam;
-            this.seed = s;
-            this.zone = t.zone();
-            this.now = t.now();
-            this.addedStream = s.stream("media-added");
-            DateTimeFormatter shotFormat = SCREENSHOT.withZone(zone);
+            this.lang = lang;
+            this.interests = interests;
+            this.draws = draws;
+            this.zone = chronicle.zone();
+            this.phoneStart = chronicle.phoneStart();
+            this.now = chronicle.now();
+            this.availability = chronicle.availability();
+            this.sleeps = chronicle.events().stream().filter(e -> e.kind() == EventKind.SLEEP).toList();
+            this.home = world.places().stream().filter(p -> p.kind() == PlaceKind.HOME).findFirst()
+                    .orElse(world.places().get(0));
+            world.places().forEach(p -> placesById.put(p.id(), p));
+            for (Trip trip : chronicle.trips()) {
+                tripsById.put(trip.id(), trip);
+                trip.places().forEach(p -> placesById.put(p.id(), p));
+            }
+            this.addedStream = draws.stream("media.added");
             this.cameraName = at -> cam.fileName(at, zone);
+            DateTimeFormatter shotFormat = DateTimeFormatter.ofPattern(lang.text("file.screenshot.pattern"), Locale.ROOT)
+                    .withZone(zone);
             this.screenshotName = shotFormat::format;
+            this.downloadFallback = lang.text("file.download.fallback");
             this.restoreStart = LocalDate.ofInstant(now, zone).atStartOfDay(zone).toInstant();
-            this.minutesSinceRestoreStart = Math.max(0, ChronoUnit.MINUTES.between(restoreStart, now));
+            this.selfOrigin = Origin.world(world.self().id());
         }
 
         MediaPlan build(List<ChosenPhoto> chosen) {
             for (YearMonth m : volume.months()) {
                 Instant start = Instant.ofEpochMilli(Math.max(m.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
-                        timeline.phoneStart().toEpochMilli()));
+                        phoneStart.toEpochMilli()));
                 Instant end = Instant.ofEpochMilli(Math.min(m.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
                         now.toEpochMilli()));
                 if (start.isBefore(end)) {
                     windows.put(m, new Instant[] {start, end});
                 } else {
-                    warnings.add("month " + m + " lies outside the story: no media for it");
+                    warnings.add(String.format("month %s lies outside the story: no media for it", m));
                 }
             }
-            Map<YearMonth, Integer> cameraCap = new TreeMap<>();
             Map<YearMonth, Integer> shotCap = new TreeMap<>();
+            int cameraTarget = 0;
             for (YearMonth m : windows.keySet()) {
-                cameraCap.put(m, volume.targetCamera(m));
+                cameraTarget += volume.targetCamera(m);
                 shotCap.put(m, volume.targetScreenshots(m));
             }
 
-            placeChosen(chosen, cameraCap);
-            fill(cameraCap);
+            placeChosen(chosen, cameraTarget);
             saved();
             screenshots(shotCap);
-            documents();
-            copies();
+            downloads();
+            markTrashed();
+            enforceGalleryCap();
 
             items.sort(Comparator.comparing(MediaItem::taken).thenComparing(MediaItem::name));
             return new MediaPlan(items, warnings);
         }
 
-        // ---- camera --------------------------------------------------------------------------------------
+        // ---- chosen camera photos (ADR-379) -------------------------------------------------------------
 
-        private void placeChosen(List<ChosenPhoto> chosen, Map<YearMonth, Integer> cap) {
-            RandomGenerator r = seed.stream("media-chosen");
+        private void placeChosen(List<ChosenPhoto> chosen, int cameraTarget) {
+            RandomGenerator r = draws.stream("media.chosen");
             List<ChosenPhoto> order = new ArrayList<>(chosen);
             Shuffle.inPlace(order, r);
+
+            List<Event> primary = new ArrayList<>();
+            List<Event> secondary = new ArrayList<>();
+            Instant usageCutoff = now.minus(Duration.ofDays(USAGE_WINDOW_DAYS));
+            for (Event e : chronicle.events()) {
+                if (!e.end().isAfter(phoneStart) || !e.start().isBefore(now)) {
+                    continue;
+                }
+                if (e.traces().contains(Trace.PHOTO)) {
+                    primary.add(e);
+                } else if (isPhotoFriendly(e) && (e.start().isBefore(usageCutoff)
+                        || Duration.between(e.start(), e.end()).compareTo(USAGE_MAX_EVENT) > 0)) {
+                    secondary.add(e);
+                }
+            }
+            Shuffle.inPlace(primary, r);
+            Shuffle.inPlace(secondary, r);
+
+            int burstLimit = Math.max(2, (int) Math.round(1.0 + world.habits().activity().photoBurst() * 2.0));
+            Map<String, Instant> lastOnEvent = new HashMap<>();
+            Map<String, Integer> countOnEvent = new HashMap<>();
+
+            int placed = 0;
             int dropped = 0;
             for (ChosenPhoto photo : order) {
-                int total = cap.values().stream().mapToInt(Integer::intValue).sum();
-                if (total == 0) {
+                if (placed >= cameraTarget) {
                     dropped++;
                     continue;
                 }
-                int pick = r.nextInt(total);
-                YearMonth month = null;
-                for (Map.Entry<YearMonth, Integer> e : cap.entrySet()) {
-                    pick -= e.getValue();
-                    if (pick < 0) {
-                        month = e.getKey();
-                        break;
-                    }
+                Placement p = pickEvent(photo, primary, secondary, lastOnEvent, countOnEvent, burstLimit, r);
+                if (p == null) {
+                    dropped++;
+                    continue;
                 }
-                cap.merge(month, -1, Integer::sum);
+                Instant at = withMillis(p.at(), r, minInstant(p.event().end(), now));
+                Named named = timedWithin(at, p.event(), cameraName);
+                lastOnEvent.put(p.event().id(), named.at());
+                int count = countOnEvent.merge(p.event().id(), 1, Integer::sum);
+                if (count >= burstLimit * 2) {
+                    primary.remove(p.event());
+                    secondary.remove(p.event());
+                }
+
                 Set<String> strip = new HashSet<>(photo.stripFields());
-                strip.add("gps"); // the real tag is the owner's real place, whatever the owner marked
-                LocalTime timeOfDay = photo.taken().atZone(zone).toLocalTime().withNano(0);
-                Named named = timed(withMillis(draw(windows.get(month), r, timeOfDay), r, windows.get(month)[1]), cameraName);
-                items.add(new MediaItem(MediaKind.CAMERA_CHOSEN, named.name(), named.at(), addedFor(named.at()), photo.path(), null,
-                        0, 0, true, null, null, null, strip));
+                strip.addAll(ALWAYS_STRIP);
+                items.add(new MediaItem(MediaKind.CAMERA_CHOSEN, named.name(), named.at(), addedFor(named.at()),
+                        photo.path(), null, 0, 0, true, null, null, null, strip, albumFor(p.event()),
+                        photo.exposure(), Origin.event(p.event().id())));
+                placed++;
             }
             if (dropped > 0) {
-                warnings.add(dropped + " chosen photos exceed the camera volume of the story and are not used");
+                warnings.add(String.format("%d chosen photos could not be placed within the story and are not used", dropped));
+            }
+            if (placed < cameraTarget) {
+                warnings.add(String.format("only %d chosen photos for camera volume %d: no fill photos are made",
+                        placed, cameraTarget));
             }
         }
 
-        private void fill(Map<YearMonth, Integer> cap) {
-            RandomGenerator r = seed.stream("media-fill");
-            RandomGenerator ids = seed.stream("media-fill-id");
-            for (Map.Entry<YearMonth, Integer> e : cap.entrySet()) {
-                Instant[] w = windows.get(e.getKey());
-                for (int k = 0; k < e.getValue(); k++) {
-                    Named named = timed(withMillis(draw(w, r, null), r, w[1]), cameraName);
-                    Double lat = null;
-                    Double lon = null;
-                    if (cam.gps()) {
-                        Place place = placeOfDay(named.at(), r);
-                        lat = place.lat() + (r.nextDouble() * 2 - 1) * GPS_JITTER_DEGREES;
-                        lon = place.lon() + (r.nextDouble() * 2 - 1) * GPS_JITTER_DEGREES;
+        private record Placement(Event event, Instant at) {}
+
+        private boolean isPhotoFriendly(Event e) {
+            return e.kind() == EventKind.TRIP || e.kind() == EventKind.ACTIVITY || e.kind() == EventKind.MEETUP
+                    || e.kind() == EventKind.BIRTHDAY || e.kind() == EventKind.SHOP_VISIT;
+        }
+
+        private Placement pickEvent(ChosenPhoto photo, List<Event> primary, List<Event> secondary,
+                Map<String, Instant> lastOnEvent, Map<String, Integer> countOnEvent, int burstLimit, RandomGenerator r) {
+            YearFrame.Season wantedSeason = seasonOf(LocalDate.ofInstant(photo.taken(), zone), home.lat());
+            LocalTime wantedTime = photo.taken().atZone(zone).toLocalTime().withNano(0);
+            Exposure exp = photo.exposure();
+
+            // 1) Try to continue a burst on an already-used event of the matching season and fitting exposure
+            Placement burst = findCandidate(primary, wantedSeason, wantedTime, exp, lastOnEvent, countOnEvent, burstLimit, true, true, r);
+            if (burst != null) {
+                return burst;
+            }
+            // 2) Try primary events matching season, then primary any season, then secondary matching season, then any
+            Placement p = findCandidate(primary, wantedSeason, wantedTime, exp, lastOnEvent, countOnEvent, burstLimit, true, false, r);
+            if (p != null) {
+                return p;
+            }
+            p = findCandidate(primary, wantedSeason, wantedTime, exp, lastOnEvent, countOnEvent, burstLimit, false, false, r);
+            if (p != null) {
+                return p;
+            }
+            p = findCandidate(secondary, wantedSeason, wantedTime, exp, lastOnEvent, countOnEvent, burstLimit, true, false, r);
+            if (p != null) {
+                return p;
+            }
+            return findCandidate(secondary, wantedSeason, wantedTime, exp, lastOnEvent, countOnEvent, burstLimit, false, false, r);
+        }
+
+        private Placement findCandidate(List<Event> events, YearFrame.Season wantedSeason, LocalTime wantedTime,
+                Exposure exp, Map<String, Instant> lastOnEvent, Map<String, Integer> countOnEvent, int burstLimit,
+                boolean requireSeason, boolean burstOnly, RandomGenerator r) {
+            for (Event e : events) {
+                int used = countOnEvent.getOrDefault(e.id(), 0);
+                if (burstOnly && (used == 0 || used >= burstLimit)) {
+                    continue;
+                }
+                if (!burstOnly && used >= burstLimit * 2) {
+                    continue;
+                }
+                WorldPlace place = placeOf(e);
+                Instant lo = maxInstant(e.start(), phoneStart);
+                Instant hi = minInstant(e.end(), now);
+                if (!lo.isBefore(hi)) {
+                    continue;
+                }
+                if (requireSeason) {
+                    YearFrame.Season s = seasonOf(LocalDate.ofInstant(lo, e.zone()), place.lat());
+                    if (s != wantedSeason) {
+                        continue;
                     }
-                    items.add(new MediaItem(MediaKind.CAMERA_FILL, named.name(), named.at(), addedFor(named.at()),
-                            "fill:" + String.format("%016x", ids.nextLong()), null, cam.width(), cam.height(), true, cam.id(), lat, lon, Set.of()));
+                }
+                Instant at = candidateInstant(e, lo, hi, place, wantedTime, exp, lastOnEvent.get(e.id()), burstOnly, r);
+                if (at != null) {
+                    return new Placement(e, at);
                 }
             }
+            return null;
         }
 
-        /** The place a photo of this moment sits at: a trip place on a trip day, else home, work, a cafe or a shop by the hour. */
-        private Place placeOfDay(Instant at, RandomGenerator r) {
-            LocalDate day = LocalDate.ofInstant(at, zone);
-            for (Trip trip : travel.trips()) {
-                if (!day.isBefore(LocalDate.ofInstant(trip.from(), zone)) && !day.isAfter(LocalDate.ofInstant(trip.to(), zone))) {
-                    WorldPlace there = trip.places().get(r.nextInt(trip.places().size()));
-                    return new Place(there.name(), there.lat(), there.lon(), there.kind());
+        private Instant candidateInstant(Event e, Instant lo, Instant hi, WorldPlace place, LocalTime wantedTime,
+                Exposure exp, Instant lastAt, boolean burstOnly, RandomGenerator r) {
+            if (lastAt != null) {
+                double burstFactor = Math.max(0.5, world.habits().activity().photoBurst());
+                int maxGap = Math.max(BURST_MIN_SECONDS + 1, (int) Math.round(BURST_MAX_SECONDS / burstFactor));
+                Instant next = lastAt.plusSeconds(BURST_MIN_SECONDS + r.nextInt(maxGap - BURST_MIN_SECONDS + 1));
+                if (!next.isBefore(lo) && next.isBefore(hi) && awake(next) && fits(exp, place, next)) {
+                    return next;
+                }
+                if (burstOnly) {
+                    return null;
                 }
             }
-            int hour = at.atZone(zone).getHour();
-            boolean workHours = day.getDayOfWeek().getValue() <= DayOfWeek.FRIDAY.getValue() && hour >= 9 && hour < 17;
-            double x = r.nextDouble();
-            PlaceKind kind;
-            if (workHours) {
-                kind = x < 0.55 ? PlaceKind.WORK : x < 0.70 ? PlaceKind.CAFE : x < 0.80 ? PlaceKind.SHOP : PlaceKind.HOME;
-            } else {
-                kind = x < 0.50 ? PlaceKind.HOME : x < 0.75 ? PlaceKind.CAFE : PlaceKind.SHOP;
+            ZoneId ez = e.zone();
+            LocalDate first = LocalDate.ofInstant(lo, ez);
+            LocalDate last = LocalDate.ofInstant(hi.minusMillis(1), ez);
+            long days = ChronoUnit.DAYS.between(first, last) + 1;
+
+            // Try keeping the photo's original local time of day on a day inside the event
+            for (int t = 0; t < Math.min(days, 5); t++) {
+                LocalDate day = first.plusDays(r.nextLong(days));
+                Instant at = day.atTime(wantedTime).atZone(ez).toInstant();
+                if (!at.isBefore(lo) && at.isBefore(hi) && awake(at) && fits(exp, place, at)) {
+                    return at;
+                }
             }
-            List<Place> of = timeline.places().stream().filter(p -> p.kind() == kind).toList();
-            if (of.isEmpty()) {
-                // a persona without work has no work place, and a city may name no cafe: the photo is taken at home
-                of = timeline.places().stream().filter(p -> p.kind() == PlaceKind.HOME).toList();
+            // For timed events (<= 6 h), sample points across the event span
+            long spanSeconds = Duration.between(lo, hi).toSeconds();
+            if (spanSeconds <= 6 * 3600) {
+                for (int t = 0; t < 8; t++) {
+                    Instant at = lo.plusSeconds(spanSeconds == 0 ? 0 : r.nextLong(spanSeconds));
+                    if (awake(at) && fits(exp, place, at)) {
+                        return at;
+                    }
+                }
+                return null;
             }
-            return of.get(r.nextInt(of.size()));
+            // For day-marking events (TRIP, BIRTHDAY), pick a candidate hour fitting the exposure's light class
+            int[] hours = exp != null && exp.light() == Exposure.Light.DARK ? DARK_CANDIDATE_HOURS : DAY_CANDIDATE_HOURS;
+            for (int h : hours) {
+                LocalDate day = first.plusDays(r.nextLong(days));
+                Instant at = day.atTime(h, r.nextInt(60), r.nextInt(60)).atZone(ez).toInstant();
+                if (!at.isBefore(lo) && at.isBefore(hi) && awake(at) && fits(exp, place, at)) {
+                    return at;
+                }
+            }
+            return null;
         }
 
-        // ---- web images, screenshots, documents ------------------------------------------------------------
+        private boolean fits(Exposure exp, WorldPlace place, Instant at) {
+            return exp == null || exp.fitsSun(SunPosition.altitude(place.lat(), place.lon(), at));
+        }
+
+        private boolean awake(Instant at) {
+            int lo = 0;
+            int hi = sleeps.size() - 1;
+            while (lo <= hi) {
+                int mid = (lo + hi) >>> 1;
+                Event sleep = sleeps.get(mid);
+                if (at.isBefore(sleep.start())) {
+                    hi = mid - 1;
+                } else if (at.isAfter(sleep.end())) {
+                    lo = mid + 1;
+                } else {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // ---- saved images (ADR-380: Open Images selection keys, 16-hex filenames) -----------------------
 
         private void saved() {
-            RandomGenerator r = seed.stream("media-saved");
-            for (YearMonth m : windows.keySet()) {
-                Instant[] w = windows.get(m);
-                for (int k = 0; k < volume.targetSaved(m); k++) {
-                    Instant at = draw(w, r, null);
-                    int[] size = SAVED_SIZES.get(r.nextInt(SAVED_SIZES.size()));
-                    String name = unique(SAVED_BASES.get(r.nextInt(SAVED_BASES.size())), SAVED_EXTENSIONS.get(r.nextInt(SAVED_EXTENSIONS.size())));
-                    items.add(new MediaItem(MediaKind.SAVED, name, at, addedFor(at), "saved:" + String.format("%016x", r.nextLong()), null,
-                            size[0], size[1], false, null, null, null, Set.of()));
+            RandomGenerator r = draws.stream("media.saved");
+            List<String> subjects = subjectPool();
+            Map<YearMonth, List<Event>> eventsByMonth = new TreeMap<>();
+            for (Event e : chronicle.events()) {
+                if (e.kind() == EventKind.TRIP || e.kind() == EventKind.ACTIVITY || e.kind() == EventKind.BIRTHDAY
+                        || e.kind() == EventKind.MEETUP) {
+                    if (!e.start().isBefore(phoneStart) && e.start().isBefore(now)) {
+                        eventsByMonth.computeIfAbsent(YearMonth.from(e.start().atZone(zone)), k -> new ArrayList<>()).add(e);
+                    }
+                }
+            }
+
+            for (Map.Entry<YearMonth, Instant[]> entry : windows.entrySet()) {
+                YearMonth m = entry.getKey();
+                Instant[] w = entry.getValue();
+                int target = volume.targetSaved(m);
+                List<Event> monthEvents = eventsByMonth.getOrDefault(m, List.of());
+                int placed = 0;
+
+                // Tie up to a third of saved images to real events of the month (so trips, activities, birthdays drive media)
+                int eventQuota = Math.min(monthEvents.size(), Math.max(1, target / 3));
+                for (int i = 0; i < eventQuota && placed < target; i++) {
+                    Event e = monthEvents.get(i);
+                    Instant lo = maxInstant(e.start(), w[0]);
+                    Instant hi = minInstant(e.end(), w[1]);
+                    if (!lo.isBefore(hi)) {
+                        continue;
+                    }
+                    Instant at = eventAwakeInstant(e, lo, hi, r);
+                    if (at == null) {
+                        continue;
+                    }
+                    WorldPlace place = placeOf(e);
+                    String subject = subjectFor(e, subjects, r);
+                    addSaved(at, place, subject, albumFor(e), Origin.event(e.id()), r);
+                    placed++;
+                }
+
+                // Place the remainder via Bursts in free awake time of the month
+                LocalDate first = LocalDate.ofInstant(w[0], zone);
+                LocalDate last = LocalDate.ofInstant(w[1].minusMillis(1), zone);
+                long days = ChronoUnit.DAYS.between(first, last) + 1;
+                int remaining = target - placed;
+                int guard = remaining * 12;
+                while (placed < target && guard-- > 0) {
+                    LocalDate day = first.plusDays(r.nextLong(days));
+                    int want = Math.min(target - placed, 1 + r.nextInt(3));
+                    List<Instant> times = Bursts.times(want, day, zone, world.habits().rhythm(), availability, r);
+                    for (Instant at : times) {
+                        if (placed >= target) {
+                            break;
+                        }
+                        if (!at.isBefore(w[0]) && at.isBefore(w[1]) && awake(at)) {
+                            String subject = subjects.get(r.nextInt(subjects.size()));
+                            addSaved(at, home, subject, "", selfOrigin, r);
+                            placed++;
+                        }
+                    }
                 }
             }
         }
 
+        private List<String> subjectPool() {
+            Set<String> pool = new LinkedHashSet<>();
+            for (WorldPet pet : world.pets()) {
+                pool.add(pet.kind().name().toLowerCase(Locale.ROOT));
+            }
+            for (String interest : new TreeSet<>(interests)) {
+                String slug = interest.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+                if (!slug.isEmpty()) {
+                    pool.add(slug);
+                }
+            }
+            for (WorldPlace p : world.places()) {
+                pool.add(p.kind().name().toLowerCase(Locale.ROOT));
+            }
+            return List.copyOf(pool);
+        }
+
+        private String subjectFor(Event e, List<String> pool, RandomGenerator r) {
+            if (!pool.isEmpty() && r.nextBoolean()) {
+                return pool.get(r.nextInt(pool.size()));
+            }
+            return e.kind().name().toLowerCase(Locale.ROOT);
+        }
+
+        private void addSaved(Instant at, WorldPlace place, String subject, String album, Origin origin, RandomGenerator r) {
+            YearFrame.Season season = seasonOf(LocalDate.ofInstant(at, zone), place.lat());
+            double alt = SunPosition.altitude(place.lat(), place.lon(), at);
+            Exposure.Light light = alt > Exposure.DAY_ALTITUDE_DEGREES ? Exposure.Light.DAYLIGHT
+                    : alt < Exposure.NIGHT_ALTITUDE_DEGREES ? Exposure.Light.DARK : Exposure.Light.DIM;
+            String hex;
+            String name;
+            do {
+                hex = String.format("%016x", r.nextLong());
+                name = hex + ".jpg";
+            } while (!names.add(name));
+            String sourceId = "saved:" + season.name().toLowerCase(Locale.ROOT) + ":"
+                    + light.name().toLowerCase(Locale.ROOT) + ":" + subject + ":" + hex;
+            items.add(new MediaItem(MediaKind.SAVED, name, at, addedFor(at), sourceId, null, 0, 0, false, null, null,
+                    null, Set.of(), album, null, origin));
+        }
+
+        private Instant eventAwakeInstant(Event e, Instant lo, Instant hi, RandomGenerator r) {
+            long span = Duration.between(lo, hi).toSeconds();
+            for (int t = 0; t < 12; t++) {
+                Instant at = lo.plusSeconds(span == 0 ? 0 : r.nextLong(span)).plusMillis(r.nextInt(1000));
+                if (!at.isBefore(lo) && at.isBefore(hi) && awake(at)) {
+                    return at;
+                }
+            }
+            return null;
+        }
+
+        // ---- screenshots (PRIV-002 pattern, device screen size) -----------------------------------------
+
         private void screenshots(Map<YearMonth, Integer> cap) {
-            RandomGenerator r = seed.stream("media-shots");
-            for (Trip trip : travel.trips()) {
-                // most flights leave a screenshot of their boarding pass; its own stream, so another trip never moves it
-                if (trip.mode() != TravelMode.PLANE || seed.stream("media.boardingpass." + trip.id()).nextInt(100) >= 70) {
+            RandomGenerator r = draws.stream("media.shots");
+            // 1) Boarding passes the evening before flights (70%)
+            for (Trip trip : chronicle.trips()) {
+                if (trip.mode() != TravelMode.PLANE
+                        || draws.stream("media.boardingpass." + trip.id()).nextInt(100) >= BOARDING_PASS_PERCENT) {
                     continue;
                 }
                 LocalDate day = LocalDate.ofInstant(trip.from(), zone).minusDays(1);
                 Instant at = day.atTime(19 + r.nextInt(4), r.nextInt(60), r.nextInt(60)).atZone(zone).toInstant();
                 YearMonth month = YearMonth.from(day);
-                if (!windows.containsKey(month) || cap.get(month) <= 0 || at.isBefore(timeline.phoneStart()) || at.isAfter(now)) {
+                if (!windows.containsKey(month) || cap.getOrDefault(month, 0) <= 0
+                        || at.isBefore(phoneStart) || !at.isBefore(now)) {
                     continue;
                 }
                 cap.merge(month, -1, Integer::sum);
                 Named named = timed(at, screenshotName);
-                items.add(shot(named, "boardingpass:" + trip.id()));
+                items.add(shot(named, "boardingpass:" + trip.id(), Origin.event(trip.id())));
             }
-            for (Map.Entry<YearMonth, Integer> e : cap.entrySet()) {
-                Instant[] w = windows.get(e.getKey());
-                for (int k = 0; k < e.getValue(); k++) {
-                    Named named = timed(draw(w, r, null), screenshotName);
-                    items.add(shot(named, "appstate:" + String.format("%016x", r.nextLong())));
-                }
-            }
-        }
-
-        private MediaItem shot(Named named, String sourceId) {
-            return new MediaItem(MediaKind.SCREENSHOT, named.name(), named.at(), addedFor(named.at()), sourceId, null, 0, 0, false,
-                    null, null, null, Set.of());
-        }
-
-        private void documents() {
-            RandomGenerator r = seed.stream("media-docs");
-            List<Sender> shops = pack.senders(SenderKind.SHOP);
-            DateTimeFormatter date = DateTimeFormatter.ofPattern("yyyyMMdd", Locale.ROOT).withZone(zone);
-            for (YearMonth m : windows.keySet()) {
-                if (r.nextInt(3) != 0) {
+            // 2) Order and booking confirmations that carry Trace.SCREENSHOT
+            for (Event e : chronicle.events()) {
+                if (!e.traces().contains(Trace.SCREENSHOT)) {
                     continue;
                 }
-                Instant at = draw(windows.get(m), r, null);
-                String day = date.format(at);
-                int type = r.nextInt(3);
-                String base;
-                String source;
-                if (type == 0) {
-                    String shop = shops.isEmpty() ? "" : "_" + shops.get(r.nextInt(shops.size())).name().replace(' ', '-');
-                    base = "Receipt" + shop + "_" + day;
-                    source = "doc:receipt";
-                } else if (type == 1) {
-                    base = "Ticket_" + day;
-                    source = "doc:ticket";
-                } else {
-                    base = "Scan_" + day;
-                    source = "doc:scan";
+                Instant at = e.start().plusSeconds(5 + r.nextInt(86));
+                if (at.isBefore(phoneStart) || !at.isBefore(now)) {
+                    continue;
                 }
-                items.add(new MediaItem(MediaKind.DOCUMENT, unique(base, ".pdf"), at, addedFor(at), source, null, 0, 0, false, null, null,
-                        null, Set.of()));
+                YearMonth month = YearMonth.from(at.atZone(zone));
+                if (cap.getOrDefault(month, 0) <= 0) {
+                    continue;
+                }
+                cap.merge(month, -1, Integer::sum);
+                Named named = timed(at, screenshotName);
+                items.add(shot(named, "confirmation:" + e.id(), Origin.event(e.id())));
+            }
+            // 3) Remaining monthly screenshots in free awake time via Bursts
+            for (Map.Entry<YearMonth, Integer> e : cap.entrySet()) {
+                int left = e.getValue();
+                if (left <= 0) {
+                    continue;
+                }
+                Instant[] w = windows.get(e.getKey());
+                LocalDate first = LocalDate.ofInstant(w[0], zone);
+                LocalDate last = LocalDate.ofInstant(w[1].minusMillis(1), zone);
+                long days = ChronoUnit.DAYS.between(first, last) + 1;
+                int guard = left * 12;
+                while (left > 0 && guard-- > 0) {
+                    LocalDate day = first.plusDays(r.nextLong(days));
+                    List<Instant> times = Bursts.times(Math.min(left, 2), day, zone, world.habits().rhythm(), availability, r);
+                    for (Instant at : times) {
+                        if (left <= 0) {
+                            break;
+                        }
+                        if (!at.isBefore(w[0]) && at.isBefore(w[1]) && awake(at)) {
+                            Named named = timed(at, screenshotName);
+                            items.add(shot(named, "appstate:" + String.format("%016x", r.nextLong()), selfOrigin));
+                            left--;
+                        }
+                    }
+                }
             }
         }
 
-        // ---- copies --------------------------------------------------------------------------------------
+        private MediaItem shot(Named named, String sourceId, Origin origin) {
+            return new MediaItem(MediaKind.SCREENSHOT, named.name(), named.at(), addedFor(named.at()), sourceId, null,
+                    device.screenWidth(), device.screenHeight(), false, null, null, null, Set.of(), "", null, origin);
+        }
 
-        /** An edited copy for about one photo in ten, at most one per photo. */
-        private void copies() {
-            RandomGenerator r = seed.stream("media-copies");
-            List<MediaItem> pool = items.stream().filter(i -> i.kind() != MediaKind.DOCUMENT && i.kind() != MediaKind.SCREENSHOT).toList();
-            long total = items.stream().filter(i -> i.kind() != MediaKind.DOCUMENT).count();
-            int n = (int) Math.min(pool.size(), Math.round(total * (0.08 + 0.04 * r.nextDouble())));
-            List<MediaItem> order = new ArrayList<>(pool);
-            Shuffle.inPlace(order, r);
-            for (MediaItem o : order.subList(0, n)) {
-                int dot = o.name().lastIndexOf('.');
-                items.add(new MediaItem(MediaKind.COPY, unique(o.name().substring(0, dot) + "-edited", o.name().substring(dot)), o.taken(),
-                        addedFor(o.taken()), o.sourceId(), o.name(), o.width(), o.height(), o.exif(), o.profileId(), o.lat(), o.lon(), o.stripFields()));
+        // ---- downloads (Chromium fallback rule; no sender-named DOCUMENT and no COPY, ADR-336) ----------
+
+        private void downloads() {
+            RandomGenerator r = draws.stream("media.downloads");
+            for (Event e : chronicle.events()) {
+                double share = e.kind() == EventKind.BOOKING ? BOOKING_DOWNLOAD_SHARE
+                        : e.kind() == EventKind.ORDER ? ORDER_DOWNLOAD_SHARE : 0.0;
+                if (share <= 0.0 || r.nextDouble() >= share) {
+                    continue;
+                }
+                Instant at = e.start().plusSeconds(10 + r.nextInt(111)).plusMillis(r.nextInt(1000));
+                if (at.isBefore(phoneStart) || !at.isBefore(now)) {
+                    continue;
+                }
+                String name = unique(downloadFallback, ".pdf");
+                items.add(new MediaItem(MediaKind.DOWNLOAD, name, at, addedFor(at), "download:" + e.id(), null,
+                        0, 0, false, null, null, null, Set.of(), "", null, Origin.event(e.id())));
             }
         }
 
-        // ---- time and names ------------------------------------------------------------------------------
+        // ---- trashed (a few recent items, last 30 days) -------------------------------------------------
+
+        private void markTrashed() {
+            RandomGenerator r = draws.stream("media.trashed");
+            Instant cutoff = now.minus(Duration.ofDays(TRASH_RETENTION_DAYS));
+            List<Integer> recent = new ArrayList<>();
+            for (int i = 0; i < items.size(); i++) {
+                MediaItem it = items.get(i);
+                if ((it.kind() == MediaKind.SAVED || it.kind() == MediaKind.SCREENSHOT)
+                        && !it.taken().isBefore(cutoff)) {
+                    recent.add(i);
+                }
+            }
+            if (recent.isEmpty()) {
+                return;
+            }
+            Shuffle.inPlace(recent, r);
+            int count = Math.min(recent.size(), 1 + r.nextInt(3));
+            for (int k = 0; k < count; k++) {
+                int idx = recent.get(k);
+                MediaItem it = items.get(idx);
+                items.set(idx, new MediaItem(MediaKind.TRASHED, it.name(), it.taken(), it.added(), it.sourceId(),
+                        it.copyOf(), it.width(), it.height(), it.exif(), it.profileId(), it.lat(), it.lon(),
+                        it.stripFields(), it.album(), it.exposure(), it.origin()));
+            }
+        }
+
+        // ---- 2 GB gallery cap ---------------------------------------------------------------------------
+
+        private void enforceGalleryCap() {
+            long totalItems = 0;
+            long totalBytes = 0;
+            for (MonthCount mc : counts.months()) {
+                totalItems += mc.camera() + mc.screenshots() + mc.saved();
+                totalBytes += mc.bytes();
+            }
+            if (totalItems <= 0 || totalBytes <= 0) {
+                return;
+            }
+            long bytesPerItem = Math.max(1L, totalBytes / totalItems);
+            long maxItems = GALLERY_CAP_BYTES / bytesPerItem;
+            if (items.size() <= maxItems) {
+                return;
+            }
+            int before = items.size();
+            List<MediaKind> dropOrder = List.of(MediaKind.TRASHED, MediaKind.SAVED, MediaKind.SCREENSHOT,
+                    MediaKind.DOWNLOAD, MediaKind.CAMERA_CHOSEN);
+            for (MediaKind kind : dropOrder) {
+                if (items.size() <= maxItems) {
+                    break;
+                }
+                List<MediaItem> keep = new ArrayList<>(items.size());
+                int excess = (int) (items.size() - maxItems);
+                for (MediaItem it : items) {
+                    if (excess > 0 && it.kind() == kind) {
+                        excess--;
+                    } else {
+                        keep.add(it);
+                    }
+                }
+                items.clear();
+                items.addAll(keep);
+            }
+            warnings.add(String.format("gallery trimmed from %d to %d items to stay under 2 GB", before, items.size()));
+        }
+
+        // ---- helpers ------------------------------------------------------------------------------------
 
         private record Named(Instant at, String name) {}
 
-        /** A day of the window and a time of that day inside the owner's waking hours (or the given one), never at or after the window's end. */
-        private Instant draw(Instant[] w, RandomGenerator r, LocalTime fixedTimeOfDay) {
-            LocalDate first = LocalDate.ofInstant(w[0], zone);
-            LocalDate last = LocalDate.ofInstant(w[1].minusMillis(1), zone);
-            long days = ChronoUnit.DAYS.between(first, last) + 1;
-            for (int tries = 0; tries < 40; tries++) {
-                LocalDate day = first.plusDays(r.nextLong(days));
-                LocalTime tod = fixedTimeOfDay != null ? fixedTimeOfDay : wakingTime(r);
-                Instant at = day.atTime(tod).atZone(zone).toInstant();
-                if (!at.isBefore(w[0]) && at.isBefore(w[1])) {
-                    return at;
+        private WorldPlace placeOf(Event e) {
+            if (!e.placeId().isEmpty()) {
+                WorldPlace wp = placesById.get(e.placeId());
+                if (wp != null) {
+                    return wp;
                 }
             }
-            Instant late = w[1].minusSeconds(1 + r.nextInt(3600));
-            return late.isBefore(w[0]) ? w[0] : late;
+            Trip trip = tripsById.get(e.id());
+            if (trip != null && !trip.places().isEmpty()) {
+                return trip.places().get(0);
+            }
+            return home;
         }
 
-        private LocalTime wakingTime(RandomGenerator r) {
-            int wake = timeline.wakeTime().toSecondOfDay() / 60;
-            // a sleep time after midnight (or equal to the wake time) ends the day at 23:59
-            int end = timeline.sleepTime().isAfter(timeline.wakeTime()) ? timeline.sleepTime().toSecondOfDay() / 60 : 23 * 60 + 59;
-            int minute = wake + r.nextInt(end - wake + 1);
-            return LocalTime.of(minute / 60, minute % 60, r.nextInt(60));
+        private String albumFor(Event e) {
+            Trip trip = tripsById.get(e.id());
+            if (trip != null && !trip.places().isEmpty()) {
+                return trip.places().get(0).name();
+            }
+            return "";
         }
 
-        private Instant withMillis(Instant at, RandomGenerator r, Instant windowEnd) {
-            Instant moved = at.plusMillis(r.nextInt(1000));
-            return moved.isBefore(windowEnd) ? moved : at;
+        private static YearFrame.Season seasonOf(LocalDate d, double latitude) {
+            int north = d.getMonthValue() % 12 / 3;
+            return YearFrame.Season.values()[latitude < 0 ? (north + 2) % 4 : north];
         }
 
-        /** Names a timed file; on a clash the time moves one second so name and time stay in step. */
+        private static Instant maxInstant(Instant a, Instant b) {
+            return a.isAfter(b) ? a : b;
+        }
+
+        private static Instant minInstant(Instant a, Instant b) {
+            return a.isBefore(b) ? a : b;
+        }
+
+        private Instant withMillis(Instant at, RandomGenerator r, Instant limit) {
+            Instant moved = at.truncatedTo(ChronoUnit.SECONDS).plusMillis(1 + r.nextInt(999));
+            return moved.isBefore(limit) ? moved : at;
+        }
+
         private Named timed(Instant at, Function<Instant, String> pattern) {
             int step = at.plusSeconds(1).isAfter(now) ? -1 : 1;
             String name;
@@ -341,12 +697,29 @@ public final class MediaSurface {
             return new Named(at, name);
         }
 
+        private Named timedWithin(Instant at, Event e, Function<Instant, String> pattern) {
+            Instant hi = minInstant(e.end(), now);
+            int step = at.plusSeconds(1).isAfter(hi) ? -1 : 1;
+            String name;
+            while (!names.add(name = pattern.apply(at))) {
+                at = at.plusSeconds(step);
+            }
+            return new Named(at, name);
+        }
+
+        /** Seeding time on the restore day, with milliseconds (never rounded to an exact minute, G-CLOCK). */
         private Instant addedFor(Instant taken) {
-            Instant drawn = restoreStart.plusSeconds(60L * (minutesSinceRestoreStart == 0 ? 0 : addedStream.nextLong(minutesSinceRestoreStart + 1)));
+            Instant lo = taken.isAfter(restoreStart) ? taken : restoreStart;
+            long spanMillis = Math.max(0L, Duration.between(lo, now).toMillis());
+            Instant drawn = spanMillis == 0 ? lo : lo.plusMillis(addedStream.nextLong(spanMillis + 1));
+            if (drawn.getNano() == 0 && drawn.getEpochSecond() % 60 == 0 && spanMillis >= 1000) {
+                Instant nudged = drawn.plusMillis(1 + addedStream.nextInt(999));
+                drawn = nudged.isAfter(now) ? drawn.minusMillis(1 + addedStream.nextInt(999)) : nudged;
+            }
             return drawn.isBefore(taken) ? taken : drawn;
         }
 
-        /** {@code base.ext}, then {@code base (1).ext}, {@code base (2).ext} as a browser names repeated downloads. */
+        /** {@code base.ext}, then {@code base (1).ext}, {@code base (2).ext} as Chromium names repeated downloads. */
         private String unique(String base, String extension) {
             String name = base + extension;
             for (int n = 1; !names.add(name); n++) {
