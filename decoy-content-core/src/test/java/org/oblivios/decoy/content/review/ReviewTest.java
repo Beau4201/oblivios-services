@@ -164,6 +164,78 @@ class ReviewTest {
     }
 
     @Test
+    void aPlaceIsDrawnAgainAndNobodyElseMoves() {
+        Found f = saved();
+        ContentPlan p = plan(f.seed(), redraws(Map.of("place:home", 1)));
+        var before = f.plan().world().place("home").orElseThrow();
+        var after = p.world().place("home").orElseThrow();
+        assertTrue(before.lat() != after.lat() || before.lon() != after.lon(), "the home point moved");
+        assertEquals(f.plan().world().place("work").map(w -> w.lat()), p.world().place("work").map(w -> w.lat()));
+        assertEquals(f.plan().world().people().stream().map(WorldPerson::given).toList(),
+                p.world().people().stream().map(WorldPerson::given).toList());
+    }
+
+    @Test
+    void aKindOfPlaceIsDrawnAgainWithItsKind() {
+        for (long n = 1; n < 40; n++) {
+            ContentPlan base = plan(n, ReviewEdits.none());
+            var cafe = base.world().places().stream().filter(x -> x.kind() == org.oblivios.decoy.content.story.PlaceKind.CAFE)
+                    .findFirst();
+            if (cafe.isEmpty()) {
+                continue;
+            }
+            ContentPlan p = plan(n, redraws(Map.of("place:" + cafe.get().id(), 1)));
+            List<String> was = names(base, org.oblivios.decoy.content.story.PlaceKind.CAFE);
+            List<String> now = names(p, org.oblivios.decoy.content.story.PlaceKind.CAFE);
+            if (!was.equals(now)) {
+                assertEquals(names(base, org.oblivios.decoy.content.story.PlaceKind.SUPERMARKET),
+                        names(p, org.oblivios.decoy.content.story.PlaceKind.SUPERMARKET), "another kind stays");
+                return;
+            }
+        }
+        throw new AssertionError("no seed drew other cafes");
+    }
+
+    private static List<String> names(ContentPlan p, org.oblivios.decoy.content.story.PlaceKind kind) {
+        return p.world().places().stream().filter(x -> x.kind() == kind).map(x -> x.id()).toList();
+    }
+
+    @Test
+    void aChatIsDrawnAgain() {
+        for (long n = 1; n < 40; n++) {
+            ContentPlan base = plan(n, ReviewEdits.none());
+            var one = base.conversations().stream().filter(c -> c.contactIds().size() == 1).findFirst();
+            if (one.isEmpty()) {
+                continue;
+            }
+            String contact = one.get().contactIds().get(0);
+            ContentPlan p = plan(n, redraws(Map.of("chat:" + one.get().poolId(), 1)));
+            List<String> was = base.conversations().stream().filter(c -> c.contactIds().equals(List.of(contact)))
+                    .map(c -> c.poolId()).toList();
+            List<String> now = p.conversations().stream().filter(c -> c.contactIds().equals(List.of(contact)))
+                    .map(c -> c.poolId()).toList();
+            assertNotEquals(was, now, "the contact got other conversations");
+            return;
+        }
+        throw new AssertionError("no seed places a one-to-one conversation");
+    }
+
+    @Test
+    void theHomeNetworkCanBePinned() {
+        Found f = saved();
+        ContentPlan p = plan(f.seed(), pins(Map.of("choice:homeSsid", "Pinned Net")));
+        assertEquals("Pinned Net", p.world().choices().homeSsid());
+    }
+
+    @Test
+    void aRedrawOfAnUnknownPlaceOrOfATripPlaceIsRefused() {
+        Found f = saved();
+        assertThrows(ReviewRefusal.class, () -> plan(f.seed(), redraws(Map.of("place:no-such-place", 1))));
+        assertThrows(ReviewRefusal.class, () -> plan(f.seed(), redraws(Map.of("chat:no-such-chat", 1))));
+        assertThrows(ReviewRefusal.class, () -> plan(f.seed(), redraws(Map.of("choice:bank", 1))));
+    }
+
+    @Test
     void sameEditsSamePlan() {
         Found f = saved();
         ReviewEdits edits = new ReviewEdits(Map.of("person:" + f.person().id() + ".given", another(f.person())),

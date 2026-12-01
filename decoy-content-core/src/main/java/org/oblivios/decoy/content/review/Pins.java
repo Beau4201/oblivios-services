@@ -15,6 +15,7 @@ import java.util.regex.Pattern;
  */
 public final class Pins {
     private static final Pattern PERSON_PART = Pattern.compile("person:([A-Za-z0-9]+)\\.(given|label|addressedAs|birthDate)");
+    private static final String HOME_SSID = "choice:homeSsid";
     private static final int MAX_TEXT = 60;
     private static final Pins NONE = new Pins(Map.of());
 
@@ -32,11 +33,12 @@ public final class Pins {
     public static Pins of(ReviewEdits edits) {
         for (Map.Entry<String, String> e : edits.pins().entrySet()) {
             Matcher m = PERSON_PART.matcher(e.getKey());
-            if (!m.matches()) {
-                throw new ReviewRefusal("pin " + e.getKey() + ": only the given name, label, form of address and birth date of a person can be pinned");
+            boolean ssid = e.getKey().equals(HOME_SSID);
+            if (!m.matches() && !ssid) {
+                throw new ReviewRefusal("pin " + e.getKey() + ": only the given name, label, form of address and birth date of a person, and the name of the home network, can be pinned");
             }
             String value = e.getValue();
-            if (m.group(2).equals("birthDate")) {
+            if (!ssid && m.group(2).equals("birthDate")) {
                 try {
                     LocalDate.parse(value);
                 } catch (DateTimeParseException ex) {
@@ -52,6 +54,11 @@ public final class Pins {
     /** The pinned text of a part of a person ({@code given}, {@code label} or {@code addressedAs}). */
     public Optional<String> text(String personId, String part) {
         return Optional.ofNullable(values.get("person:" + personId + "." + part));
+    }
+
+    /** The pinned name of the home network. */
+    public Optional<String> homeSsid() {
+        return Optional.ofNullable(values.get(HOME_SSID));
     }
 
     /** The pinned birth date of a person; refuses one after {@code today}. */

@@ -6,8 +6,11 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.oblivios.decoy.content.Draws;
+import org.oblivios.decoy.content.plan.ContentPlan;
+import org.oblivios.decoy.content.pool.FilledConversation;
 import org.oblivios.decoy.content.pool.PoolConversation;
 import org.oblivios.decoy.content.world.World;
+import org.oblivios.decoy.content.world.WorldPlace;
 
 /**
  * The items of the review by their stable ids ({@code person:p3}, {@code person:p3.given}, {@code chat:<pool id>}) and
@@ -19,24 +22,72 @@ public final class ReviewItems {
     private static final Map<String, String> STREAM = Map.of("given", "given", "label", "label", "addressedAs", "addressed",
             "birthDate", "birth");
     private static final String CHAT = "chat:";
+    private static final String PLACE = "place:";
+    private static final String HOME_SSID = "choice:homeSsid";
 
     private ReviewItems() {}
 
-    /** {@code base} with every redraw of {@code edits} salted into the stream of its item. */
-    public static Draws redraw(Draws base, ReviewEdits edits) {
+    /**
+     * {@code base} with every redraw of {@code edits} salted into the streams of its item. {@code plain} is the plan
+     * without the edits: it says which kind a place is and which contact a chat was placed with.
+     */
+    public static Draws redraw(Draws base, ReviewEdits edits, ContentPlan plain) {
         Draws out = base;
         for (Map.Entry<String, Integer> e : edits.redraws().entrySet()) {
-            Matcher m = PERSON.matcher(e.getKey());
-            if (!m.matches()) {
-                throw new ReviewRefusal("redraw " + e.getKey() + ": only a person or a part of one can be drawn again");
-            }
             if (e.getValue() < 1) {
                 throw new ReviewRefusal("redraw " + e.getKey() + ": the count of redraws is at least 1");
             }
-            String stream = "world.person." + m.group(1) + (m.group(2) == null ? "" : "." + STREAM.get(m.group(2)));
-            out = out.redraw(stream, e.getValue());
+            for (String stream : streams(e.getKey(), plain)) {
+                out = out.redraw(stream, e.getValue());
+            }
         }
         return out;
+    }
+
+    /** The draw streams that an item id stands for. */
+    private static List<String> streams(String item, ContentPlan plain) {
+        Matcher person = PERSON.matcher(item);
+        if (person.matches()) {
+            return List.of("world.person." + person.group(1) + (person.group(2) == null ? "" : "." + STREAM.get(person.group(2))));
+        }
+        if (item.startsWith(PLACE)) {
+            WorldPlace place = plain.world().place(item.substring(PLACE.length()))
+                    .orElseThrow(() -> new ReviewRefusal(item + ": the story has no such place"));
+            return placeStreams(item, place);
+        }
+        if (item.equals(HOME_SSID)) {
+            return List.of("world.choices.homeSsid");
+        }
+        if (item.startsWith(CHAT)) {
+            FilledConversation chat = plain.conversations().stream().filter(c -> c.poolId().equals(item.substring(CHAT.length())))
+                    .findFirst().orElseThrow(() -> new ReviewRefusal(item + ": the plan holds no such conversation"));
+            // a one-to-one conversation is drawn with the places of its contact, a group with the groups
+            return chat.contactIds().size() == 1 ? List.of("place." + chat.contactIds().get(0)) : List.of("groups");
+        }
+        throw new ReviewRefusal("redraw " + item + ": only a person, a place, the home network or a chat can be drawn again");
+    }
+
+    /**
+     * A place of a venue kind is drawn with all places of that kind, so the redraw is that of the kind; the home, the
+     * work and the family home have a point of their own.
+     */
+    private static List<String> placeStreams(String item, WorldPlace place) {
+        return switch (place.kind()) {
+            case HOME -> List.of("world.place.home");
+            case WORK -> List.of("world.place.work");
+            case FAMILY_HOME -> List.of("world.place.family");
+            case SCHOOL -> List.of("world.place.SCHOOL");
+            case CARE -> List.of("world.place.CHILDCARE");
+            case SPORT -> List.of("world.place.SPORT");
+            case VENUE -> List.of("world.place.MUSIC", "world.place.FAITH");
+            case DOCTOR -> List.of("world.place.DOCTOR");
+            case DENTIST -> List.of("world.place.DENTIST");
+            case SUPERMARKET -> List.of("world.place.SUPERMARKET");
+            case CAFE -> List.of("world.place.CAFE");
+            case SHOP -> List.of("world.place.SHOP");
+            case STATION -> List.of("world.place.STATION");
+            case TRAVEL, HOTEL -> throw new ReviewRefusal(item + ": a place of a trip moves with its trip");
+        };
     }
 
     /** The conversations of the pool that the review did not take out; refuses an id that is no conversation. */
@@ -46,7 +97,9 @@ public final class ReviewItems {
                 throw new ReviewRefusal("remove " + id + ": only a conversation of the pool, as chat:<id>, can be taken out");
             }
         }
-        return pool.stream().filter(c -> !edits.removed().contains(CHAT + c.id())).toList();
+        // a chat that is made again is not the one that was picked: the contact's place takes the next that fits
+        return pool.stream().filter(c -> !edits.removed().contains(CHAT + c.id())
+                && !edits.redraws().containsKey(CHAT + c.id())).toList();
     }
 
     /** Refuses a pin or a redraw of a person that the world does not have. */

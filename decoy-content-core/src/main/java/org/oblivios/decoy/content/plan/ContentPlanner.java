@@ -86,10 +86,14 @@ public final class ContentPlanner {
     public static ContentPlan build(PersonaProfile profile, SetupInputs setup, ReviewEdits edits, Seed seed,
             List<PoolConversation> pool, List<Bundle> bundles, Rewriter rewriter, Judge judge) {
         if (edits.isEmpty()) {
-            return build(profile, setup, edits, seed, pool, bundles, rewriter, judge, Pins.none());
+            return build(profile, setup, edits, seed, pool, bundles, rewriter, judge, Draws.of(seed), Pins.none());
         }
-        ContentPlan edited = build(profile, setup, edits, seed, pool, bundles, rewriter, judge, Pins.of(edits));
-        ContentPlan plain = build(profile, setup, ReviewEdits.none(), seed, pool, bundles, rewriter, judge, Pins.none());
+        Pins pins = Pins.of(edits);
+        ContentPlan plain = build(profile, setup, ReviewEdits.none(), seed, pool, bundles, rewriter, judge, Draws.of(seed),
+                Pins.none());
+        // the plan without the edits names what a redraw means: a place by its kind, a chat by its contact
+        ContentPlan edited = build(profile, setup, edits, seed, pool, bundles, rewriter, judge,
+                ReviewItems.redraw(Draws.of(seed), edits, plain), pins);
         // an edit may not make the plan break a rule that the plan without the edits passes. A rule that the plan
         // already breaks is the generator's defect, not the edit's: its detail also changes with every edit (it
         // counts, or prints a record), so it is not held against the owner. shortcut: a second breach of such a rule
@@ -104,11 +108,10 @@ public final class ContentPlanner {
     }
 
     private static ContentPlan build(PersonaProfile profile, SetupInputs setup, ReviewEdits edits, Seed seed,
-            List<PoolConversation> poolAll, List<Bundle> bundles, Rewriter rewriter, Judge judge, Pins pins) {
+            List<PoolConversation> poolAll, List<Bundle> bundles, Rewriter rewriter, Judge judge, Draws draws, Pins pins) {
         List<PoolConversation> pool = ReviewItems.kept(edits, poolAll);
         PersonaInputs in = profile.inputs();
         Instant now = setup.now();
-        Draws draws = ReviewItems.redraw(Draws.of(seed), edits);
         CountryPack pack = Packs.forDevice(in.countryCode(), in.zone(), in.locale()).pack();
         DataSet data = DataSet.of(pack.code());
         Persona persona = Persona.derive(draws, profile, now.atZone(in.zone()).toLocalDate(), pack, data);
