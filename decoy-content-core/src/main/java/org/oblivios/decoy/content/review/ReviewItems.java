@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.review;
 
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.oblivios.decoy.content.Draws;
+import org.oblivios.decoy.content.chronicle.Chronicle;
+import org.oblivios.decoy.content.chronicle.Event;
+import org.oblivios.decoy.content.chronicle.EventKind;
 import org.oblivios.decoy.content.plan.ContentPlan;
 import org.oblivios.decoy.content.pool.FilledConversation;
 import org.oblivios.decoy.content.pool.PoolConversation;
@@ -100,6 +106,36 @@ public final class ReviewItems {
         // a chat that is made again is not the one that was picked: the contact's place takes the next that fits
         return pool.stream().filter(c -> !edits.removed().contains(CHAT + c.id())
                 && !edits.redraws().containsKey(CHAT + c.id())).toList();
+    }
+
+    /**
+     * The chronicle with the pinned events moved to their pinned start, each keeping its length. A trip and its legs move
+     * with the trip's own plan, and a placed conversation with its messages, so those are refused; so is a move out of the
+     * story. Whether the move breaks the story is for the rules to say.
+     */
+    public static Chronicle moved(Chronicle c, Pins pins) {
+        Map<String, Instant> starts = pins.eventStarts();
+        if (starts.isEmpty()) {
+            return c;
+        }
+        for (Map.Entry<String, Instant> pin : starts.entrySet()) {
+            Event e = c.event(pin.getKey()).orElseThrow(() -> new ReviewRefusal("event:" + pin.getKey() + ": the story has no such event"));
+            if (e.kind() == EventKind.TRIP || e.kind() == EventKind.TRAVEL_LEG || e.layer() == Event.Layer.CONVERSATION) {
+                throw new ReviewRefusal("event:" + e.id() + ": a " + e.kind() + " of the " + e.layer() + " layer moves with its "
+                        + "trip or its conversation, not on its own");
+            }
+            Instant end = pin.getValue().plus(Duration.between(e.start(), e.end()));
+            if (pin.getValue().isBefore(c.phoneStart()) || end.isAfter(c.now())) {
+                throw new ReviewRefusal("event:" + e.id() + ": " + pin.getValue() + " puts it outside the story, from "
+                        + c.phoneStart() + " to " + c.now());
+            }
+        }
+        List<Event> out = c.events().stream().map(e -> {
+            Instant start = starts.get(e.id());
+            return start == null ? e : new Event(e.id(), e.kind(), start, start.plus(Duration.between(e.start(), e.end())),
+                    e.zone(), e.placeId(), e.people(), e.layer(), e.traces(), e.details(), e.origin());
+        }).sorted(Comparator.comparing(Event::start).thenComparing(Event::id)).toList();
+        return new Chronicle(out, c.routine(), c.trips(), c.phoneStart(), c.now(), c.zone());
     }
 
     /** Refuses a pin or a redraw of a person that the world does not have. */

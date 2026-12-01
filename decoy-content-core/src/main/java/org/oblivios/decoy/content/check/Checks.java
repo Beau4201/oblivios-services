@@ -58,6 +58,7 @@ import org.oblivios.decoy.content.check.rules.TAway;
 import org.oblivios.decoy.content.check.rules.TDayKind;
 import org.oblivios.decoy.content.check.rules.TDayPart;
 import org.oblivios.decoy.content.check.rules.TOnePlace;
+import org.oblivios.decoy.content.check.rules.TOverlap;
 import org.oblivios.decoy.content.check.rules.TUsage;
 import org.oblivios.decoy.content.check.rules.VVersion;
 import org.oblivios.decoy.content.country.CountryPack;
@@ -77,7 +78,7 @@ public final class Checks {
     private static final List<OriginRule> ORIGIN = List.of(new GOrigin(), new CCloseness(), new TAway(), new TAsleep(), new TDayKind(),
             new SPhysical(), new SCause(), new OPresumes(), new TUsage(),
             new RPhotoPlace(), new RCallContact(), new RWifiPlace(), new RMailAge(), new RRequires(), new RUnrewritten(), new RFuture(),
-            new RSlot(), new RRegister(), new FRole(), new NGender(), new NCohort(), new NFamily(), new NBackground(), new NLabel());
+            new RSlot(), new RRegister(), new FRole(), new NGender(), new NCohort(), new NFamily(), new NBackground(), new NLabel(), new TOverlap());
     private static final List<PopulationRule> POPULATION = List.of(new GSignature(), new GSpread(), new NShare(),
             new NRhythm(), new NBurst(), new NCallShape());
     private static final Set<String> IDS = ids(EXAMINER.stream().map(ExaminerRule::id), ORIGIN.stream().map(OriginRule::id),

@@ -134,7 +134,7 @@ public final class ContentPlanner {
         Chronicle frame = ChronicleBuilder.frame(persona, world, data, volume, now, draws);
         StyleBook styles = Styles.book(persona, world, draws);
         Placed placed = ConversationPlacer.place(world, frame, styles, lang, pack, pool, draws, Leanings.of(persona), rewriter, judge);
-        Chronicle chronicle = ChronicleBuilder.complete(frame, placed.events(), world, data, draws);
+        Chronicle chronicle = ReviewItems.moved(ChronicleBuilder.complete(frame, placed.events(), world, data, draws), pins);
         Timeline timeline = Timeline.of(chronicle, world, lang);
         People generated = PeopleSurface.withGroups(
                 PeopleSurface.generate(persona, world, chronicle, pack, setup.device(), draws), world, bundle, persona.facts());

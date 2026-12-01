@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -15,6 +17,8 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.oblivios.decoy.content.Seed;
+import org.oblivios.decoy.content.chronicle.Event;
+import org.oblivios.decoy.content.chronicle.EventKind;
 import org.oblivios.decoy.content.data.DataSet;
 import org.oblivios.decoy.content.harness.PlanHarness;
 import org.oblivios.decoy.content.persona.PersonaProfile;
@@ -233,6 +237,81 @@ class ReviewTest {
         assertThrows(ReviewRefusal.class, () -> plan(f.seed(), redraws(Map.of("place:no-such-place", 1))));
         assertThrows(ReviewRefusal.class, () -> plan(f.seed(), redraws(Map.of("chat:no-such-chat", 1))));
         assertThrows(ReviewRefusal.class, () -> plan(f.seed(), redraws(Map.of("choice:bank", 1))));
+    }
+
+    private static boolean busy(Event e) {
+        return !e.kind().marksDays() && e.end().isAfter(e.start()) && e.kind() != EventKind.TRAVEL_LEG
+                && e.layer() != Event.Layer.CONVERSATION;
+    }
+
+    private static String where(Event e) {
+        return e.placeId().isEmpty() ? "home" : e.placeId();
+    }
+
+    @Test
+    void aBreakingPinIsRefusedWithTheTwoFacts() {
+        for (long n = 1; n < 40; n++) {
+            ContentPlan base = plan(n, ReviewEdits.none());
+            var shift = base.chronicle().events().stream().filter(e -> e.kind() == EventKind.WORK && busy(e)).findFirst();
+            if (shift.isEmpty()) {
+                continue;
+            }
+            Event work = shift.get();
+            var other = base.chronicle().events().stream().filter(e -> busy(e) && e.kind() != EventKind.TRIP && e != work
+                    && !where(e).equals(where(work)) && e.layer() != Event.Layer.ROUTINE
+                    && !e.start().isBefore(base.chronicle().phoneStart())).findFirst();
+            if (other.isEmpty()) {
+                continue;
+            }
+            Event moved = other.get();
+            Instant start = work.start().plus(Duration.ofMinutes(30));
+            long seed = n;
+            ReviewRefusal refusal = assertThrows(ReviewRefusal.class,
+                    () -> plan(seed, pins(Map.of("event:" + moved.id() + ".start", start.toString()))));
+            assertEquals("T-OVERLAP", refusal.violation().ruleId(), refusal.getMessage());
+            assertEquals(2, refusal.violation().facts().size(), "the two events clash");
+            return;
+        }
+        throw new AssertionError("no seed has a work event and another event elsewhere");
+    }
+
+    @Test
+    void aPinnedEventMovesWhereNothingBreaks() {
+        for (long n = 1; n < 40; n++) {
+            ContentPlan base = plan(n, ReviewEdits.none());
+            for (Event e : base.chronicle().events()) {
+                if (e.layer() != Event.Layer.SMALL || e.kind().marksDays() || e.kind() == EventKind.TRIP) {
+                    continue;
+                }
+                for (long hours : new long[] {1, -1, 2, -2, 24, -24}) {
+                    Instant start = e.start().plus(Duration.ofHours(hours));
+                    try {
+                        ContentPlan p = plan(n, pins(Map.of("event:" + e.id() + ".start", start.toString())));
+                        assertEquals(start, p.chronicle().event(e.id()).orElseThrow().start());
+                        assertEquals(Duration.between(e.start(), e.end()),
+                                Duration.between(start, p.chronicle().event(e.id()).orElseThrow().end()), "its length stays");
+                        return;
+                    } catch (ReviewRefusal refused) {
+                        // a time that breaks a rule is refused; the next is tried
+                    }
+                }
+            }
+        }
+        throw new AssertionError("no event of any seed moved");
+    }
+
+    @Test
+    void aPinOfATripOrAnUnknownEventOrATimeOutsideTheStoryIsRefused() {
+        Found f = saved();
+        Event small = f.plan().chronicle().events().stream().filter(e -> e.layer() == Event.Layer.SMALL && !e.kind().marksDays())
+                .findFirst().orElseThrow();
+        Instant before = f.plan().chronicle().phoneStart().minus(Duration.ofDays(30));
+        assertThrows(ReviewRefusal.class, () -> plan(f.seed(), pins(Map.of("event:" + small.id() + ".start", before.toString()))));
+        assertThrows(ReviewRefusal.class, () -> plan(f.seed(), pins(Map.of("event:no-such-event.start", before.toString()))));
+        assertThrows(ReviewRefusal.class, () -> plan(f.seed(), pins(Map.of("event:" + small.id() + ".start", "tomorrow"))));
+        f.plan().chronicle().events().stream().filter(e -> e.kind() == EventKind.TRIP).findFirst().ifPresent(trip ->
+                assertThrows(ReviewRefusal.class, () -> plan(f.seed(), pins(Map.of("event:" + trip.id() + ".start",
+                        trip.start().plus(Duration.ofDays(1)).toString())))));
     }
 
     @Test
