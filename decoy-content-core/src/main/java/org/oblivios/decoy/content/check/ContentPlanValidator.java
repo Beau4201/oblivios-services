@@ -22,7 +22,7 @@ public final class ContentPlanValidator {
         Set<String> off = new HashSet<>(Checks.ids());
         off.removeAll(RULES);
         PhoneViews v = PhoneViews.of(p);
-        List<Violation> out = Checks.examine(v, p.persona(), Checks.packOf(p.persona()), p.timeline().now(), off);
+        List<Violation> out = Checks.examine(v, p.persona(), Checks.packOf(p.persona()), p.chronicle().now(), off);
         out.addAll(Checks.origins(v, PlanStory.of(p), off));
         return out;
     }

@@ -27,7 +27,6 @@ import org.oblivios.decoy.content.country.Packs;
 import org.oblivios.decoy.content.country.SenderKind;
 import org.oblivios.decoy.content.pool.FilledConversation;
 import org.oblivios.decoy.content.story.MonthCount;
-import org.oblivios.decoy.content.story.Timeline;
 import org.oblivios.decoy.content.story.VolumeCounts;
 import org.oblivios.decoy.content.story.VolumeModel;
 
@@ -39,7 +38,7 @@ class RollForwardTest {
         return Packs.forDevice("NL", ZONE, Locale.ROOT).pack();
     }
 
-    private record Setup(Persona persona, Timeline timeline, People people) {}
+    private record Setup(Persona persona, People people) {}
 
     private static Setup setup(long n) {
         Persona p = org.oblivios.decoy.content.TestSetup.derive(Seed.of(n, 1), PersonaProfile.open(new PersonaInputs("Sam", "Example", "Utrecht", "NL", ZONE, Locale.forLanguageTag("nl-NL"))), 2026);
@@ -50,8 +49,7 @@ class RollForwardTest {
         org.oblivios.decoy.content.TestSetup.Told told = org.oblivios.decoy.content.TestSetup.tell(p,
                 VolumeModel.fromCounts(new VolumeCounts(months), org.oblivios.decoy.content.Draws.of(Seed.of(n, 2))), nl(), NOW, org.oblivios.decoy.content.Draws.of(Seed.of(n, 3)),
                 org.oblivios.decoy.content.Draws.of(Seed.of(n, 4)));
-        Timeline t = told.timeline();
-        return new Setup(p, t, told.people());
+        return new Setup(p, told.people());
     }
 
     // ---- roll-forward ---------------------------------------------------------------------------------------

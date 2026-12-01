@@ -138,7 +138,7 @@ public final class Checks {
     /** Both checkers over one plan, nothing off. */
     public static List<Violation> all(ContentPlan p) {
         PhoneViews v = PhoneViews.of(p);
-        List<Violation> out = examine(v, p.persona(), packOf(p.persona()), p.timeline().now(), Set.of());
+        List<Violation> out = examine(v, p.persona(), packOf(p.persona()), p.chronicle().now(), Set.of());
         out.addAll(origins(v, PlanStory.of(p), Set.of()));
         return out;
     }

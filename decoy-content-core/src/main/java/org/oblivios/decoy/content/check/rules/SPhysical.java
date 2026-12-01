@@ -8,7 +8,7 @@ import org.oblivios.decoy.content.check.OriginRule;
 import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.PlanStory;
 import org.oblivios.decoy.content.check.Violation;
-import org.oblivios.decoy.content.story.Place;
+import org.oblivios.decoy.content.world.WorldPlace;
 
 /**
  * {@code S-PHYSICAL}: a place of the story, at home or on a trip, is named after a company of the pack's
@@ -23,9 +23,9 @@ public final class SPhysical implements OriginRule {
     @Override
     public void check(PhoneViews v, PlanStory story, List<Violation> out) {
         List<String> online = Checks.packOf(story.persona()).onlineShops();
-        List<Place> places = new ArrayList<>(story.places());
+        List<WorldPlace> places = new ArrayList<>(story.places());
         story.away().forEach(s -> places.addAll(s.places()));
-        for (Place p : places) {
+        for (WorldPlace p : places) {
             for (String company : online) {
                 if (Checks.hasPhrase(p.name(), company)) {
                     out.add(new Violation(id(), "place '" + p.name() + "' is named after " + company + ", which sells only online"));

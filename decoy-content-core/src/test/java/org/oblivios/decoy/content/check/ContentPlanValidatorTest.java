@@ -39,7 +39,6 @@ import org.oblivios.decoy.content.Seed;
 import org.oblivios.decoy.content.plan.ContentPlan;
 import org.oblivios.decoy.content.plan.ContentPlanner;
 import org.oblivios.decoy.content.story.MonthCount;
-import org.oblivios.decoy.content.story.Place;
 import org.oblivios.decoy.content.story.PlaceKind;
 import org.oblivios.decoy.content.story.VolumeCounts;
 import org.oblivios.decoy.content.surface.AppEntry;
@@ -131,7 +130,7 @@ class ContentPlanValidatorTest {
 
     /** A copy of {@code p} with the given parts replaced; null keeps the original. */
     private static ContentPlan with(ContentPlan p, People people, CalendarPlan calendar, NetworkPlan network, MediaPlan media, MailPlan mail) {
-        return new ContentPlan(p.persona(), p.world(), p.chronicle(), p.timeline(), people != null ? people : p.people(), calendar != null ? calendar : p.calendar(),
+        return new ContentPlan(p.persona(), p.world(), p.chronicle(), people != null ? people : p.people(), calendar != null ? calendar : p.calendar(),
                 p.travel(), p.device(), network != null ? network : p.network(), p.usage(), p.apps(), p.browser(), p.vault(), p.traces(),
                 media != null ? media : p.media(), mail != null ? mail : p.mail(), p.styles(), p.conversations(), p.reserve(), p.warnings(),
                 p.dataVersions(), p.simNumber(), p.facts());
@@ -235,7 +234,7 @@ class ContentPlanValidatorTest {
     void wifiAtNoPlace() {
         ContentPlan p = plan(5);
         List<WifiNetwork> wifi = new ArrayList<>(p.network().wifi());
-        Instant saved = p.timeline().phoneStart().plus(Duration.ofDays(2));
+        Instant saved = p.chronicle().phoneStart().plus(Duration.ofDays(2));
         wifi.add(new WifiNetwork("Nowhere", "no-such-place", WifiNetwork.Security.OPEN, false, saved, saved, Origin.world("self")));
         assertOnly("R-WIFI-PLACE", with(p, null, null, new NetworkPlan(wifi, p.network().bluetooth()), null, null));
     }
@@ -277,7 +276,7 @@ class ContentPlanValidatorTest {
                 throw new IllegalArgumentException(part.getClass().getName());
             }
         }
-        return new ContentPlan(p.persona(), p.world(), p.chronicle(), p.timeline(), people, calendar, travel, p.device(), network, usage, apps, browser, p.vault(),
+        return new ContentPlan(p.persona(), p.world(), p.chronicle(), people, calendar, travel, p.device(), network, usage, apps, browser, p.vault(),
                 traces, media, mail, p.styles(), p.conversations(), p.reserve(), p.warnings(), p.dataVersions(),
                 p.simNumber(), p.facts());
     }
@@ -350,7 +349,7 @@ class ContentPlanValidatorTest {
     void mailBeforePhoneStart() {
         ContentPlan p = plan(7);
         List<MailMessage> messages = new ArrayList<>(p.mail().messages());
-        messages.add(0, RuleFixtures.mail("ING", "Old", "old", p.timeline().phoneStart().minus(Duration.ofDays(30)), Origin.world("self")));
+        messages.add(0, RuleFixtures.mail("ING", "Old", "old", p.chronicle().phoneStart().minus(Duration.ofDays(30)), Origin.world("self")));
         assertOnly("R-MAIL-AGE", with(p, null, null, null, null, new MailPlan(messages, p.mail().refusedNotice())));
     }
 
@@ -359,7 +358,7 @@ class ContentPlanValidatorTest {
 
     /** A copy of {@code p} with other conversations, reserve and style book; null keeps the original. */
     private static ContentPlan withPool(ContentPlan p, List<FilledConversation> conversations, List<FilledConversation> reserve, StyleBook styles) {
-        return new ContentPlan(p.persona(), p.world(), p.chronicle(), p.timeline(), p.people(), p.calendar(), p.travel(), p.device(), p.network(), p.usage(), p.apps(),
+        return new ContentPlan(p.persona(), p.world(), p.chronicle(), p.people(), p.calendar(), p.travel(), p.device(), p.network(), p.usage(), p.apps(),
                 p.browser(), p.vault(), p.traces(), p.media(), p.mail(), styles != null ? styles : p.styles(),
                 conversations != null ? conversations : p.conversations(), reserve != null ? reserve : p.reserve(), p.warnings(),
                 p.dataVersions(), p.simNumber(), p.facts());

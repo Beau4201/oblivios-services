@@ -37,7 +37,6 @@ import org.oblivios.decoy.content.country.Packs;
 import org.oblivios.decoy.content.country.SenderKind;
 import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.story.MonthCount;
-import org.oblivios.decoy.content.story.Timeline;
 import org.oblivios.decoy.content.story.VolumeCounts;
 import org.oblivios.decoy.content.story.VolumeModel;
 
@@ -53,7 +52,7 @@ class PeopleSurfaceTest {
         return Packs.forDevice("NL", ZoneId.of("Europe/Amsterdam"), Locale.ROOT).pack();
     }
 
-    private record Setup(Persona persona, Timeline timeline, People people, World world, Chronicle chronicle) {}
+    private record Setup(Persona persona, People people, World world, Chronicle chronicle) {}
 
     private static final PhoneNumbers PHONES = PhoneNumbers.of("NL");
     /** Enough seeds for every habit with a share of 15 percent or more to be drawn. */
@@ -75,7 +74,7 @@ class PeopleSurfaceTest {
         org.oblivios.decoy.content.TestSetup.Told told = org.oblivios.decoy.content.TestSetup.tell(p,
                 VolumeModel.fromCounts(new VolumeCounts(months), org.oblivios.decoy.content.Draws.of(Seed.of(n, 2))), nl(), NOW, org.oblivios.decoy.content.Draws.of(Seed.of(n, 3)),
                 org.oblivios.decoy.content.Draws.of(Seed.of(n, 4)));
-        return new Setup(p, told.timeline(), told.people(), told.world(), told.chronicle());
+        return new Setup(p, told.people(), told.world(), told.chronicle());
     }
 
     private static List<ContactNumber> numbers(People p) {
@@ -369,8 +368,8 @@ class PeopleSurfaceTest {
             p.voicemails().forEach(v -> all.add(v.at()));
             p.threads().forEach(t -> t.messages().forEach(m -> all.add(m.at())));
             for (Instant at : all) {
-                assertFalse(at.isAfter(s.timeline().now()), "event after now: " + at);
-                assertFalse(at.isBefore(s.timeline().phoneStart()), "event before the phone start: " + at);
+                assertFalse(at.isAfter(s.chronicle().now()), "event after now: " + at);
+                assertFalse(at.isBefore(s.chronicle().phoneStart()), "event before the phone start: " + at);
             }
         }
     }
@@ -394,7 +393,7 @@ class PeopleSurfaceTest {
         org.oblivios.decoy.content.TestSetup.Told told = org.oblivios.decoy.content.TestSetup.tell(p,
                 VolumeModel.fromCounts(new VolumeCounts(months), org.oblivios.decoy.content.Draws.of(Seed.of(n, 2))), nl(), NOW, org.oblivios.decoy.content.Draws.of(Seed.of(n, 3)),
                 org.oblivios.decoy.content.Draws.of(Seed.of(n, 4)));
-        return new Setup(p, told.timeline(), told.people(), told.world(), told.chronicle());
+        return new Setup(p, told.people(), told.world(), told.chronicle());
     }
 
     private static List<WorldPerson> of(Setup s, Relation r) {

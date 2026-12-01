@@ -39,8 +39,8 @@ public final class TestSetup {
     }
 
     /** A device as a test sees it; no value of it was read on a phone. */
-    /** The timeline and the people of one world and one chronicle. */
-    public record Told(org.oblivios.decoy.content.story.Timeline timeline, org.oblivios.decoy.content.surface.People people,
+    /** The people of one world and one chronicle. */
+    public record Told(org.oblivios.decoy.content.surface.People people,
             org.oblivios.decoy.content.world.World world, org.oblivios.decoy.content.chronicle.Chronicle chronicle) {}
 
     /** What the planner does up to the people view, with the story drawn from {@code story}. */
@@ -51,9 +51,7 @@ public final class TestSetup {
         var chronicle = org.oblivios.decoy.content.chronicle.ChronicleBuilder.complete(
                 org.oblivios.decoy.content.chronicle.ChronicleBuilder.frame(p, world, data, volume, now, story),
                 java.util.List.of(), world, data, story);
-        var timeline = org.oblivios.decoy.content.story.Timeline.of(chronicle, world,
-                org.oblivios.decoy.content.lang.LanguagePack.of(p.language()));
-        return new Told(timeline,
+        return new Told(
                 org.oblivios.decoy.content.surface.PeopleSurface.generate(p, world, chronicle, c, device(), view), world, chronicle);
     }
 

@@ -22,16 +22,16 @@ import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.persona.PersonaProfile.Gender;
 import org.oblivios.decoy.content.plan.ContentPlan;
 import org.oblivios.decoy.content.pool.FilledConversation;
-import org.oblivios.decoy.content.story.Place;
 import org.oblivios.decoy.content.style.StyleBook;
 import org.oblivios.decoy.content.surface.Contact;
 import org.oblivios.decoy.content.surface.Relation;
 import org.oblivios.decoy.content.surface.Trip;
 import org.oblivios.decoy.content.world.World;
+import org.oblivios.decoy.content.world.WorldPlace;
 
 /**
  * What the origin checker knows of a plan beyond its views: the persona and its world, the chronicle, the places and
- * the spans away, the conversations with the reserve, and the style book. The places come from the timeline and the
+ * the spans away, the conversations with the reserve, and the style book. The places come from the world and the
  * spans away from the travel plan, which holds the chronicle's trips.
  */
 public final class PlanStory {
@@ -39,7 +39,7 @@ public final class PlanStory {
     public record Person(String id, Relation relation, Gender gender, int birthYear, int closeness) {}
 
     /** A span away from home, {@code what} naming its event (a trip id today), with the places of the span. */
-    public record Span(Instant from, Instant to, String what, List<Place> places) {
+    public record Span(Instant from, Instant to, String what, List<WorldPlace> places) {
         public Span {
             places = List.copyOf(places);
         }
@@ -50,7 +50,7 @@ public final class PlanStory {
     private final ZoneId zone;
     private final Instant now;
     private final Instant phoneStart;
-    private final List<Place> places;
+    private final List<WorldPlace> places;
     private final List<Span> away;
     private final Map<String, Person> byNumber;
     private final List<FilledConversation> conversations;
@@ -64,14 +64,13 @@ public final class PlanStory {
         availability = chronicle.availability();
         persona = p.persona();
         world = p.world();
-        zone = p.timeline().zone();
-        now = p.timeline().now();
-        phoneStart = p.timeline().phoneStart();
-        places = p.timeline().places();
+        zone = chronicle.zone();
+        now = chronicle.now();
+        phoneStart = chronicle.phoneStart();
+        places = world.places();
         List<Span> spans = new ArrayList<>();
         for (Trip t : p.travel().trips()) {
-            spans.add(new Span(t.from(), t.to(), t.id(),
-                    t.places().stream().map(at -> new Place(at.name(), at.lat(), at.lon(), at.kind())).toList()));
+            spans.add(new Span(t.from(), t.to(), t.id(), t.places()));
         }
         away = List.copyOf(spans);
         Map<String, Person> people = new HashMap<>();
@@ -139,8 +138,8 @@ public final class PlanStory {
         return away;
     }
 
-    /** The places of the persona's life at home: home, work, cafes and shops. */
-    public List<Place> places() {
+    /** The places of the world: home, work, the venues the persona goes to, the homes of the family. */
+    public List<WorldPlace> places() {
         return places;
     }
 

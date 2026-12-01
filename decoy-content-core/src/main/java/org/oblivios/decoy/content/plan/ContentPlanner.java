@@ -45,7 +45,6 @@ import org.oblivios.decoy.content.style.Typos;
 import org.oblivios.decoy.content.world.WorldPerson;
 import org.oblivios.decoy.content.world.WorldPlace;
 import org.oblivios.decoy.content.style.StyleBook;
-import org.oblivios.decoy.content.story.Timeline;
 import org.oblivios.decoy.content.story.VolumeModel;
 import org.oblivios.decoy.content.style.Styles;
 import org.oblivios.decoy.content.surface.AppsSurface;
@@ -135,7 +134,6 @@ public final class ContentPlanner {
         StyleBook styles = Styles.book(persona, world, draws);
         Placed placed = ConversationPlacer.place(world, frame, styles, lang, pack, pool, draws, Leanings.of(persona), rewriter, judge);
         Chronicle chronicle = ReviewItems.moved(ChronicleBuilder.complete(frame, placed.events(), world, data, draws), pins);
-        Timeline timeline = Timeline.of(chronicle, world, lang);
         People generated = PeopleSurface.withGroups(
                 PeopleSurface.generate(persona, world, chronicle, pack, setup.device(), draws), world, bundle, persona.facts());
         // the slips come last, after the rewrite and the judge, so that no decoy has the slips of the pool
@@ -152,7 +150,6 @@ public final class ContentPlanner {
                 setup.chosen(), lang, persona.interests(), draws);
 
         List<String> warnings = new ArrayList<>(volume.warnings());
-        warnings.addAll(timeline.warnings());
         warnings.addAll(media.warnings());
         warnings.addAll(placed.unfilled());
         if (pool.stream().noneMatch(c -> c.format() == 2 && c.language().equals(persona.language()))) {
@@ -161,7 +158,7 @@ public final class ContentPlanner {
         Map<String, String> versions = new TreeMap<>(data.versions());
         versions.put("pool", digest(poolAll)); // the whole pool: the removals are part of the edits
         versions.put("bundle", bundle.id() + " " + digest(List.of(bundle)));
-        return new ContentPlan(persona, world, chronicle, timeline, people, calendar, travel,
+        return new ContentPlan(persona, world, chronicle, people, calendar, travel,
                 DeviceSurface.generate(persona, world, chronicle, people, styles, setup.device(), data.spreads(), draws), NetworkSurface.generate(persona, world, chronicle, data.network(), draws),
                 UsageSurface.generate(chronicle, setup.apps()), AppsSurface.generate(world, setup.apps(), setup.device()), BrowserSurface.generate(persona, world, chronicle, data.sites(), bundle, draws),
                 VaultSurface.generate(chronicle, data.sites(), setup.mailAddress(), draws),

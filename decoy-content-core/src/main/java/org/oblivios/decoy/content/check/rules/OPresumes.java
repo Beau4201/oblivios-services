@@ -8,8 +8,8 @@ import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.PlanStory;
 import org.oblivios.decoy.content.check.Violation;
 import org.oblivios.decoy.content.persona.PersonaProfile.Fact;
-import org.oblivios.decoy.content.story.Place;
 import org.oblivios.decoy.content.story.PlaceKind;
+import org.oblivios.decoy.content.world.WorldPlace;
 
 /**
  * {@code O-PRESUMES}: a place of the world presumes what the persona lacks: a work place for a persona without
@@ -28,7 +28,7 @@ public final class OPresumes implements OriginRule {
         if (story.persona().facts().contains(Fact.WORKS)) {
             return;
         }
-        for (Place p : story.places()) {
+        for (WorldPlace p : story.places()) {
             if (p.kind() != PlaceKind.WORK) {
                 continue;
             }

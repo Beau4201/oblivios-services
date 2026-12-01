@@ -2,6 +2,7 @@
 package org.oblivios.decoy.content.surface;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -18,11 +19,11 @@ import org.junit.jupiter.api.Test;
 
 /**
  * A view reads the world and the chronicle: no {@code *Surface} names another view, another view's plan, the persona or
- * the timeline. What a view still reads of these stands in {@link #NOT_YET}, which a view task shortens; the list is
+ * the persona beyond its language. What a view still reads of these stands in {@link #NOT_YET}, which a view task shortens; the list is
  * exact, so that nothing is added to it and nothing that is gone stays in it.
  */
 class ViewsReadOnlyTheStoryTest {
-    private static final Pattern NAME = Pattern.compile("\\b([A-Z]\\w*(?:Surface|Plan)|Persona|Timeline)\\b");
+    private static final Pattern NAME = Pattern.compile("\\b([A-Z]\\w*(?:Surface|Plan)|Persona)\\b");
 
     // PeopleSurface reads the persona for its language, which the world does not hold
     private static final Map<String, Set<String>> NOT_YET = Map.of("BrowserSurface", Set.of("Persona"),
@@ -50,5 +51,13 @@ class ViewsReadOnlyTheStoryTest {
             }
         }
         assertEquals(new TreeMap<>(NOT_YET), found);
+    }
+
+    /** The world and the chronicle are the one frame of the story (plan Task 22): the timeline and its place are gone. */
+    @Test
+    void theTimelineAndItsPlaceAreGone() {
+        for (String name : List.of("Timeline", "Place")) {
+            assertThrows(ClassNotFoundException.class, () -> Class.forName("org.oblivios.decoy.content.story." + name), name);
+        }
     }
 }

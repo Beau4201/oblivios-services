@@ -10,8 +10,8 @@ import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.PlanStory;
 import org.oblivios.decoy.content.check.PlanStory.Span;
 import org.oblivios.decoy.content.check.Violation;
-import org.oblivios.decoy.content.story.Place;
 import org.oblivios.decoy.content.surface.MediaItem;
+import org.oblivios.decoy.content.world.WorldPlace;
 
 /**
  * {@code R-PHOTO-PLACE}: a photo's GPS tag lies more than {@value #PLACE_RADIUS_METRES} m from every place of its day:
@@ -33,7 +33,7 @@ public final class RPhotoPlace implements OriginRule {
                 continue;
             }
             LocalDate day = LocalDate.ofInstant(i.taken(), zone);
-            List<Place> valid = story.places();
+            List<WorldPlace> valid = story.places();
             for (Span span : story.away()) {
                 if (!day.isBefore(LocalDate.ofInstant(span.from(), zone)) && !day.isAfter(LocalDate.ofInstant(span.to(), zone))) {
                     valid = span.places();
@@ -41,7 +41,7 @@ public final class RPhotoPlace implements OriginRule {
                 }
             }
             double nearest = Double.MAX_VALUE;
-            for (Place place : valid) {
+            for (WorldPlace place : valid) {
                 nearest = Math.min(nearest, Checks.metres(i.lat(), i.lon(), place.lat(), place.lon()));
             }
             if (nearest > PLACE_RADIUS_METRES) {

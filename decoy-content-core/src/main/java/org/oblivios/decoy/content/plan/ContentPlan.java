@@ -9,7 +9,6 @@ import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.world.World;
 import org.oblivios.decoy.content.pool.FilledConversation;
 import org.oblivios.decoy.content.pool.Supply;
-import org.oblivios.decoy.content.story.Timeline;
 import org.oblivios.decoy.content.style.StyleBook;
 import org.oblivios.decoy.content.surface.AppsPlan;
 import org.oblivios.decoy.content.surface.BrowserPlan;
@@ -35,17 +34,17 @@ import org.oblivios.decoy.content.surface.VaultPlan;
  * pool gave the placement and the places of the threads it left empty (plan Task 27); it is not a view, and a plan made
  * by hand has {@link Supply#NONE}.
  */
-public record ContentPlan(Persona persona, World world, Chronicle chronicle, Timeline timeline, People people, CalendarPlan calendar, TravelPlan travel, DevicePlan device,
+public record ContentPlan(Persona persona, World world, Chronicle chronicle, People people, CalendarPlan calendar, TravelPlan travel, DevicePlan device,
         NetworkPlan network, UsagePlan usage, AppsPlan apps, BrowserPlan browser, VaultPlan vault, TracesPlan traces, MediaPlan media,
         MailPlan mail, StyleBook styles, List<FilledConversation> conversations, List<FilledConversation> reserve, List<String> warnings,
         Map<String, String> dataVersions, String simNumber, DeviceFacts facts, Supply supply) {
     /** A plan that holds no account of its placement: what the checkers' fixtures build. */
-    public ContentPlan(Persona persona, World world, Chronicle chronicle, Timeline timeline, People people, CalendarPlan calendar,
+    public ContentPlan(Persona persona, World world, Chronicle chronicle, People people, CalendarPlan calendar,
             TravelPlan travel, DevicePlan device, NetworkPlan network, UsagePlan usage, AppsPlan apps, BrowserPlan browser,
             VaultPlan vault, TracesPlan traces, MediaPlan media, MailPlan mail, StyleBook styles, List<FilledConversation> conversations,
             List<FilledConversation> reserve, List<String> warnings, Map<String, String> dataVersions, String simNumber,
             DeviceFacts facts) {
-        this(persona, world, chronicle, timeline, people, calendar, travel, device, network, usage, apps, browser, vault, traces,
+        this(persona, world, chronicle, people, calendar, travel, device, network, usage, apps, browser, vault, traces,
                 media, mail, styles, conversations, reserve, warnings, dataVersions, simNumber, facts, Supply.NONE);
     }
 

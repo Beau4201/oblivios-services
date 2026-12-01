@@ -42,7 +42,6 @@ import org.oblivios.decoy.content.pool.TestPool;
 import org.oblivios.decoy.content.pool.TestPool.AcceptAllJudge;
 import org.oblivios.decoy.content.pool.TestPool.IdentityRewriter;
 import org.oblivios.decoy.content.story.MonthCount;
-import org.oblivios.decoy.content.story.Place;
 import org.oblivios.decoy.content.story.PlaceKind;
 import org.oblivios.decoy.content.story.VolumeCounts;
 import org.oblivios.decoy.content.style.StyleBook;
@@ -152,7 +151,7 @@ public final class RuleFixtures {
         return org.oblivios.decoy.content.TestSetup.derive(Seed.of(11, 11), answers.apply(PersonaProfile.builder(inputs())).build(), 2026);
     }
 
-    /** A planner plan of the inputs, built once: its timeline gives the places, the zone and the start of the phone. */
+    /** A planner plan of the inputs, built once: its world gives the places, its chronicle the zone and the start of the phone. */
     public static synchronized ContentPlan base() {
         if (base == null) {
             List<MonthCount> months = new ArrayList<>();
@@ -176,7 +175,7 @@ public final class RuleFixtures {
     /** The base plan with this persona and every view, the travel plan and the conversations empty. */
     public static ContentPlan bare(Persona persona) {
         ContentPlan b = base();
-        return new ContentPlan(persona, b.world(), b.chronicle(), b.timeline(), new People(List.of(), List.of(), List.of(), List.of(), List.of()),
+        return new ContentPlan(persona, b.world(), b.chronicle(), new People(List.of(), List.of(), List.of(), List.of(), List.of()),
                 new CalendarPlan(List.of(), List.of(), List.of()), new TravelPlan(List.of()), b.device(),
                 new NetworkPlan(List.of(), List.of()), new UsagePlan(List.of(), Map.of()), new AppsPlan(List.of()),
                 new BrowserPlan(List.of(), List.of(), List.of(), List.of()), new VaultPlan(List.of()), new TracesPlan(List.of()),
@@ -243,7 +242,7 @@ public final class RuleFixtures {
                 throw new IllegalArgumentException(part.getClass().getName());
             }
         }
-        return new ContentPlan(persona, world, chronicle, p.timeline(), people, calendar, travel, device, network, usage, apps, browser, p.vault(),
+        return new ContentPlan(persona, world, chronicle, people, calendar, travel, device, network, usage, apps, browser, p.vault(),
                 traces, media, mail, styles, conversations, p.reserve(), p.warnings(), p.dataVersions(),
                 p.simNumber(), p.facts());
     }
@@ -251,7 +250,7 @@ public final class RuleFixtures {
     /** The checker inputs of one plan. */
     public static Planted planted(ContentPlan p) {
         return new Planted(List.of(PhoneViews.of(p)), List.of(p.persona()), p.persona(), PlanStory.of(p), Checks.packOf(p.persona()),
-                p.timeline().now());
+                p.chronicle().now());
     }
 
     /** The checker inputs of several plans; the first gives the persona and the story. */
@@ -259,7 +258,7 @@ public final class RuleFixtures {
         ContentPlan first = plans.get(0);
         return new Planted(plans.stream().map(PhoneViews::of).toList(), plans.stream().map(ContentPlan::persona).toList(),
                 first.persona(), PlanStory.of(first),
-                Checks.packOf(first.persona()), first.timeline().now());
+                Checks.packOf(first.persona()), first.chronicle().now());
     }
 
     public static People people(List<Contact> contacts, List<Call> calls, List<SmsThread> threads) {
@@ -408,8 +407,8 @@ public final class RuleFixtures {
         return new SmsThread(address, kind, messages, members, Origin.world("self"));
     }
 
-    public static Place home(ContentPlan p) {
-        return p.timeline().places().stream().filter(x -> x.kind() == PlaceKind.HOME).findFirst().orElseThrow();
+    public static WorldPlace home(ContentPlan p) {
+        return p.world().places().stream().filter(x -> x.kind() == PlaceKind.HOME).findFirst().orElseThrow();
     }
 
     public static String firstWord(String language, String key) {
@@ -509,7 +508,7 @@ public final class RuleFixtures {
         });
         CASES.put("O-PRESUMES", () -> planted(bare(persona(b -> b.job(JobKind.RETIRED)))));
         CASES.put("R-PHOTO-PLACE", () -> {
-            Place home = home(base());
+            WorldPlace home = home(base());
             return planted(with(bare(), new MediaPlan(List.of(photo(home.lat() + 1.0, home.lon(), ago(9, 0))), List.of())));
         });
         CASES.put("R-CALL-CONTACT", () -> planted(with(bare(), people(List.of(), List.of(RuleFixtures.call("+31699999999", ago(3, 0), 60,
@@ -517,7 +516,7 @@ public final class RuleFixtures {
         CASES.put("R-WIFI-PLACE", () -> planted(with(bare(), new NetworkPlan(List.of(new WifiNetwork("Nowhere", "no-such-place",
                 WifiNetwork.Security.OPEN, false, ago(50, 0), ago(50, 0), Origin.world("self"))), List.of()))));
         CASES.put("R-MAIL-AGE", () -> planted(with(bare(), new MailPlan(List.of(mail("Example", "Old", "old",
-                base().timeline().phoneStart().minus(Duration.ofDays(30)), Origin.world("self"))), Optional.empty()))));
+                base().chronicle().phoneStart().minus(Duration.ofDays(30)), Origin.world("self"))), Optional.empty()))));
         CASES.put("R-REQUIRES", () -> {
             Persona p = persona(b -> b.transport(Transport.BIKE));
             return planted(with(bare(p), conversation("c1", Set.of(Fact.CAR), true, "hello")));

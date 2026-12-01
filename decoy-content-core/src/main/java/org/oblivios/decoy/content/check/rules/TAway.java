@@ -12,11 +12,11 @@ import org.oblivios.decoy.content.check.PlanStory.Span;
 import org.oblivios.decoy.content.check.Violation;
 import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.origin.Sourced;
-import org.oblivios.decoy.content.story.Place;
 import org.oblivios.decoy.content.story.PlaceKind;
 import org.oblivios.decoy.content.surface.CalEvent;
 import org.oblivios.decoy.content.surface.MediaItem;
 import org.oblivios.decoy.content.surface.WifiNetwork;
+import org.oblivios.decoy.content.world.WorldPlace;
 
 /**
  * {@code T-AWAY}: inside a span away from home, a calendar entry that is not all-day and not of the span's event, a
@@ -34,7 +34,7 @@ public final class TAway implements OriginRule {
 
     @Override
     public void check(PhoneViews v, PlanStory story, List<Violation> out) {
-        Optional<Place> home = story.places().stream().filter(p -> p.kind() == PlaceKind.HOME).findFirst();
+        Optional<WorldPlace> home = story.places().stream().filter(p -> p.kind() == PlaceKind.HOME).findFirst();
         for (Span span : story.away()) {
             for (CalEvent e : v.calendar().events()) {
                 if (!e.yearly() && inside(e.start(), span) && !ofSpan(e, span)) {

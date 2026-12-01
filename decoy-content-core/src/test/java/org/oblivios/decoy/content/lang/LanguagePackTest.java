@@ -30,7 +30,6 @@ import org.oblivios.decoy.content.Seed;
 import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.country.Packs;
 import org.oblivios.decoy.content.story.MonthCount;
-import org.oblivios.decoy.content.story.Timeline;
 import org.oblivios.decoy.content.story.VolumeCounts;
 import org.oblivios.decoy.content.story.VolumeModel;
 import org.oblivios.decoy.content.surface.People;
@@ -79,7 +78,6 @@ class LanguagePackTest {
         org.oblivios.decoy.content.TestSetup.Told told = org.oblivios.decoy.content.TestSetup.tell(p,
                 VolumeModel.fromCounts(new VolumeCounts(months), org.oblivios.decoy.content.Draws.of(Seed.of(n, 2))), nl, NOW, org.oblivios.decoy.content.Draws.of(Seed.of(n, 3)),
                 org.oblivios.decoy.content.Draws.of(Seed.of(n, 4)));
-        Timeline t = told.timeline();
         return told.people();
     }
 
