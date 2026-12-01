@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.random.RandomGenerator;
 import org.oblivios.decoy.content.Draws;
-import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.chronicle.Event;
 import org.oblivios.decoy.content.data.NetworkData;
@@ -40,7 +39,7 @@ public final class NetworkSurface {
 
     private NetworkSurface() {}
 
-    public static NetworkPlan generate(Persona persona, World world, Chronicle chronicle, NetworkData data, Draws draws) {
+    public static NetworkPlan generate(World world, Chronicle chronicle, NetworkData data, Draws draws) {
         List<WifiNetwork> wifi = new ArrayList<>();
         home(world, chronicle, draws).ifPresent(wifi::add);
         wifi.addAll(venues(world, chronicle, data, draws));

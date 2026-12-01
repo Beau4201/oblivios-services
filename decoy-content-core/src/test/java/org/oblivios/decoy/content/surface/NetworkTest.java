@@ -66,7 +66,7 @@ class NetworkTest {
         }
         TestSetup.Told told = TestSetup.tell(p, VolumeModel.fromCounts(new VolumeCounts(counts), Draws.of(Seed.of(n, 2))), nl(), NOW,
                 Draws.of(Seed.of(n, 3)), Draws.of(Seed.of(n, 4)));
-        return new Setup(p, told.world(), told.chronicle(), NetworkSurface.generate(p, told.world(), told.chronicle(), data,
+        return new Setup(p, told.world(), told.chronicle(), NetworkSurface.generate(told.world(), told.chronicle(), data,
                 Draws.of(Seed.of(n, 5))));
     }
 

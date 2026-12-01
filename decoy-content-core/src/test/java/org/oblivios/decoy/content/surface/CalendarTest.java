@@ -101,7 +101,7 @@ class CalendarTest {
         TestSetup.Told told = TestSetup.tell(p, VolumeModel.fromCounts(new VolumeCounts(counts), Draws.of(Seed.of(n, 2))), nl(), NOW,
                 Draws.of(Seed.of(n, 3)), Draws.of(Seed.of(n, 4)));
         Bundle bundle = words != null ? words : BundlePicker.pick(TestBundles.all(), p, Draws.of(Seed.of(n, 6)));
-        CalendarPlan plan = CalendarSurface.generate(p, told.world(), told.chronicle(), told.people(), nl(), bundle,
+        CalendarPlan plan = CalendarSurface.generate(told.world(), told.chronicle(), told.people(), nl(), bundle,
                 Draws.of(Seed.of(n, 5)));
         return new Setup(p, told.world(), told.chronicle(), told.people(), bundle, plan);
     }

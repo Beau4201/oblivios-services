@@ -135,7 +135,7 @@ public final class ContentPlanner {
         Placed placed = ConversationPlacer.place(world, frame, styles, lang, pack, pool, draws, Leanings.of(persona), rewriter, judge);
         Chronicle chronicle = ReviewItems.moved(ChronicleBuilder.complete(frame, placed.events(), world, data, draws), pins);
         People generated = PeopleSurface.withGroups(
-                PeopleSurface.generate(persona, world, chronicle, pack, setup.device(), draws), world, bundle, persona.facts());
+                PeopleSurface.generate(world, chronicle, pack, setup.device(), draws), world, bundle, persona.facts());
         // the slips come last, after the rewrite and the judge, so that no decoy has the slips of the pool
         Set<String> keep = names(world);
         List<FilledConversation> conversations = placed.conversations().stream()
@@ -144,7 +144,7 @@ public final class ContentPlanner {
                 .map(c -> Typos.apply(c, styles, lang, keep, draws.stream("typos." + c.poolId()))).toList();
         People people = PeopleSurface.withConversations(generated, conversations);
 
-        CalendarPlan calendar = CalendarSurface.generate(persona, world, chronicle, people, pack, bundle, draws);
+        CalendarPlan calendar = CalendarSurface.generate(world, chronicle, people, pack, bundle, draws);
         TravelPlan travel = new TravelPlan(chronicle.trips());
         MediaPlan media = MediaSurface.generate(world, chronicle, volume, setup.counts(), setup.device(), setup.cam(),
                 setup.chosen(), lang, persona.interests(), draws);
@@ -159,10 +159,10 @@ public final class ContentPlanner {
         versions.put("pool", digest(poolAll)); // the whole pool: the removals are part of the edits
         versions.put("bundle", bundle.id() + " " + digest(List.of(bundle)));
         return new ContentPlan(persona, world, chronicle, people, calendar, travel,
-                DeviceSurface.generate(persona, world, chronicle, people, styles, setup.device(), data.spreads(), draws), NetworkSurface.generate(persona, world, chronicle, data.network(), draws),
-                UsageSurface.generate(chronicle, setup.apps()), AppsSurface.generate(world, setup.apps(), setup.device()), BrowserSurface.generate(persona, world, chronicle, data.sites(), bundle, draws),
+                DeviceSurface.generate(world, chronicle, people, styles, setup.device(), data.spreads(), draws), NetworkSurface.generate(world, chronicle, data.network(), draws),
+                UsageSurface.generate(chronicle, setup.apps()), AppsSurface.generate(world, setup.apps(), setup.device()), BrowserSurface.generate(world, chronicle, data.sites(), bundle, draws),
                 VaultSurface.generate(chronicle, data.sites(), setup.mailAddress(), draws),
-                TracesSurface.generate(chronicle, setup.device(), draws), media, MailSurface.generate(persona, world, chronicle, pack,
+                TracesSurface.generate(chronicle, setup.device(), draws), media, MailSurface.generate(world, chronicle, pack,
                         MailTexts.of(pack, LanguagePack.forService(pack, persona.language()).tag()), setup.probe(), draws), styles,
                 conversations, reserve, warnings, versions, setup.simNumber(), setup.device(), placed.supply());
     }

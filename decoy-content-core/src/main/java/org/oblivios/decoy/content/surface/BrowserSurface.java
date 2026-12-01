@@ -21,7 +21,6 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.random.RandomGenerator;
 import org.oblivios.decoy.content.Draws;
-import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.bundle.Bundle;
 import org.oblivios.decoy.content.bundle.BundleKind;
 import org.oblivios.decoy.content.bundle.BundleKind.Slot;
@@ -74,8 +73,8 @@ public final class BrowserSurface {
 
     private BrowserSurface() {}
 
-    public static BrowserPlan generate(Persona persona, World world, Chronicle chronicle, SiteData sites, Bundle words, Draws draws) {
-        View v = new View(persona, world, chronicle, sites, words, draws);
+    public static BrowserPlan generate(World world, Chronicle chronicle, SiteData sites, Bundle words, Draws draws) {
+        View v = new View(world, chronicle, sites, words, draws);
         List<Site> favourites = v.favourites();
         List<Visit> history = new ArrayList<>();
         List<Bookmark> bookmarks = v.bookmarks(favourites);
@@ -89,7 +88,6 @@ public final class BrowserSurface {
     }
 
     private static final class View {
-        private final Persona persona;
         private final World world;
         private final Chronicle chronicle;
         private final SiteData sites;
@@ -99,8 +97,7 @@ public final class BrowserSurface {
         private final Instant from;
         private final Origin self;
 
-        View(Persona persona, World world, Chronicle chronicle, SiteData sites, Bundle words, Draws draws) {
-            this.persona = persona;
+        View(World world, Chronicle chronicle, SiteData sites, Bundle words, Draws draws) {
             this.world = world;
             this.chronicle = chronicle;
             this.sites = sites;
@@ -143,7 +140,7 @@ public final class BrowserSurface {
             }
             sites.ofCompany(world.choices().supermarket()).ifPresent(pool::add);
             // the site of an interest is one more a person may go to by habit, not a certain one
-            for (String interest : persona.interests()) {
+            for (String interest : world.choices().interests()) {
                 sites.ofInterest(interest).stream().filter(s -> !pool.contains(s)).forEach(pool::add);
             }
             pool.removeIf(s -> s.titled().isEmpty());
@@ -242,7 +239,7 @@ public final class BrowserSurface {
         /** The words of a search as the persona's bundle writes them, the facts they presume, none where no line fits. */
         private Optional<Map.Entry<String, Set<Fact>>> write(BundleKind kind, Map<Slot, String> values, RandomGenerator r) {
             List<Map.Entry<String, Set<Fact>>> usable = new ArrayList<>();
-            for (BundleLine line : words.lines(kind, persona.facts())) {
+            for (BundleLine line : words.lines(kind, world.choices().facts())) {
                 String text = line.text();
                 boolean fits = true;
                 for (Slot s : Slot.values()) {

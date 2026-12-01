@@ -202,6 +202,22 @@ class WorldBuilderTest {
         assertEquals("Jumbo", w.choices().supermarket());
     }
 
+    /** The views read the world, not the persona (plan Task 22): what they read of the persona is in the standing choices. */
+    @Test
+    void theWorldHoldsWhatTheViewsReadOfThePersona() {
+        for (long n = 0; n < 50; n++) {
+            Persona p = persona(n, b -> b);
+            World w = world(p, n);
+            StandingChoices c = w.choices();
+            assertEquals(p.languages(), c.languages());
+            assertEquals(p.language(), c.language());
+            assertEquals(p.facts(), c.facts());
+            assertEquals(p.interests(), c.interests());
+            assertEquals(p.activities(), c.activities());
+            assertEquals(p.inputs().givenName().trim(), w.self().given());
+        }
+    }
+
     @Test
     void workPlaceOnlyWithAJob() {
         for (long n = 0; n < MANY; n++) {

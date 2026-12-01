@@ -16,7 +16,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.random.RandomGenerator;
 import org.oblivios.decoy.content.DeviceFacts;
-import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.Draws;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.country.CountryPack;
@@ -48,9 +47,9 @@ public final class PeopleSurface {
      * practices of its life. The calls, the voicemail and the blocked numbers are a view of the chronicle. Throws
      * {@link IllegalArgumentException} for a country without number data: no number is invented.
      */
-    public static People generate(Persona p, World world, Chronicle chronicle, CountryPack c, DeviceFacts device, Draws s) {
+    public static People generate(World world, Chronicle chronicle, CountryPack c, DeviceFacts device, Draws s) {
         PhoneNumbers phones = PhoneNumbers.of(c.code());
-        LanguagePack lang = LanguagePack.of(p.language());
+        LanguagePack lang = LanguagePack.of(world.choices().language());
         LanguagePack service = LanguagePack.forService(c, lang.tag());
         CallLog log = CallLog.of(world, chronicle, phones, s);
 

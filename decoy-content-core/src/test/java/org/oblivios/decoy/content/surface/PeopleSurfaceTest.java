@@ -60,7 +60,7 @@ class PeopleSurfaceTest {
 
     /** A world and chronicle that only a country with number data gets as far as the view. */
     private static void generateFor(Persona p, CountryPack c) {
-        PeopleSurface.generate(p, null, null, c, org.oblivios.decoy.content.TestSetup.device(),
+        PeopleSurface.generate(null, null, c, org.oblivios.decoy.content.TestSetup.device(),
                 org.oblivios.decoy.content.Draws.of(org.oblivios.decoy.content.Seed.of(1, 4)));
     }
 

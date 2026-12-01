@@ -52,7 +52,7 @@ public final class TestSetup {
                 org.oblivios.decoy.content.chronicle.ChronicleBuilder.frame(p, world, data, volume, now, story),
                 java.util.List.of(), world, data, story);
         return new Told(
-                org.oblivios.decoy.content.surface.PeopleSurface.generate(p, world, chronicle, c, device(), view), world, chronicle);
+                org.oblivios.decoy.content.surface.PeopleSurface.generate(world, chronicle, c, device(), view), world, chronicle);
     }
 
     public static DeviceFacts device() {

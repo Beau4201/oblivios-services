@@ -29,7 +29,6 @@ import java.util.random.RandomGenerator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.oblivios.decoy.content.Draws;
-import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.bundle.Bundle;
 import org.oblivios.decoy.content.bundle.BundleKind;
 import org.oblivios.decoy.content.bundle.BundleKind.Slot;
@@ -86,9 +85,9 @@ public final class CalendarSurface {
     /** A written text with the facts its line and its kind presume. */
     private record Written(String text, Set<Fact> presumes) {}
 
-    public static CalendarPlan generate(Persona persona, World world, Chronicle chronicle, People people, CountryPack country,
+    public static CalendarPlan generate(World world, Chronicle chronicle, People people, CountryPack country,
             Bundle words, Draws draws) {
-        View v = new View(persona, world, chronicle, people, country, words, draws);
+        View v = new View(world, chronicle, people, country, words, draws);
         List<CalEvent> events = new ArrayList<>();
         v.birthdays(events);
         v.holidays(events);
@@ -101,7 +100,6 @@ public final class CalendarSurface {
     }
 
     private static final class View {
-        private final Persona persona;
         private final World world;
         private final Chronicle chronicle;
         private final People people;
@@ -116,18 +114,17 @@ public final class CalendarSurface {
         private final Map<String, String> saved = new HashMap<>();
         private final List<Integer> reminders;
 
-        View(Persona persona, World world, Chronicle chronicle, People people, CountryPack country, Bundle words, Draws draws) {
-            this.persona = persona;
+        View(World world, Chronicle chronicle, People people, CountryPack country, Bundle words, Draws draws) {
             this.world = world;
             this.chronicle = chronicle;
             this.people = people;
             this.country = country;
             this.words = words;
             this.draws = draws;
-            this.facts = persona.facts();
+            this.facts = world.choices().facts();
             this.zone = chronicle.zone();
             this.now = chronicle.now();
-            this.lang = LanguagePack.of(persona.language());
+            this.lang = LanguagePack.of(world.choices().language());
             this.clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.forLanguageTag(lang.tag()));
             people.contacts().forEach(c -> saved.put(c.id(), c.label()));
             this.reminders = List.of(REMINDERS[draws.stream("calendar.reminder").nextInt(REMINDERS.length)]);
@@ -238,7 +235,7 @@ public final class CalendarSurface {
         private Optional<ActivityAnswer> answerOf(Event e) {
             ZonedDateTime at = e.start().atZone(e.zone());
             // shortcut: an activity is found by its weekday and start, which holds while no two of one persona start at one time
-            return persona.activities().stream().filter(a -> a.day() == at.getDayOfWeek() && a.start().equals(at.toLocalTime())).findFirst();
+            return world.choices().activities().stream().filter(a -> a.day() == at.getDayOfWeek() && a.start().equals(at.toLocalTime())).findFirst();
         }
 
         private Optional<CalEvent> activityEntry(Event e, ActivityAnswer a, Instant planned, RandomGenerator r) {

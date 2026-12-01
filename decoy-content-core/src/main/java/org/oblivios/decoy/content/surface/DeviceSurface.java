@@ -15,7 +15,6 @@ import java.util.random.RandomGenerator;
 import java.util.regex.Pattern;
 import org.oblivios.decoy.content.DeviceFacts;
 import org.oblivios.decoy.content.Draws;
-import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.data.Spreads;
 import org.oblivios.decoy.content.lang.LanguagePack;
@@ -42,22 +41,22 @@ public final class DeviceSurface {
 
     private DeviceSurface() {}
 
-    public static DevicePlan generate(Persona persona, World world, Chronicle chronicle, People people, StyleBook styles,
+    public static DevicePlan generate(World world, Chronicle chronicle, People people, StyleBook styles,
             DeviceFacts facts, Spreads spreads, Draws draws) {
-        LanguagePack lang = LanguagePack.of(persona.language());
+        LanguagePack lang = LanguagePack.of(world.choices().language());
         // shortcut: no language has a read form for a renamed phone, so the platform's name stands; upgrade when one is read
-        return generate(persona, world, chronicle, people, styles, facts, spreads, lang.has(RENAMED)
+        return generate(world, chronicle, people, styles, facts, spreads, lang.has(RENAMED)
                 ? Optional.of(lang.format(RENAMED, Map.of("name", world.self().given()))) : Optional.empty(), draws);
     }
 
     /** As above, with the name of a renamed phone given, or empty where the language has no form for one. */
-    static DevicePlan generate(Persona persona, World world, Chronicle chronicle, People people, StyleBook styles,
+    static DevicePlan generate(World world, Chronicle chronicle, People people, StyleBook styles,
             DeviceFacts facts, Spreads spreads, Optional<String> renamed, Draws draws) {
         Habits habits = world.habits();
         String name = habits.renamesDevice() ? renamed.orElse(facts.defaultDeviceName()) : facts.defaultDeviceName();
 
         List<String> layouts = new ArrayList<>();
-        for (String tag : persona.languages()) {
+        for (String tag : world.choices().languages()) {
             layout(facts, tag).ifPresent(layouts::add);
         }
 
@@ -72,7 +71,7 @@ public final class DeviceSurface {
         if (habits.fontScale() != 1.0) {
             accessibility.put("font_scale", Double.toString(habits.fontScale()));
         }
-        return new DevicePlan(name, persona.languages(), layouts, learned(persona, world, people, styles, spreads),
+        return new DevicePlan(name, world.choices().languages(), layouts, learned(world, people, styles, spreads),
                 ringtone, from, to, accessibility, "off", Origin.world(world.self().id()));
     }
 
@@ -85,8 +84,8 @@ public final class DeviceSurface {
                 .map(Map.Entry::getValue).sorted().findFirst();
     }
 
-    private static List<String> learned(Persona persona, World world, People people, StyleBook styles, Spreads spreads) {
-        LanguagePack lang = LanguagePack.of(persona.language());
+    private static List<String> learned(World world, People people, StyleBook styles, Spreads spreads) {
+        LanguagePack lang = LanguagePack.of(world.choices().language());
         Set<String> names = new HashSet<>();
         world.people().forEach(p -> add(names, p.given()));
         // a contact's first word is its given name; the later words may be particles ("de", "van") of the main dictionary

@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.random.RandomGenerator;
 import org.oblivios.decoy.content.Draws;
-import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.chronicle.Event;
 import org.oblivios.decoy.content.chronicle.EventKind;
@@ -62,13 +61,13 @@ public final class MailSurface {
         return APPEND.withZone(zone).format(when);
     }
 
-    public static MailPlan generate(Persona p, World world, Chronicle chronicle, CountryPack country, MailTexts texts,
+    public static MailPlan generate(World world, Chronicle chronicle, CountryPack country, MailTexts texts,
             ServerProbe probe, Draws draws) {
         if (probe == ServerProbe.IGNORED) {
             return new MailPlan(List.of(), Optional.of("The mail server ignores the date of an appended message, so a mailbox of old mail "
                     + "cannot be built here: every message would carry today's date, which is a tell. Use another address, or skip the mailbox step."));
         }
-        View v = new View(p.inputs().givenName().split(" ")[0], chronicle, country, texts, draws);
+        View v = new View(world.self().given().split(" ")[0], chronicle, country, texts, draws);
         List<MailMessage> out = new ArrayList<>();
         v.ofEvents(out);
         v.newsletters(out);

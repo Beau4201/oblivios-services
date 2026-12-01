@@ -93,7 +93,7 @@ class BrowserTest {
         }
         TestSetup.Told told = TestSetup.tell(p, VolumeModel.fromCounts(new VolumeCounts(counts), Draws.of(Seed.of(n, 2))), nl(), NOW,
                 Draws.of(Seed.of(n, 3)), Draws.of(Seed.of(n, 4)));
-        BrowserPlan plan = BrowserSurface.generate(p, told.world(), told.chronicle(), sites, words, Draws.of(Seed.of(n, 5)));
+        BrowserPlan plan = BrowserSurface.generate(told.world(), told.chronicle(), sites, words, Draws.of(Seed.of(n, 5)));
         return new Setup(p, told.world(), told.chronicle(), words, plan);
     }
 

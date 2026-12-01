@@ -132,7 +132,7 @@ class MailTest {
     }
 
     private static MailPlan view(World w, Chronicle c, MailTexts texts, ServerProbe probe, long seed) {
-        return MailSurface.generate(plan.persona(), w, c, pack(), texts, probe, Draws.of(Seed.of(5, seed)));
+        return MailSurface.generate(w, c, pack(), texts, probe, Draws.of(Seed.of(5, seed)));
     }
 
     private static MailPlan view(Chronicle c) {

@@ -48,7 +48,7 @@ class DeviceTest {
 
     record Setup(Persona persona, World world, Chronicle chronicle, People people) {
         DevicePlan plan(StyleBook styles, Optional<String> renamed, People with) {
-            return DeviceSurface.generate(persona, world, chronicle, with, styles, FACTS, SPREADS, renamed,
+            return DeviceSurface.generate(world, chronicle, with, styles, FACTS, SPREADS, renamed,
                     Draws.of(Seed.of(7, 9)));
         }
 
@@ -160,7 +160,7 @@ class DeviceTest {
         int standard = 0;
         Setup s = setup(3);
         for (long n = 0; n < 200; n++) {
-            String ringtone = DeviceSurface.generate(s.persona(), s.world(), s.chronicle(), s.people(), CASUAL, FACTS, SPREADS,
+            String ringtone = DeviceSurface.generate(s.world(), s.chronicle(), s.people(), CASUAL, FACTS, SPREADS,
                     Optional.empty(), Draws.of(Seed.of(n, 9))).ringtone();
             assertTrue(FACTS.ringtones().contains(ringtone), "a ringtone the build lacks: " + ringtone);
             if (ringtone.equals(FACTS.defaultRingtone())) {

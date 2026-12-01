@@ -623,7 +623,7 @@ public final class WorldBuilder {
                 ? network.renamed(slots, r).orElse("")
                 : network.homeForm(p.operator(), r).map(form -> NetworkData.fill(form, slots, r)).orElse("");
         return new StandingChoices(p.bank(), p.operator(), p.supermarket(), "", "", pins.homeSsid().orElse(ssid), "",
-                answer(Question.BANK));
+                p.languages(), p.facts(), p.interests(), p.activities(), answer(Question.BANK));
     }
 
     private List<WorldPet> pets() {
