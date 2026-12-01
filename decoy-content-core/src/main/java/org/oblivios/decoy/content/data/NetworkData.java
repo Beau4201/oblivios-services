@@ -205,6 +205,11 @@ public final class NetworkData {
         return number("ssid.venue.saved.percent", 0);
     }
 
+    /** The same for one kind of place: its own key {@code ssid.venue.saved.percent.<KIND>}, else the general one. */
+    public int venueSavedPercent(PlaceKind kind) {
+        return number("ssid.venue.saved.percent." + kind, venueSavedPercent());
+    }
+
     // ---- accessories -----------------------------------------------------------------------------------------
 
     /** The kinds of accessory the data holds products of, in file order. */

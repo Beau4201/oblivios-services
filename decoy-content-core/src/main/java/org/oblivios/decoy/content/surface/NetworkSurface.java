@@ -4,6 +4,7 @@ package org.oblivios.decoy.content.surface;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,10 @@ import org.oblivios.decoy.content.world.WorldPlace;
 public final class NetworkSurface {
     private static final Duration FIRST_DAYS = Duration.ofDays(2);
     private static final Duration LAST_SEEN_WITHIN = Duration.ofHours(3);
+    /** A hotel is reached at the earliest this long after leaving home, and its network is saved within this long. */
+    private static final Duration HOTEL_ARRIVES_AFTER = Duration.ofHours(4);
+    private static final Duration HOTEL_SAVED_BY = Duration.ofHours(16);
+    private static final Duration LEAVES_BEFORE_HOME = Duration.ofHours(4);
     private static final List<PlaceKind> VENUES = List.of(PlaceKind.CAFE, PlaceKind.SHOP, PlaceKind.SUPERMARKET);
 
     private NetworkSurface() {}
@@ -39,6 +44,7 @@ public final class NetworkSurface {
         List<WifiNetwork> wifi = new ArrayList<>();
         home(world, chronicle, draws).ifPresent(wifi::add);
         wifi.addAll(venues(world, chronicle, data, draws));
+        wifi.addAll(hotels(chronicle, data, draws));
         wifi.sort(Comparator.comparing(WifiNetwork::savedAt).thenComparing(WifiNetwork::ssid));
         return new NetworkPlan(wifi, accessories(world, chronicle, data, draws));
     }
@@ -95,6 +101,41 @@ public final class NetworkSurface {
             // shortcut: a venue's network is open, as a guest network is [assumption]; upgrade when a source gives the security
             out.add(new WifiNetwork(NetworkData.fill(form.get(), Map.of("name", place.name()), r), place.id(),
                     WifiNetwork.Security.OPEN, false, first.start(), last, Origin.event(first.id())));
+        }
+        return out;
+    }
+
+    /**
+     * The network of the hotel of a trip with a night in the home country: saved on the day of arrival, between the
+     * afternoon and the night, and last used before the persona left for home, or just before {@code now} on a trip that
+     * is not over. Its place is the trip's, not the world's (the world holds no hotel).
+     */
+    private static List<WifiNetwork> hotels(Chronicle chronicle, NetworkData data, Draws draws) {
+        List<WifiNetwork> out = new ArrayList<>();
+        for (Trip trip : chronicle.trips()) {
+            for (WorldPlace hotel : trip.places()) {
+                if (hotel.kind() != PlaceKind.HOTEL || !trip.from().isBefore(chronicle.now())) {
+                    continue;
+                }
+                RandomGenerator r = draws.stream("network.hotel." + hotel.id());
+                if (r.nextInt(100) >= data.venueSavedPercent(PlaceKind.HOTEL) || r.nextInt(100) >= data.venueFormShare(PlaceKind.HOTEL)) {
+                    continue;
+                }
+                Optional<String> form = data.venueForm(PlaceKind.HOTEL, r);
+                boolean over = !trip.to().isAfter(chronicle.now());
+                Instant earliest = trip.from().plus(HOTEL_ARRIVES_AFTER);
+                Instant latest = Collections.min(List.of(trip.from().plus(HOTEL_SAVED_BY), over ? trip.to().minus(LEAVES_BEFORE_HOME)
+                        : chronicle.now()));
+                if (form.isEmpty() || !latest.isAfter(earliest)) {
+                    continue;
+                }
+                Instant saved = between(earliest, latest, r);
+                Instant end = over ? trip.to().minus(LEAVES_BEFORE_HOME) : chronicle.now();
+                Instant last = over ? between(saved, end, r) : end.minusSeconds((long) (r.nextDouble() * LAST_SEEN_WITHIN.getSeconds()));
+                // shortcut: a hotel's network is open behind a portal, as a guest network is [assumption]; upgrade when a source gives the security
+                out.add(new WifiNetwork(NetworkData.fill(form.get(), Map.of("name", hotel.name()), r), hotel.id(),
+                        WifiNetwork.Security.OPEN, false, saved, last.isBefore(saved) ? saved : last, Origin.event(trip.id())));
+            }
         }
         return out;
     }

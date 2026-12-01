@@ -60,7 +60,8 @@ class NetworkDataTest {
 
     @Test
     void renamedNamesNeedTheirSlotsAndExistOnlyWhenRead() {
-        assertFalse(NL.hasRenamed(), "no renamed form is read yet");
+        assertTrue(NL.hasRenamed(), "the data holds the renamed forms of the owner's decision of 2026-12-01");
+        assertTrue(NL.renamedPercent() > 0 && NL.renamedPercent() < 100, "share " + NL.renamedPercent());
         NetworkData read = NetworkData.parse("NL", HEAD + "# source: test\nssid.renamed.forms=Fam {surname}:3|{given}'s WiFi:1\nssid.renamed.percent=40\n");
         assertTrue(read.hasRenamed());
         assertEquals(40, read.renamedPercent());

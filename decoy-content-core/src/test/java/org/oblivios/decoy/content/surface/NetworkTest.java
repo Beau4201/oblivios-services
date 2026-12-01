@@ -25,12 +25,14 @@ import org.oblivios.decoy.content.country.Packs;
 import org.oblivios.decoy.content.data.NetworkData;
 import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.persona.PersonaProfile;
+import org.oblivios.decoy.content.persona.TripAnswer;
 import org.oblivios.decoy.content.persona.Profiles;
 import org.oblivios.decoy.content.story.MonthCount;
 import org.oblivios.decoy.content.story.PlaceKind;
 import org.oblivios.decoy.content.story.VolumeCounts;
 import org.oblivios.decoy.content.story.VolumeModel;
 import org.oblivios.decoy.content.world.World;
+import org.oblivios.decoy.content.world.WorldPlace;
 
 /** Task 20: the network as a view of the world and the chronicle, from the forms read at their sources. */
 class NetworkTest {
@@ -47,7 +49,16 @@ class NetworkTest {
     }
 
     private static Setup setup(long n, NetworkData data) {
-        PersonaProfile profile = PersonaProfile.open(Profiles.inputs());
+        return setup(n, data, PersonaProfile.open(Profiles.inputs()));
+    }
+
+    /** A persona whose past year holds a trip of four days in its own country, so that it sleeps in a hotel. */
+    private static Setup setupWithHotelTrip(long n, NetworkData data) {
+        return setup(n, data, Profiles.fullBuilder(Profiles.inputs())
+                .trips(List.of(new TripAnswer(YearMonth.of(2026, 7), 4, "NL", PersonaProfile.TravelMode.CAR))).build());
+    }
+
+    private static Setup setup(long n, NetworkData data, PersonaProfile profile) {
         Persona p = TestSetup.derive(Seed.of(n, 1), profile, 2026);
         List<MonthCount> counts = new ArrayList<>();
         for (int i = 0; i < 30; i++) {
@@ -68,6 +79,67 @@ class NetworkTest {
                 .findFirst().orElseThrow(() -> new AssertionError("no home network"));
     }
 
+    /** The kind of the place of a network: of the world, or the hotel of a trip. */
+    private static PlaceKind kindOf(Setup s, WifiNetwork w) {
+        return s.world().place(w.placeId()).map(p -> p.kind()).orElseGet(() -> s.chronicle().trips().stream()
+                .flatMap(t -> t.places().stream()).filter(p -> p.id().equals(w.placeId())).map(p -> p.kind()).findFirst()
+                .orElseThrow(() -> new AssertionError("a network at no place of the world or of a trip: " + w)));
+    }
+
+    private static final String HOTEL_FORMS = "# source: test\n# licence: test\n# version: test\n# source: test data\n"
+            + "ssid.venue.HOTEL=Hotelnet {name}\nssid.venue.formShare.HOTEL=100\nssid.venue.saved.percent.HOTEL=100\n";
+
+    @Test
+    void aHotelNetworkIsOfTheTripAndSavedAndUsedDuringIt() {
+        NetworkData data = NetworkData.parse("NL", HOTEL_FORMS);
+        int hotels = 0;
+        for (long n = 0; n < 40; n++) {
+            Setup s = setupWithHotelTrip(n, data);
+            for (WifiNetwork w : s.plan().wifi()) {
+                if (kindOf(s, w) != PlaceKind.HOTEL) {
+                    continue;
+                }
+                hotels++;
+                Trip trip = s.chronicle().trips().stream().filter(t -> t.id().equals(w.origin().id())).findFirst().orElseThrow();
+                WorldPlace hotel = trip.places().stream().filter(p -> p.id().equals(w.placeId())).findFirst().orElseThrow();
+                assertEquals("Hotelnet " + hotel.name(), w.ssid());
+                assertFalse(w.savedAt().isBefore(trip.from()) || w.savedAt().isAfter(trip.to()), "saved outside the trip: " + w);
+                assertFalse(w.lastConnected().isBefore(w.savedAt()) || w.lastConnected().isAfter(trip.to())
+                        || w.lastConnected().isAfter(s.chronicle().now()), "used outside the stay: " + w);
+            }
+        }
+        assertTrue(hotels > 3, "hotel networks over 40 personas: " + hotels);
+    }
+
+    @Test
+    void aHotelWithoutAFormGetsNoNetwork() {
+        for (long n = 0; n < 40; n++) {
+            Setup s = setupWithHotelTrip(n, NetworkData.parse("NL", KIND_FORMS));
+            assertTrue(s.plan().wifi().stream().noneMatch(w -> kindOf(s, w) == PlaceKind.HOTEL), "a hotel network without a form");
+        }
+    }
+
+    @Test
+    void aTripAbroadAndATripOfOneDayHaveNoHotel() {
+        int withHotel = 0;
+        for (long n = 0; n < 40; n++) {
+            Setup abroad = setup(n, DATA, Profiles.fullBuilder(Profiles.inputs())
+                    .trips(List.of(new TripAnswer(YearMonth.of(2026, 7), 7, "FR", PersonaProfile.TravelMode.CAR))).build());
+            Setup day = setup(n, DATA, Profiles.fullBuilder(Profiles.inputs())
+                    .trips(List.of(new TripAnswer(YearMonth.of(2026, 7), 1, "NL", PersonaProfile.TravelMode.CAR))).build());
+            Setup nights = setupWithHotelTrip(n, DATA);
+            assertTrue(abroad.chronicle().trips().stream().flatMap(t -> t.places().stream()).noneMatch(p -> p.kind() == PlaceKind.HOTEL),
+                    "a hotel on a trip abroad");
+            // an earlier year's trip may last up to two days more than the answered one, so only a trip within one day is judged
+            for (Trip t : day.chronicle().trips()) {
+                boolean oneDay = t.from().atZone(ZONE).toLocalDate().equals(t.to().atZone(ZONE).toLocalDate());
+                assertTrue(!oneDay || t.places().stream().noneMatch(p -> p.kind() == PlaceKind.HOTEL), "a hotel on a trip of one day: " + t);
+            }
+            withHotel += nights.chronicle().trips().stream().flatMap(t -> t.places().stream()).anyMatch(p -> p.kind() == PlaceKind.HOTEL) ? 1 : 0;
+        }
+        assertTrue(withHotel > 30, "personas with a hotel on a trip of four days at home: " + withHotel + " of 40");
+    }
+
     @Test
     void networksOfVisitedPlacesInFirstVisitOrder() {
         int venues = 0;
@@ -80,7 +152,9 @@ class NetworkTest {
             for (WifiNetwork w : wifi) {
                 assertFalse(w.savedAt().isBefore(s.chronicle().phoneStart()), "saved before the phone: " + w);
                 assertFalse(w.lastConnected().isAfter(s.chronicle().now()), "connected in the future: " + w);
-                if (w.origin().kind() == Origin.Kind.EVENT) {
+                if (w.origin().kind() == Origin.Kind.EVENT && kindOf(s, w) == PlaceKind.HOTEL) {
+                    assertTrue(s.chronicle().trips().stream().anyMatch(t -> t.id().equals(w.origin().id())), "a hotel network of no trip: " + w);
+                } else if (w.origin().kind() == Origin.Kind.EVENT) {
                     venues++;
                     Event first = s.chronicle().event(w.origin().id()).orElseThrow();
                     assertEquals(w.placeId(), first.placeId(), "the origin event is elsewhere: " + w);
@@ -99,8 +173,8 @@ class NetworkTest {
             Setup s = setup(n);
             WifiNetwork h = home(s);
             assertTrue(Duration.between(s.chronicle().phoneStart(), h.savedAt()).compareTo(Duration.ofDays(2)) <= 0, "saved late: " + h);
-            assertEquals(1, s.plan().wifi().stream().filter(w -> s.world().place(w.placeId()).get().kind() == PlaceKind.HOME).count());
-            assertTrue(s.plan().wifi().stream().noneMatch(w -> s.world().place(w.placeId()).get().kind() == PlaceKind.WORK),
+            assertEquals(1, s.plan().wifi().stream().filter(w -> kindOf(s, w) == PlaceKind.HOME).count());
+            assertTrue(s.plan().wifi().stream().noneMatch(w -> kindOf(s, w) == PlaceKind.WORK),
                     "a work network without a source");
         }
     }
@@ -118,8 +192,27 @@ class NetworkTest {
                 case "VodafoneZiggo" -> "Ziggo([0-9]{7}|[0-9A-F]{7})";
                 default -> "(KPN[0-9A-F]{6}|Odido-[0-9A-F]{6}|Ziggo([0-9]{7}|[0-9A-F]{7}))";
             };
-            assertTrue(ssid.matches(own), "operator " + operator + " has the home network " + ssid);
+            String family = s.persona().inputs().familyName().trim();
+            String given = s.persona().inputs().givenName().trim();
+            boolean renamed = ssid.equals("Thuis") || ssid.equals("Home") || ssid.equals(family)
+                    || ssid.equals("Familie " + family) || ssid.equals("Fam. " + family) || ssid.equals("WiFi " + family)
+                    || ssid.equals("Huize " + family) || ssid.equals(given + " " + family);
+            assertTrue(ssid.matches(own) || renamed, "operator " + operator + " has the home network " + ssid);
         }
+    }
+
+    @Test
+    void aShareOfHomesIsRenamedAndTheRestKeepsTheRouterName() {
+        int renamed = 0;
+        int total = 200;
+        for (long n = 0; n < total; n++) {
+            String ssid = home(setup(n)).ssid();
+            if (!ssid.matches("(KPN[0-9A-F]{6}|Odido-[0-9A-F]{6}|Ziggo([0-9]{7}|[0-9A-F]{7}))")) {
+                renamed++;
+            }
+        }
+        int expected = DATA.renamedPercent() * total / 100;
+        assertTrue(Math.abs(renamed - expected) <= 25, "renamed homes " + renamed + " of " + total + ", expected about " + expected);
     }
 
     @Test
@@ -150,7 +243,7 @@ class NetworkTest {
         for (long n = 0; n < 30; n++) {
             Setup s = setup(n, data);
             for (WifiNetwork w : s.plan().wifi()) {
-                PlaceKind kind = s.world().place(w.placeId()).get().kind();
+                PlaceKind kind = kindOf(s, w);
                 if (kind != PlaceKind.HOME) {
                     seen.add(kind);
                     String prefix = switch (kind) {

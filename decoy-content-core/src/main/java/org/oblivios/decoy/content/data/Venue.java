@@ -5,6 +5,6 @@ package org.oblivios.decoy.content.data;
 public record Venue(String id, VenueKind kind, String name, double lat, double lon) {
     public enum VenueKind {
         SUPERMARKET, SHOP, CAFE, RESTAURANT, SPORT, SCHOOL, CHILDCARE, DOCTOR, DENTIST, PHARMACY, STATION, FAITH,
-        LIBRARY, MUSIC
+        LIBRARY, MUSIC, HOTEL
     }
 }

@@ -19,6 +19,7 @@ import org.oblivios.decoy.content.check.Checks;
 import org.oblivios.decoy.content.data.CityRef;
 import org.oblivios.decoy.content.data.DataSet;
 import org.oblivios.decoy.content.data.PlaceData;
+import org.oblivios.decoy.content.data.Venue;
 import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.persona.PersonaProfile.TravelMode;
 import org.oblivios.decoy.content.persona.Question;
@@ -78,7 +79,7 @@ final class Trips {
                 }
                 continue;
             }
-            Planned trip = journey(p, w, f, countryCode, data, first, earliest, r);
+            Planned trip = journey(p, w, f, countryCode, data, first, earliest, r, d);
             if (trip != null) {
                 out.add(trip);
             }
@@ -151,7 +152,7 @@ final class Trips {
     }
 
     private static Planned journey(Persona p, Wanted w, Frame f, String countryCode, DataSet data, LocalDate first,
-            LocalDate earliest, RandomGenerator r) {
+            LocalDate earliest, RandomGenerator r, Draws d) {
         CityRef home = PlaceData.require(countryCode, p.inputs().city());
         boolean domestic = w.country().equals(countryCode);
         record To(String name, double lat, double lon, ZoneId zone, String municipality, Duration way) {}
@@ -198,6 +199,16 @@ final class Trips {
             places.add(new WorldPlace("trip." + w.key() + "." + places.size(), PlaceKind.TRAVEL, to.name(),
                     to.lat() + (r.nextDouble() - 0.5) * 0.04, to.lon() + (r.nextDouble() - 0.5) * 0.06, to.municipality(),
                     Origin.answer(Question.TRIPS.name())));
+        }
+        // a trip with a night in the home country sleeps in a hotel of the destination's municipality; abroad has no venue data
+        // and a drawn trip of its own stream keeps every other draw of the chronicle where it was
+        if (domestic && w.days() > 1) {
+            List<Venue> hotels = data.places().venues(to.municipality(), Venue.VenueKind.HOTEL);
+            if (!hotels.isEmpty()) {
+                Venue stay = hotels.get(d.stream("chronicle.trip.hotel." + w.key()).nextInt(hotels.size()));
+                places.add(new WorldPlace("trip." + w.key() + ".hotel", PlaceKind.HOTEL, stay.name(), stay.lat(), stay.lon(),
+                        to.municipality(), Origin.answer(Question.TRIPS.name())));
+            }
         }
         LocalDate booked = first.minusDays(14 + r.nextInt(77));
         booked = booked.isBefore(earliest.minusDays(1)) ? earliest.minusDays(1) : booked;
