@@ -729,13 +729,20 @@ public final class ConversationPlacer {
 
         FilledConversation fill(PoolConversation c, List<WorldPerson> members, Cast cast, LocalDate start, List<Event> events) {
             RandomGenerator delays = draws.stream("sent." + c.id());
+            // A phone logs a message to the millisecond: the written minute gets a second of its own, never before the message it follows.
+            RandomGenerator inMinute = draws.stream("second." + c.id());
+            Instant previous = null;
             WorldPerson self = world.self();
             List<SmsMessage> out = new ArrayList<>();
             for (int i = 0; i < c.messages().size(); i++) {
                 PoolMessage m = c.messages().get(i);
                 int n = i + 1;
                 LocalDate day = start.plusDays(m.day());
-                Instant at = day.atTime(LocalTime.of(m.minute() / 60, m.minute() % 60)).atZone(zone).toInstant();
+                Instant minute = day.atTime(LocalTime.of(m.minute() / 60, m.minute() % 60)).atZone(zone).toInstant();
+                long floor = previous != null && !previous.isBefore(minute) && previous.isBefore(minute.plusSeconds(60))
+                        ? previous.toEpochMilli() - minute.toEpochMilli() + 1 : 0;
+                Instant at = minute.plusMillis(floor >= 60_000 ? 59_999 : inMinute.nextLong(floor, 60_000));
+                previous = at;
                 boolean incoming = m.side() != 'A';
                 WorldPerson speaker = incoming ? members.get(m.side() - 'B') : null;
                 StringBuilder sb = new StringBuilder();

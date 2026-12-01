@@ -105,6 +105,20 @@ class ContentPlannerPlacementTest {
         }
     }
 
+    /** The slips are made after the placement, on the phone: a correction (`*word`) exists only where `Typos` ran over the thread. */
+    @Test
+    void thePlanCarriesTheSlipsOfItsDecoy() {
+        int corrections = 0;
+        for (int s = 20; s < 26; s++) {
+            ContentPlan plan = PlanHarness.build(Profiles.full(), Seed.of(s, s), TestPool.random(30_000, Seed.of(17, 17)), TestBundles.all(),
+                    PlanHarness.NOW);
+            for (FilledConversation c : plan.conversations()) {
+                corrections += (int) c.messages().stream().filter(m -> m.body().startsWith("*")).count();
+            }
+        }
+        assertTrue(corrections > 0, "no thread of six plans holds a correction, so no slip was made");
+    }
+
     @Test
     void rollForwardSaysOnlyWhatTheReserveHolds() {
         ContentPlan plan = PlanHarness.build(Profiles.full(), Seed.of(13, 13), TestPool.random(30_000, Seed.of(17, 17)), TestBundles.all(),

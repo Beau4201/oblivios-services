@@ -50,6 +50,7 @@ import org.oblivios.decoy.content.style.StyleVector.Length;
 import org.oblivios.decoy.content.style.StyleVector.Punctuation;
 import org.oblivios.decoy.content.style.StyleVector.Register;
 import org.oblivios.decoy.content.surface.Relation;
+import org.oblivios.decoy.content.surface.SmsMessage;
 import org.oblivios.decoy.content.world.World;
 import org.oblivios.decoy.content.world.WorldBuilder;
 import org.oblivios.decoy.content.world.WorldPerson;
@@ -180,6 +181,27 @@ class ConversationPlacerTest {
                 assertEquals(written.get(i).minute(), t.getHour() * 60 + t.getMinute(), c.poolId() + " message " + (i + 1));
             }
         }
+    }
+
+    /** A phone logs a message to the millisecond; a whole minute for every message is what `G-CLOCK` reads as made. */
+    @Test
+    void placedMessagesCarrySecondsAndKeepTheirOrder() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 6, List.of()), f.draws());
+        assertFalse(placed.conversations().isEmpty());
+        int total = 0;
+        int exact = 0;
+        for (FilledConversation c : placed.conversations()) {
+            Instant before = null;
+            for (SmsMessage m : c.messages()) {
+                total++;
+                exact += m.at().getEpochSecond() % 60 == 0 && m.at().getNano() == 0 ? 1 : 0;
+                assertTrue(before == null || !m.at().isBefore(before), c.poolId() + ": a message is dated before the one it follows");
+                before = m.at();
+            }
+        }
+        assertTrue(exact * 100 <= total * 5, exact + " of " + total + " placed messages are on an exact minute");
     }
 
     @Test
