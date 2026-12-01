@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.review;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Map;
@@ -15,6 +16,7 @@ import java.util.regex.Pattern;
  */
 public final class Pins {
     private static final Pattern PERSON_PART = Pattern.compile("person:([A-Za-z0-9]+)\\.(given|label|addressedAs|birthDate)");
+    private static final Pattern EVENT_START = Pattern.compile("event:(.+)\\.start");
     private static final String HOME_SSID = "choice:homeSsid";
     private static final int MAX_TEXT = 60;
     private static final Pins NONE = new Pins(Map.of());
@@ -32,10 +34,18 @@ public final class Pins {
     /** The pins of {@code edits}; throws {@link ReviewRefusal} for a pin whose item or value is malformed. */
     public static Pins of(ReviewEdits edits) {
         for (Map.Entry<String, String> e : edits.pins().entrySet()) {
+            if (EVENT_START.matcher(e.getKey()).matches()) {
+                try {
+                    Instant.parse(e.getValue());
+                } catch (DateTimeParseException ex) {
+                    throw new ReviewRefusal("pin " + e.getKey() + ": '" + e.getValue() + "' is not an instant of the form 2026-11-20T09:00:00Z");
+                }
+                continue;
+            }
             Matcher m = PERSON_PART.matcher(e.getKey());
             boolean ssid = e.getKey().equals(HOME_SSID);
             if (!m.matches() && !ssid) {
-                throw new ReviewRefusal("pin " + e.getKey() + ": only the given name, label, form of address and birth date of a person, and the name of the home network, can be pinned");
+                throw new ReviewRefusal("pin " + e.getKey() + ": only the given name, label, form of address and birth date of a person, the start of an event and the name of the home network can be pinned");
             }
             String value = e.getValue();
             if (!ssid && m.group(2).equals("birthDate")) {
@@ -68,6 +78,18 @@ public final class Pins {
             throw new ReviewRefusal("pin person:" + personId + ".birthDate: " + date.get() + " is after today");
         }
         return date;
+    }
+
+    /** The pinned starts of events, by event id. */
+    public Map<String, Instant> eventStarts() {
+        Map<String, Instant> out = new java.util.TreeMap<>();
+        values.forEach((key, value) -> {
+            Matcher m = EVENT_START.matcher(key);
+            if (m.matches()) {
+                out.put(m.group(1), Instant.parse(value));
+            }
+        });
+        return out;
     }
 
     /** The ids of the people that have a pin, for the planner to hold against the world it built. */

@@ -563,6 +563,11 @@ public final class RuleFixtures {
                 EventKind.WORK, Instant.parse("2026-04-27T07:00:00Z"), Instant.parse("2026-04-27T15:00:00Z"))))));
         CASES.put("S-CAUSE", () -> planted(serviceText(SenderKind.PARCEL, "x", ago(3, 0))));
         CASES.put("G-TIDY", () -> planted(tidy(20, 20, 20, 20)));
+        // eight hours of work at the workplace, and an errand at home two hours into them
+        CASES.put("T-OVERLAP", () -> planted(with(bare(), chronicle(
+                new Event("shift", EventKind.WORK, ago(3, 0), ago(3, -8), ZONE, "work", List.of(), Event.Layer.ROUTINE, Set.of(),
+                        Map.of(), Origin.answer("JOB")),
+                event("errand", EventKind.ERRAND, ago(3, -2), ago(3, -3))))));
         CASES.put("T-ONE-PLACE", () -> planted(with(bare(), new MediaPlan(List.of(photo(52.09, 5.12, ago(9, 0)),
                 photo(51.92, 4.48, ago(9, 0).plus(Duration.ofMinutes(10)))), List.of()))));
         CASES.put("M-EXIF", () -> {
