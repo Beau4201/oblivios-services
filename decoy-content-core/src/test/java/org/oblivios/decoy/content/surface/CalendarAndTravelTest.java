@@ -28,8 +28,8 @@ class CalendarAndTravelTest {
                 boolean found = s.plan().events().stream().anyMatch(e -> e.yearly()
                         && e.start().atZone(ZoneOffset.UTC).getMonth() == c.birthday().getMonth()
                         && e.start().atZone(ZoneOffset.UTC).getDayOfMonth() == c.birthday().getDayOfMonth()
-                        && e.title().contains(c.name()));
-                assertTrue(found, "no yearly event for the birthday of " + c.name());
+                        && e.title().contains(c.label()));
+                assertTrue(found, "no yearly event for the birthday of " + c.label());
             }
         }
     }

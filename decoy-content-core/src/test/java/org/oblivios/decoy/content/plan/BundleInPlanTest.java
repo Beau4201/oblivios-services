@@ -33,7 +33,8 @@ class BundleInPlanTest {
             plain += groups ? 0 : 1;
             for (Contact c : p.people().contacts()) {
                 // the bundle names a group for the family only: every other contact is in none
-                assertEquals(groups && c.relation().isFamily() ? "zzfam" : null, c.group(), n + " " + c.relation());
+                boolean family = p.world().person(c.origin().id()).map(w -> w.relation().isFamily()).orElse(false);
+                assertEquals(groups && family ? "zzfam" : null, c.group(), n + " " + c.label());
             }
             for (WorldPerson w : p.world().people()) {
                 if (w.label() != null && w.label().endsWith(" zzsport")) {

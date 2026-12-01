@@ -90,7 +90,7 @@ public final class DeviceSurface {
         Set<String> names = new HashSet<>();
         world.people().forEach(p -> add(names, p.given()));
         // a contact's first word is its given name; the later words may be particles ("de", "van") of the main dictionary
-        people.contacts().forEach(c -> WORD.matcher(c.name()).results().findFirst().ifPresent(m -> names.add(lower(m.group()))));
+        people.contacts().forEach(c -> WORD.matcher(c.label()).results().findFirst().ifPresent(m -> names.add(lower(m.group()))));
         world.places().forEach(p -> WORD.matcher(p.name()).results().filter(m -> m.group().length() > 2)
                 .forEach(m -> names.add(lower(m.group()))));
         Set<String> common = new HashSet<>();

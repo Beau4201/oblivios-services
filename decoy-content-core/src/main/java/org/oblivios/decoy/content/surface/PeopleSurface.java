@@ -5,76 +5,139 @@ import org.oblivios.decoy.content.bundle.Bundle;
 import org.oblivios.decoy.content.bundle.BundleKind;
 import org.oblivios.decoy.content.bundle.BundleLine;
 import org.oblivios.decoy.content.persona.PersonaProfile.Fact;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.random.RandomGenerator;
+import org.oblivios.decoy.content.DeviceFacts;
 import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.Draws;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.country.CountryPack;
+import org.oblivios.decoy.content.country.PhoneNumber;
+import org.oblivios.decoy.content.country.PhoneNumber.NumberType;
 import org.oblivios.decoy.content.data.PhoneNumbers;
 import org.oblivios.decoy.content.data.ServiceTexts;
+import org.oblivios.decoy.content.data.Spreads;
 import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.pool.FilledConversation;
+import org.oblivios.decoy.content.story.PlaceKind;
+import org.oblivios.decoy.content.world.Labels;
 import org.oblivios.decoy.content.world.World;
 import org.oblivios.decoy.content.world.WorldPerson;
+import org.oblivios.decoy.content.world.WorldPlace;
 
 /** Contacts, call log, SMS threads and voicemail, all of one life story. */
 public final class PeopleSurface {
+    /** The ten closest people count as close, [assumption]. */
+    private static final int CLOSE = 10;
+    /** A restore brings the older contacts onto the phone within this time of its first day, [assumption]. */
+    static final Duration RESTORE = Duration.ofMinutes(10);
+
     private PeopleSurface() {}
 
     /**
-     * The contacts are the world's people with a phone, the closest first, so the favourites are the closest people. The
-     * calls, the voicemail and the blocked numbers are a view of the chronicle. Throws
+     * The contacts are the people the persona saved, the closest first, so the starred ones are the closest, and the
+     * practices of its life. The calls, the voicemail and the blocked numbers are a view of the chronicle. Throws
      * {@link IllegalArgumentException} for a country without number data: no number is invented.
      */
-    public static People generate(Persona p, World world, Chronicle chronicle, CountryPack c, Draws s) {
+    public static People generate(Persona p, World world, Chronicle chronicle, CountryPack c, DeviceFacts device, Draws s) {
         PhoneNumbers phones = PhoneNumbers.of(c.code());
-        RandomGenerator r = s.stream("people");
         LanguagePack lang = LanguagePack.of(p.language());
         LanguagePack service = LanguagePack.forService(c, lang.tag());
-        List<WorldPerson> circle = world.people().stream().filter(w -> w.phone() != null).toList();
-        int count = circle.size();
-        Set<String> used = new HashSet<>();
-        circle.forEach(w -> used.add(w.phone().e164()));
-        String own = freshNumber(phones, r, used);
-
-        String[] numbers = new String[count];
-        boolean[] favourite = new boolean[count];
-        LocalDate[] birthdays = new LocalDate[count];
-        PhotoKind[] photos = new PhotoKind[count];
-        for (int i = 0; i < count; i++) {
-            numbers[i] = circle.get(i).phone().e164();
-            favourite[i] = i < world.habits().favourites();
-            birthdays[i] = r.nextInt(100) < 40 ? circle.get(i).birthDate() : null;
-            photos[i] = r.nextInt(100) < 15 ? PhotoKind.INITIALS : PhotoKind.NONE;
-        }
-
         CallLog log = CallLog.of(world, chronicle, phones, s);
 
         // personal and group threads come from the conversation pool (withConversations); only service threads are made here
         List<SmsThread> threads = ServiceMessages.of(world, chronicle, c, ServiceTexts.of(c, service.tag()), s);
 
-        Map<String, Instant> lastCall = new HashMap<>();
-        for (Call call : log.calls()) {
-            lastCall.merge(call.number(), call.at(), (a, b) -> a.isAfter(b) ? a : b);
+        List<Contact> contacts = contacts(world, chronicle, phones, lang, Spreads.load(c.code()), device, s);
+        return new People(contacts, log.calls(), threads, log.voicemails(), log.blocked());
+    }
+
+    private static List<Contact> contacts(World world, Chronicle chronicle, PhoneNumbers phones, LanguagePack lang,
+            Spreads spreads, DeviceFacts device, Draws s) {
+        boolean international = world.habits().savesInternational();
+        List<WorldPerson> saved = world.people().stream().filter(w -> !w.label().isEmpty()).toList();
+        List<String> tones = device.ringtones().stream().filter(t -> !t.equals(device.defaultRingtone())).toList();
+        List<Contact> out = new ArrayList<>();
+        for (int i = 0; i < saved.size(); i++) {
+            WorldPerson w = saved.get(i);
+            RandomGenerator r = s.stream("contacts." + w.id());
+            List<ContactNumber> numbers = w.phone() == null ? List.of() : List.of(number(phones, w.phone(), international));
+            double known = spreads.value(w.closeness() < CLOSE ? "contacts.birthday.close.percent"
+                    : "contacts.birthday.other.percent");
+            LocalDate birthday = r.nextInt(100) < known ? w.birthDate() : null;
+            // the first is the closest person: the one with a ringtone of its own, where the habit gives one
+            String ringtone = i == 0 && world.habits().contactRingtone() && !tones.isEmpty()
+                    ? tones.get(s.stream("contacts.ringtone").nextInt(tones.size())) : null;
+            Instant created = created(chronicle, spreads, r);
+            out.add(new Contact(w.id(), w.label(), numbers, List.of(), null, null, null, i < world.habits().favourites(),
+                    null, birthday, ringtone, created, changed(created, chronicle, spreads, r), Origin.world(w.id())));
         }
-        List<Contact> contacts = new ArrayList<>(count);
-        for (int i = 0; i < count; i++) {
-            WorldPerson w = circle.get(i);
-            contacts.add(new Contact(w.id(), w.label(), numbers[i], favourite[i], null, birthdays[i], lastCall.get(numbers[i]),
-                    photos[i], w.relation(), w.birthDate().getYear(), w.gender(), w.group()));
+        for (WorldPlace place : world.places()) {
+            if (place.kind() != PlaceKind.DOCTOR && place.kind() != PlaceKind.DENTIST) {
+                continue;
+            }
+            // a language without a word for the role saves no practice: no label is made up
+            Labels.roleLabel(place.kind(), lang).ifPresent(label -> {
+                RandomGenerator r = s.stream("contacts." + place.id());
+                PhoneNumber landline = new PhoneNumber(CallLog.venueNumber(world, place.id(), phones, s), NumberType.FIXED);
+                Instant created = created(chronicle, spreads, r);
+                out.add(new Contact(place.id(), label, List.of(number(phones, landline, international)), List.of(),
+                        place.name(), null, null, false, null, null, null, created,
+                        changed(created, chronicle, spreads, r), Origin.world(place.id())));
+            });
         }
-        return new People(own, contacts, log.calls(), threads, log.voicemails(), log.blocked());
+        if (world.habits().duplicateContact()) {
+            duplicate(world, chronicle, phones, spreads, saved, out, s);
+        }
+        return out;
+    }
+
+    /**
+     * One person saved twice, as real lists hold them: the same label and number, once with the country code and once
+     * with the national prefix. Never a starred one, and without the birthday, which the calendar would show twice.
+     */
+    private static void duplicate(World world, Chronicle chronicle, PhoneNumbers phones, Spreads spreads,
+            List<WorldPerson> saved, List<Contact> out, Draws s) {
+        List<WorldPerson> candidates = saved.stream().skip(world.habits().favourites()).filter(w -> w.phone() != null)
+                .toList();
+        if (candidates.isEmpty()) {
+            return;
+        }
+        RandomGenerator r = s.stream("contacts.duplicate");
+        WorldPerson w = candidates.get(r.nextInt(candidates.size()));
+        Instant created = created(chronicle, spreads, r);
+        out.add(new Contact(w.id() + "#2", w.label(),
+                List.of(number(phones, w.phone(), !world.habits().savesInternational())), List.of(), null, null, null,
+                false, null, null, null, created, created, Origin.world(w.id())));
+    }
+
+    private static ContactNumber number(PhoneNumbers phones, PhoneNumber n, boolean international) {
+        return new ContactNumber(n.e164(), phones.stored(n, international), n.type());
+    }
+
+    /** Most contacts came with the restore of the phone's first day; the others were saved at any time since. */
+    private static Instant created(Chronicle chronicle, Spreads spreads, RandomGenerator r) {
+        Instant start = chronicle.phoneStart();
+        long restore = RESTORE.toMillis();
+        if (r.nextInt(100) < spreads.value("contacts.restored.percent")) {
+            return start.plusMillis(r.nextLong(restore));
+        }
+        return start.plusMillis(r.nextLong(restore + 1, Duration.between(start, chronicle.now()).toMillis()));
+    }
+
+    private static Instant changed(Instant created, Chronicle chronicle, Spreads spreads, RandomGenerator r) {
+        return r.nextInt(100) < spreads.value("contacts.changed.percent")
+                ? created.plusMillis(r.nextLong(1, Duration.between(created, chronicle.now()).toMillis()))
+                : created;
     }
 
     /**
@@ -86,11 +149,11 @@ public final class PeopleSurface {
             return people;
         }
         List<Contact> contacts = people.contacts().stream()
-                .map(c -> new Contact(c.id(), c.name(), c.number(), c.favourite(), group(words, c.relation(), facts),
-                        c.birthday(), c.lastContacted(), c.photo(), c.relation(), c.birthYear(), c.gender(), c.origin()))
+                .map(c -> new Contact(c.id(), c.label(), c.numbers(), c.emails(), c.company(), c.title(), c.note(),
+                        c.starred(), world.person(c.origin().id()).map(w -> group(words, w.relation(), facts)).orElse(null),
+                        c.birthday(), c.ringtone(), c.created(), c.changed(), c.origin()))
                 .toList();
-        return new People(people.ownNumber(), contacts, people.calls(), people.threads(), people.voicemails(),
-                people.blocked());
+        return new People(contacts, people.calls(), people.threads(), people.voicemails(), people.blocked());
     }
 
     private static String group(Bundle words, Relation relation, Set<Fact> facts) {
@@ -105,7 +168,7 @@ public final class PeopleSurface {
 
     /**
      * The people with the picked conversations as threads: the conversations of one contact form one thread, each group
-     * conversation its own. The time a contact was last contacted follows its calls and its one-to-one messages.
+     * conversation its own. When a contact was last contacted is the platform's own to keep.
      */
     public static People withConversations(People people, List<FilledConversation> conversations) {
         Map<String, Contact> byId = new LinkedHashMap<>();
@@ -118,40 +181,21 @@ public final class PeopleSurface {
             } else {
                 List<SmsMessage> msgs = new ArrayList<>(f.messages());
                 msgs.sort(Comparator.comparing(SmsMessage::at));
-                List<String> numbers = f.contactIds().stream().map(id -> byId.get(id).number()).toList();
+                List<String> numbers = f.contactIds().stream().map(id -> byId.get(id).numbers().get(0).e164()).toList();
                 groups.add(new SmsThread(String.join(";", numbers), null, msgs, f.contactIds(),
                         Origin.world(f.contactIds().get(0))));
             }
         }
         List<SmsThread> threads = new ArrayList<>(people.threads());
-        Map<String, Instant> lastSms = new HashMap<>();
         for (Contact c : people.contacts()) {
             List<SmsMessage> msgs = personal.get(c.id());
             if (msgs == null) {
                 continue;
             }
             msgs.sort(Comparator.comparing(SmsMessage::at));
-            threads.add(new SmsThread(c.number(), null, msgs, List.of(), Origin.world(c.id())));
-            lastSms.put(c.id(), msgs.get(msgs.size() - 1).at());
+            threads.add(new SmsThread(c.numbers().get(0).e164(), null, msgs, List.of(), Origin.world(c.id())));
         }
         threads.addAll(groups);
-        List<Contact> contacts = new ArrayList<>();
-        for (Contact c : people.contacts()) {
-            Instant a = c.lastContacted();
-            Instant b = lastSms.get(c.id());
-            Instant last = a == null ? b : b == null ? a : a.isAfter(b) ? a : b;
-            contacts.add(new Contact(c.id(), c.name(), c.number(), c.favourite(), c.group(), c.birthday(), last, c.photo(), c.relation(),
-                    c.birthYear(), c.gender(), c.origin()));
-        }
-        return new People(people.ownNumber(), contacts, people.calls(), threads, people.voicemails(), people.blocked());
-    }
-
-    private static String freshNumber(PhoneNumbers phones, RandomGenerator r, Set<String> used) {
-        for (;;) {
-            String n = phones.mobile(r).e164();
-            if (used.add(n)) {
-                return n;
-            }
-        }
+        return new People(people.contacts(), people.calls(), threads, people.voicemails(), people.blocked());
     }
 }

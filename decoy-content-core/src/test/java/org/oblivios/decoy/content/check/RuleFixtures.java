@@ -65,7 +65,7 @@ import org.oblivios.decoy.content.surface.MediaKind;
 import org.oblivios.decoy.content.surface.MediaPlan;
 import org.oblivios.decoy.content.surface.NetworkPlan;
 import org.oblivios.decoy.content.surface.People;
-import org.oblivios.decoy.content.surface.PhotoKind;
+import org.oblivios.decoy.content.surface.ContactNumber;
 import org.oblivios.decoy.content.surface.Relation;
 import org.oblivios.decoy.content.surface.ServerProbe;
 import org.oblivios.decoy.content.surface.SmsMessage;
@@ -175,7 +175,7 @@ public final class RuleFixtures {
     /** The base plan with this persona and every view, the travel plan and the conversations empty. */
     public static ContentPlan bare(Persona persona) {
         ContentPlan b = base();
-        return new ContentPlan(persona, b.world(), b.chronicle(), b.timeline(), new People(b.people().ownNumber(), List.of(), List.of(), List.of(), List.of(), List.of()),
+        return new ContentPlan(persona, b.world(), b.chronicle(), b.timeline(), new People(List.of(), List.of(), List.of(), List.of(), List.of()),
                 new CalendarPlan(List.of(), List.of(), List.of()), new TravelPlan(List.of()), b.device(),
                 new NetworkPlan(List.of(), List.of()), new UsagePlan(List.of(), Map.of()), new AppsPlan(List.of()),
                 new BrowserPlan(List.of(), List.of(), List.of(), List.of()), new VaultPlan(List.of()), new TracesPlan(List.of()),
@@ -262,7 +262,7 @@ public final class RuleFixtures {
     }
 
     public static People people(List<Contact> contacts, List<Call> calls, List<SmsThread> threads) {
-        return new People(base().people().ownNumber(), contacts, calls, threads, List.of(), List.of());
+        return new People(contacts, calls, threads, List.of(), List.of());
     }
 
     /** A call of the log that names an event nobody planted. */
@@ -290,7 +290,7 @@ public final class RuleFixtures {
     private static ContentPlan callPlan(Persona persona, List<Call> calls) {
         List<Contact> contacts = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
-            contacts.add(contact("c" + i, "Name " + i, number(i), Relation.FRIEND));
+            contacts.add(contact("c" + i, "Name " + i, number(i)));
         }
         return with(bare(persona), people(contacts, calls, List.of()));
     }
@@ -351,8 +351,31 @@ public final class RuleFixtures {
         return java.util.Collections.nCopies(plans, callPlan(persona(b -> b.birthYear(2002)), calls));
     }
 
-    public static Contact contact(String id, String name, String number, Relation relation) {
-        return new Contact(id, name, number, false, null, null, null, PhotoKind.NONE, relation, 1990, Gender.FEMALE, null);
+    /** A contact with one mobile number; its origin is the world person {@code id}, where the planted world holds one. */
+    public static Contact contact(String id, String label, String number) {
+        return contact(id, label, number, (LocalDate) null);
+    }
+
+    public static Contact contact(String id, String label, String number, LocalDate birthday) {
+        return new Contact(id, label, List.of(new ContactNumber(number, number, PhoneNumber.NumberType.MOBILE)), List.of(), null,
+                null, null, false, null, birthday, null, ago(40, 0), ago(40, 0), Origin.world(id));
+    }
+
+    /** A partner and twelve acquaintances, in this order of closeness, with these calls. */
+    public static ContentPlan partnerAndAcquaintances(List<Call> calls) {
+        List<Contact> contacts = new ArrayList<>();
+        List<WorldPerson> people = new ArrayList<>();
+        for (int i = 0; i <= 12; i++) {
+            WorldPerson w = person("c" + i, i == 0 ? Relation.PARTNER : Relation.ACQUAINTANCE, "Person" + i, "Example",
+                    Gender.FEMALE, "Person" + i + " Example");
+            people.add(new WorldPerson(w.id(), w.relation(), w.given(), w.family(), w.usedFamily(), w.gender(), w.birthDate(),
+                    w.background(), w.parentIds(), w.partnerId(), w.atHome(), w.placeId(), w.phone(), w.label(),
+                    w.addressedAs(), w.addressesPersonaAs(), i, w.group(), w.workplaceId(), w.origin()));
+            contacts.add(contact(w.id(), i == 0 ? "Partner Example" : w.label(), number(i)));
+        }
+        World b = base().world();
+        return with(bare(), new World(b.self(), people, b.pets(), b.places(), b.choices(), b.habits()),
+                people(contacts, calls, List.of()));
     }
 
     /** A number of the base plan's country, unique per index. */
@@ -420,8 +443,8 @@ public final class RuleFixtures {
         CASES.put("N-FAMILY", () -> world(person("p1", Relation.SIBLING, given(Gender.FEMALE), "Other", Gender.FEMALE, "x")));
         CASES.put("N-LABEL", () -> world(person("p1", Relation.FRIEND, given(Gender.FEMALE), "Example", Gender.FEMALE, "Boss")));
         // examiner
-        CASES.put("N-DISTINCT", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND),
-                contact("c2", "Sam Example", number(2), Relation.COLLEAGUE)), List.of(), List.of()))));
+        CASES.put("N-DISTINCT", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1)),
+                contact("c2", "Sam Example", number(2))), List.of(), List.of()))));
         CASES.put("F-PRESUMES", () -> {
             Persona noCar = persona(b -> b.transport(Transport.BIKE));
             return planted(with(bare(noCar), new CalendarPlan(List.of(event("Tagged", ago(5, 0), false, Set.of(Fact.CAR))),
@@ -432,16 +455,16 @@ public final class RuleFixtures {
             Checks.packOf(base().persona()).senders(SenderKind.BANK).stream().limit(2).forEach(s -> threads.add(thread(s.name(), "x")));
             return planted(with(bare(), people(List.of(), List.of(), threads)));
         });
-        CASES.put("M-RAW", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)), List.of(),
+        CASES.put("M-RAW", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1))), List.of(),
                 List.of(thread(number(1), "[photo]"))))));
         CASES.put("G-CLOCK", () -> {
             List<Call> calls = new ArrayList<>();
             for (int i = 0; i < 10; i++) {
                 calls.add(RuleFixtures.call(number(1), NOW.minus(Duration.ofDays(i + 1)).minusSeconds(3_600L * i), 60, CallType.INCOMING));
             }
-            return planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)), calls, List.of())));
+            return planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1))), calls, List.of())));
         });
-        CASES.put("C-CALLS", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)),
+        CASES.put("C-CALLS", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1))),
                 outgoing(20, 45), List.of()))));
         CASES.put("E-STALE", () -> planted(with(bare(), new BrowserPlan(List.of(), List.of(cookie("nu.nl", "id", NOW.minus(Duration.ofDays(1)))),
                 List.of(), List.of()))));
@@ -458,27 +481,24 @@ public final class RuleFixtures {
         CASES.put("R-SMS-SENDER", () -> planted(with(bare(), people(List.of(), List.of(), List.of(thread("Mallory Example", "hello"))))));
         CASES.put("R-BIRTHDAY", () -> planted(with(bare(), new CalendarPlan(List.of(RuleFixtures.event("Nobody Known", Instant.parse("1980-03-14T00:00:00Z"),
                 true)), List.of(), List.of()))));
-        CASES.put("R-GROUP-MEMBER", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)),
+        CASES.put("R-GROUP-MEMBER", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1))),
                 List.of(), List.of(smsThread("a;b", null, List.of(sms(ago(3, 0), true, "hello", "c1")),
                         List.of("c1", "nobody")))))));
-        CASES.put("N-NUMBER", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", "+318001234", Relation.FRIEND)),
+        CASES.put("N-NUMBER", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", "+318001234")),
                 List.of(), List.of()))));
-        CASES.put("C-VOLUME", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)),
+        CASES.put("C-VOLUME", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1))),
                 outgoing(90, 3600), List.of()))));
+        CASES.put("M-RESERVED", () -> planted(with(bare(), new MailPlan(List.of(mail("news@example.com", "x", "x",
+                ago(3, 0), Origin.world("self"))), Optional.empty()))));
         // origin
-        CASES.put("G-ORIGIN", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)),
+        CASES.put("G-ORIGIN", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1))),
                 List.of(), List.of()))));
         CASES.put("C-CLOSENESS", () -> {
-            List<Contact> contacts = new ArrayList<>();
-            contacts.add(contact("c0", "Partner Example", number(0), Relation.PARTNER));
-            for (int i = 1; i <= 12; i++) {
-                contacts.add(contact("c" + i, "Person" + i + " Example", number(i), Relation.ACQUAINTANCE));
-            }
             List<Call> calls = new ArrayList<>();
             for (int i = 0; i < 20; i++) {
                 calls.add(RuleFixtures.call(number(12), ago(1 + i, i), 60, CallType.INCOMING));
             }
-            return planted(with(bare(), people(contacts, calls, List.of())));
+            return planted(partnerAndAcquaintances(calls));
         });
         CASES.put("T-AWAY", () -> planted(with(bare(), trip(), new CalendarPlan(List.of(RuleFixtures.event("Meeting", ago(20, 0), false)),
                 List.of(), List.of()))));
@@ -502,7 +522,7 @@ public final class RuleFixtures {
             return planted(with(bare(p), conversation("c1", Set.of(Fact.CAR), true, "hello")));
         });
         CASES.put("R-UNREWRITTEN", () -> planted(with(bare(), conversation("c1", Set.of(), false, "hello"))));
-        CASES.put("T-DAYPART", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)), List.of(),
+        CASES.put("T-DAYPART", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1))), List.of(),
                 List.of(smsThread(number(1), null, List.of(sms(Instant.parse("2026-11-20T07:30:00Z"), false, "see you " + LanguagePack.of("nl").text("daypart.EVENING.words"), null)),
                         List.of()))))));
         // a friend named as the persona's own child
@@ -514,16 +534,16 @@ public final class RuleFixtures {
             WorldPerson friend = person("p1", Relation.FRIEND, given(Gender.FEMALE), "Example", Gender.FEMALE, "x");
             return planted(with(bare(), new World(b.self(), List.of(friend), b.pets(), b.places(), b.choices(), b.habits()), asChild));
         });
-        CASES.put("R-FUTURE", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)),
+        CASES.put("R-FUTURE", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1))),
                 List.of(RuleFixtures.call(number(1), NOW.plus(Duration.ofDays(1)), 5, CallType.INCOMING)), List.of()))));
-        CASES.put("R-SLOT", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)), List.of(),
+        CASES.put("R-SLOT", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1))), List.of(),
                 List.of(thread(number(1), "see you at {PLACE_CAFE}"))))));
         CASES.put("R-REGISTER", () -> {
             ContentPlan b = bare();
             String street = firstWord(b.persona().language(), "register.STREET.words");
             StyleBook formal = new StyleBook(b.styles().persona().withRegister(Register.FORMAL),
                     Map.of("c1", b.styles().persona().withRegister(Register.FORMAL)), Map.of());
-            return planted(with(b, people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)), List.of(), List.of()), formal,
+            return planted(with(b, people(List.of(contact("c1", "Sam Example", number(1))), List.of(), List.of()), formal,
                     conversation("c1", Set.of(), true, "ok " + street)));
         });
         // population
@@ -535,7 +555,7 @@ public final class RuleFixtures {
         CASES.put("N-BURST", () -> planted(List.of(evenCalls(300))));
         CASES.put("N-CALLSHAPE", () -> planted(minuteCalls(5)));
         CASES.put("T-ASLEEP", () -> planted(with(bare(), chronicle(event("night", EventKind.SLEEP, ago(3, 0), ago(3, -8))),
-                people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)),
+                people(List.of(contact("c1", "Sam Example", number(1))),
                         List.of(RuleFixtures.call(number(1), ago(3, -4), 60, CallType.OUTGOING)), List.of()))));
         // King's Day 2026, a Monday
         CASES.put("T-DAY-KIND", () -> planted(with(bare(persona(b -> b.job(JobKind.OFFICE))), chronicle(event("work",
@@ -577,7 +597,7 @@ public final class RuleFixtures {
         List<Contact> saved = new ArrayList<>();
         List<Call> calls = new ArrayList<>();
         for (int i = 0; i < contacts; i++) {
-            saved.add(contact("c" + i, "Name " + i, number(i), Relation.FRIEND));
+            saved.add(contact("c" + i, "Name " + i, number(i)));
             if (i < used) {
                 calls.add(RuleFixtures.call(number(i), ago(2, i), 30, CallType.OUTGOING));
             }
@@ -676,8 +696,7 @@ public final class RuleFixtures {
     public static ContentPlan birthdays(int n) {
         List<Contact> contacts = new ArrayList<>();
         for (int i = 0; i < n; i++) {
-            contacts.add(new Contact("c" + i, "Person" + i + " Example", number(i), false, null, LocalDate.of(1990, 1 + i % 12, 1 + i % 28), null,
-                    PhotoKind.NONE, Relation.ACQUAINTANCE, 1990, Gender.FEMALE, null));
+            contacts.add(contact("c" + i, "Person" + i + " Example", number(i), LocalDate.of(1990, 1 + i % 12, 1 + i % 28)));
         }
         return with(bare(), people(contacts, List.of(), List.of()));
     }

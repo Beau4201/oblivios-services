@@ -39,7 +39,7 @@ public final class RollForward {
     public static RollForwardPlan plan(ContentSnapshot snapshot, Instant now, Seed fresh, List<FilledConversation> reserve) {
         Instant latest = snapshot.latestEvent();
         // a clock that moved back or an empty gap gives a gap of zero or less, hence no event
-        if (snapshot.contacts().isEmpty()) {
+        if (callable(snapshot).isEmpty()) {
             return new RollForwardPlan(List.of());
         }
         RandomGenerator r = Draws.of(fresh).stream("rollforward");
@@ -106,12 +106,17 @@ public final class RollForward {
         return at;
     }
 
-    /** Favourites are chosen about four times as often as the others. */
+    /** The contacts a call can be with: a contact saved without a number gets none. */
+    private static List<Contact> callable(ContentSnapshot snapshot) {
+        return snapshot.contacts().stream().filter(c -> !c.numbers().isEmpty()).toList();
+    }
+
+    /** Starred contacts are chosen about four times as often as the others. */
     private static Contact contact(ContentSnapshot snapshot, RandomGenerator r) {
-        List<Contact> contacts = snapshot.contacts();
+        List<Contact> contacts = callable(snapshot);
         for (int attempt = 0; attempt < 8; attempt++) {
             Contact c = contacts.get(r.nextInt(contacts.size()));
-            if (c.favourite() || r.nextInt(4) == 0) {
+            if (c.starred() || r.nextInt(4) == 0) {
                 return c;
             }
         }

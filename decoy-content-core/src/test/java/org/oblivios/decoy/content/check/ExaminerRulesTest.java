@@ -34,7 +34,9 @@ import org.oblivios.decoy.content.surface.Call;
 import org.oblivios.decoy.content.surface.CallType;
 import org.oblivios.decoy.content.surface.Contact;
 import org.oblivios.decoy.content.surface.Cookie;
+import org.oblivios.decoy.content.surface.MailPlan;
 import org.oblivios.decoy.content.surface.MediaPlan;
+import java.util.Optional;
 import org.oblivios.decoy.content.surface.NetworkPlan;
 import org.oblivios.decoy.content.surface.People;
 import org.oblivios.decoy.content.surface.Relation;
@@ -50,7 +52,7 @@ class ExaminerRulesTest {
     }
 
     private static List<Contact> one() {
-        return List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND));
+        return List.of(contact("c1", "Sam Example", number(1)));
     }
 
     /** Two camera photos in Utrecht and Rotterdam, about 48 km apart, {@code minutes} apart. */
@@ -84,14 +86,14 @@ class ExaminerRulesTest {
 
     @Test
     void sameLabelTwiceIsReported() {
-        ContentPlan twice = with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND),
-                contact("c2", "Sam Example", number(2), Relation.COLLEAGUE)), List.of(), List.of()));
+        ContentPlan twice = with(bare(), people(List.of(contact("c1", "Sam Example", number(1)),
+                contact("c2", "Sam Example", number(2))), List.of(), List.of()));
         assertEquals(1, count(twice, "N-DISTINCT"));
-        ContentPlan alone = with(bare(), people(List.of(contact("c1", "Sam", number(1), Relation.FRIEND),
-                contact("c2", "Sam Example", number(2), Relation.COLLEAGUE)), List.of(), List.of()));
+        ContentPlan alone = with(bare(), people(List.of(contact("c1", "Sam", number(1)),
+                contact("c2", "Sam Example", number(2))), List.of(), List.of()));
         assertEquals(1, count(alone, "N-DISTINCT"), "a given name alone beside another label of that name");
-        ContentPlan distinct = with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND),
-                contact("c2", "Sam Other", number(2), Relation.COLLEAGUE)), List.of(), List.of()));
+        ContentPlan distinct = with(bare(), people(List.of(contact("c1", "Sam Example", number(1)),
+                contact("c2", "Sam Other", number(2))), List.of(), List.of()));
         assertEquals(0, count(distinct, "N-DISTINCT"));
     }
 
@@ -187,9 +189,9 @@ class ExaminerRulesTest {
     @Test
     void voicemailWithoutMissedCallIsReported() {
         Instant at = ago(6, 0);
-        People alone = new People(bare().people().ownNumber(), one(), List.of(), List.of(), List.of(RuleFixtures.voicemail(number(1), at, 20)), List.of());
+        People alone = new People(one(), List.of(), List.of(), List.of(RuleFixtures.voicemail(number(1), at, 20)), List.of());
         assertEquals(1, count(with(bare(), alone), "C-CALLS"));
-        People missed = new People(bare().people().ownNumber(), one(), List.of(RuleFixtures.call(number(1), at.minusSeconds(90), 0, CallType.MISSED)),
+        People missed = new People(one(), List.of(RuleFixtures.call(number(1), at.minusSeconds(90), 0, CallType.MISSED)),
                 List.of(), List.of(RuleFixtures.voicemail(number(1), at, 20)), List.of());
         assertEquals(0, count(with(bare(), missed), "C-CALLS"));
     }
@@ -211,6 +213,18 @@ class ExaminerRulesTest {
     }
 
     @Test
+    void reservedDomainIsReported() {
+        BrowserPlan browser = new BrowserPlan(List.of(RuleFixtures.visit("shop.test", "https://shop.test/x", ago(3, 0)),
+                RuleFixtures.visit("mytest.nl", "https://mytest.nl/example.company", ago(3, 1))),
+                List.of(RuleFixtures.cookie("www.example.org", "id", NOW.plus(Duration.ofDays(30)))), List.of(), List.of());
+        var self = org.oblivios.decoy.content.origin.Origin.world("self");
+        MailPlan mail = new MailPlan(List.of(RuleFixtures.mail("news@example.com", "x", "x", ago(3, 2), self),
+                RuleFixtures.mail("Shop", "x", "see http://a.invalid/b.", ago(3, 3), self)), Optional.empty());
+        // the visit, the cookie, the sender and the address in the text; a name that only holds such a word is none
+        assertEquals(4, count(with(bare(), browser, mail), "M-RESERVED"));
+    }
+
+    @Test
     void expiredCookieIsReported() {
         assertEquals(1, count(with(bare(), new BrowserPlan(List.of(), List.of(RuleFixtures.cookie("nu.nl", "id", NOW.minusSeconds(60))),
                 List.of(), List.of())), "E-STALE"));
@@ -218,37 +232,30 @@ class ExaminerRulesTest {
                 List.of(), List.of())), "E-STALE"));
     }
 
-    /** The N-NUMBER reports of the bare plan with these contacts and the SIM's number as its own. */
-    private static List<String> numberReports(String own, String contactNumber) {
-        People people = new People(own, List.of(contact("c1", "Sam Example", contactNumber, Relation.FRIEND)), List.of(),
-                List.of(), List.of(), List.of());
+    /** The N-NUMBER reports of the bare plan with this contact. */
+    private static List<String> numberReports(String contactNumber) {
+        People people = people(List.of(contact("c1", "Sam Example", contactNumber)), List.of(), List.of());
         return planted(with(bare(), people)).only("N-NUMBER").stream().map(Violation::detail).toList();
     }
 
     @Test
     void invalidNumberIsReported() {
-        String sim = bare().simNumber();
-        assertEquals(List.of(), numberReports(sim, number(1)));
-        assertEquals(1, numberReports(sim, "+3199123").size());
+        assertEquals(List.of(), numberReports(number(1)));
+        assertEquals(1, numberReports("+3199123").size());
     }
 
     @Test
     void tollFreeNumberIsReported() {
-        assertEquals(1, numberReports(bare().simNumber(), "+318001234").size());
+        assertEquals(1, numberReports("+318001234").size());
     }
 
     @Test
     void everyViewOfANumberIsRead() {
-        People people = new People(bare().simNumber(), List.of(),
+        People people = new People(List.of(),
                 List.of(RuleFixtures.call("+3199001", ago(3, 0), 5, CallType.INCOMING)),
                 List.of(thread("+3199002", "x"), thread("Bank", "x"), thread(number(1) + ";+3199003", "x")),
                 List.of(RuleFixtures.voicemail("+3199004", ago(4, 0), 20)), List.of());
         assertEquals(4, count(with(bare(), people), "N-NUMBER"));
-    }
-
-    @Test
-    void inventedOwnNumberIsReported() {
-        assertEquals(1, numberReports(number(7), number(1)).size());
     }
 
     @Test
@@ -274,7 +281,7 @@ class ExaminerRulesTest {
         for (int i = 0; i < 20; i++) {
             texts.add(RuleFixtures.sms(ago(3 + i, 0), true, "x", null));
         }
-        People people = new People(bare().simNumber(), List.of(), List.of(),
+        People people = new People(List.of(), List.of(),
                 List.of(RuleFixtures.smsThread(name, SenderKind.PARCEL, texts, List.of())), List.of(), List.of());
         assertEquals(1, count(with(bare(), people), "G-TIDY"));
         String site = name.toLowerCase(Locale.ROOT).replace(" ", "") + ".nl";

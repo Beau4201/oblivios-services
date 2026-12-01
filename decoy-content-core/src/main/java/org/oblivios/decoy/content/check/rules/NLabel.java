@@ -30,7 +30,7 @@ public final class NLabel implements OriginRule {
 
     @Override
     public void check(PhoneViews v, PlanStory story, List<Violation> out) {
-        List<WorldPerson> saved = story.world().people().stream().filter(w -> w.phone() != null).toList();
+        List<WorldPerson> saved = story.world().people().stream().filter(w -> !w.label().isEmpty()).toList();
         Map<String, Integer> givens = new HashMap<>();
         saved.forEach(w -> givens.merge(first(w.given()), 1, Integer::sum));
         Set<String> labels = new HashSet<>();
@@ -46,9 +46,9 @@ public final class NLabel implements OriginRule {
             }
         }
         for (Contact c : v.people().contacts()) {
-            WorldPerson w = byId.get(c.id());
-            if (w != null && !w.label().equals(c.name())) {
-                out.add(new Violation(id(), "the contact '" + c.name() + "' is saved as '" + w.label() + "' in the world"));
+            WorldPerson w = byId.get(c.origin().id());
+            if (w != null && !w.label().equals(c.label())) {
+                out.add(new Violation(id(), "the contact '" + c.label() + "' is saved as '" + w.label() + "' in the world"));
             }
         }
     }

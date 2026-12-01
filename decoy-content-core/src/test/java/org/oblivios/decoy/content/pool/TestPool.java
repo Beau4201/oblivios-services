@@ -139,12 +139,6 @@ public final class TestPool {
         return out;
     }
 
-    /** The side that fits a contact exactly. */
-    public static PoolSide sideFor(char letter, Contact c, StyleVector v, int year) {
-        int age = year - c.birthYear();
-        return new PoolSide(letter, c.relation(), new AgeBand(age, age), c.gender(), v.register());
-    }
-
     /** Side A that fits the persona exactly, writing in the given register. */
     public static PoolSide personaSide(Persona p, Register register) {
         return new PoolSide('A', null, new AgeBand(p.age(), p.age()), p.gender(), register);

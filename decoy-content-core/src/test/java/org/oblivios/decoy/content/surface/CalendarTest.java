@@ -198,13 +198,13 @@ class CalendarTest {
                     continue;
                 }
                 List<CalEvent> found = s.plan().events().stream().filter(e -> e.yearly() && e.origin().equals(Origin.world(c.id()))).toList();
-                assertEquals(1, found.size(), "one rule for the birthday of " + c.name());
+                assertEquals(1, found.size(), "one rule for the birthday of " + c.label());
                 CalEvent e = found.get(0);
                 assertTrue(e.allDay());
                 assertEquals("FREQ=YEARLY", e.recurrence());
                 assertEquals(c.birthday().atStartOfDay(ZoneOffset.UTC).toInstant(), e.start());
                 assertEquals(e.start().plus(Duration.ofDays(1)), e.end());
-                assertTrue(e.title().contains(c.name()), e.title());
+                assertTrue(e.title().contains(c.label()), e.title());
                 birthdays++;
             }
             assertEquals(s.people().contacts().stream().filter(c -> c.birthday() != null).count(),

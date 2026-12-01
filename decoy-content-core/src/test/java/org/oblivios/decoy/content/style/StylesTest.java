@@ -23,23 +23,26 @@ import org.oblivios.decoy.content.country.Packs;
 import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.persona.PersonaProfile;
 import org.oblivios.decoy.content.story.MonthCount;
-import org.oblivios.decoy.content.story.Timeline;
 import org.oblivios.decoy.content.story.VolumeCounts;
+import org.oblivios.decoy.content.world.World;
+import org.oblivios.decoy.content.world.WorldPerson;
 import org.oblivios.decoy.content.story.VolumeModel;
 import org.oblivios.decoy.content.style.StyleVector.Caps;
 import org.oblivios.decoy.content.style.StyleVector.Length;
 import org.oblivios.decoy.content.style.StyleVector.Punctuation;
 import org.oblivios.decoy.content.style.StyleVector.Register;
-import org.oblivios.decoy.content.surface.Contact;
-import org.oblivios.decoy.content.surface.People;
-import org.oblivios.decoy.content.surface.PeopleSurface;
 import org.oblivios.decoy.content.surface.Relation;
 
 class StylesTest {
     private static final Instant NOW = Instant.parse("2026-11-25T12:00:00Z");
     private static final int YEAR = 2026;
 
-    private record Setup(Persona persona, People people, StyleBook book) {}
+    private record Setup(Persona persona, World world, StyleBook book) {}
+
+    /** The people the persona can write with: the ones with a phone. */
+    private static List<WorldPerson> persons(Setup s) {
+        return s.world().people().stream().filter(w -> w.phone() != null).toList();
+    }
 
     private static Setup setup(long n, UnaryOperator<PersonaProfile.Builder> f) {
         PersonaInputs in = new PersonaInputs("Sam", "Example", "Utrecht", "NL", ZoneId.of("Europe/Amsterdam"), Locale.forLanguageTag("nl-NL"));
@@ -52,9 +55,7 @@ class StylesTest {
         org.oblivios.decoy.content.TestSetup.Told told = org.oblivios.decoy.content.TestSetup.tell(p,
                 VolumeModel.fromCounts(new VolumeCounts(months), org.oblivios.decoy.content.Draws.of(Seed.of(n, 2))), nl, NOW, org.oblivios.decoy.content.Draws.of(Seed.of(n, 3)),
                 org.oblivios.decoy.content.Draws.of(Seed.of(n, 4)));
-        Timeline t = told.timeline();
-        People people = told.people();
-        return new Setup(p, people, Styles.book(p, people, org.oblivios.decoy.content.Draws.of(Seed.of(n, 5))));
+        return new Setup(p, told.world(), Styles.book(p, told.world(), org.oblivios.decoy.content.Draws.of(Seed.of(n, 5))));
     }
 
     private static StyleVector style(Register r) {
@@ -84,7 +85,7 @@ class StylesTest {
 
     /** The register the persona writes in to the first contact of the relation. */
     private static Register towards(Setup s, Relation r) {
-        Contact c = s.people().contacts().stream().filter(x -> x.relation() == r).findFirst()
+        WorldPerson c = persons(s).stream().filter(x -> x.relation() == r).findFirst()
                 .orElseThrow(() -> new AssertionError("the setup has no contact that is a " + r));
         return s.book().personaTowards().get(c.id()).register();
     }
@@ -93,7 +94,7 @@ class StylesTest {
     void streetRegisterNeverTowardsAParent() {
         Setup s = setup(3, b -> b.style(style(Register.STREET)));
         boolean seen = false;
-        for (Contact c : s.people().contacts()) {
+        for (WorldPerson c : persons(s)) {
             if (List.of(Relation.PARENT, Relation.STEP_PARENT, Relation.GRANDPARENT, Relation.IN_LAW, Relation.COLLEAGUE,
                     Relation.MANAGER, Relation.TEACHER, Relation.LANDLORD).contains(c.relation())) {
                 assertNotEquals(Register.STREET, s.book().personaTowards().get(c.id()).register(), c.relation().name());
@@ -108,7 +109,7 @@ class StylesTest {
     void friendsStayWithinOneRegisterStepOfThePersona() {
         for (long n = 0; n < 10; n++) {
             Setup s = setup(n, b -> b.style(style(Register.CASUAL)));
-            for (Contact c : s.people().contacts()) {
+            for (WorldPerson c : persons(s)) {
                 if (c.relation() == Relation.FRIEND || c.relation() == Relation.BEST_FRIEND || c.relation() == Relation.OLD_FRIEND) {
                     int d = s.book().contacts().get(c.id()).register().ordinal() - Register.CASUAL.ordinal();
                     assertTrue(Math.abs(d) <= 1, "friend register " + s.book().contacts().get(c.id()).register());
@@ -130,7 +131,7 @@ class StylesTest {
         boolean seen = false;
         for (long n = 0; n < 10; n++) {
             Setup s = setup(n, b -> b.birthYear(YEAR - 30).job(PersonaProfile.JobKind.OFFICE));
-            for (Contact c : s.people().contacts()) {
+            for (WorldPerson c : persons(s)) {
                 if (c.relation() == Relation.COLLEAGUE) {
                     Register r = s.book().contacts().get(c.id()).register();
                     assertTrue(r == Register.NEUTRAL || r == Register.FORMAL, r.name());
@@ -146,8 +147,8 @@ class StylesTest {
         boolean seen = false;
         for (long n = 0; n < 5; n++) {
             Setup s = setup(n, b -> b);
-            for (Contact c : s.people().contacts()) {
-                if (YEAR - c.birthYear() >= 55) {
+            for (WorldPerson c : persons(s)) {
+                if (YEAR - c.birthDate().getYear() >= 55) {
                     StyleVector v = s.book().contacts().get(c.id());
                     assertEquals(Caps.STANDARD, v.caps());
                     assertEquals(Punctuation.FULL, v.punctuation());
@@ -162,7 +163,7 @@ class StylesTest {
     void eachPersonHasOneStyle() {
         Setup s = setup(6, b -> b);
         Set<String> ids = new HashSet<>();
-        s.people().contacts().forEach(c -> ids.add(c.id()));
+        persons(s).forEach(c -> ids.add(c.id()));
         assertEquals(ids, s.book().contacts().keySet(), "a contact has no style of its own, or a style has no contact");
         assertEquals(ids, s.book().personaTowards().keySet(), "the persona has no one style towards each contact");
     }
@@ -170,7 +171,7 @@ class StylesTest {
     @Test
     void aPairSharesItsEmoji() {
         Setup s = setup(4, b -> b);
-        for (Contact c : s.people().contacts()) {
+        for (WorldPerson c : persons(s)) {
             double expected = (s.book().persona().emojiRate() + s.book().contacts().get(c.id()).emojiRate()) / 2;
             assertEquals(expected, s.book().personaTowards().get(c.id()).emojiRate(), 1e-9, c.id());
         }

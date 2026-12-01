@@ -2,6 +2,7 @@
 package org.oblivios.decoy.content.check.rules;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -18,7 +19,8 @@ import org.oblivios.decoy.content.surface.Contact;
 /**
  * {@code N-DISTINCT}: two contacts saved under one label, or a label that is a given name alone beside another label
  * that starts with that given name ('Sam' beside 'Sam Example'): an owner tells two people apart when saving them.
- * Labels are compared ignoring case and the spaces around them.
+ * Labels are compared ignoring case and the spaces around them. Contacts that share a number are one person saved
+ * twice and are not reported.
  */
 public final class NDistinct implements ExaminerRule {
     @Override
@@ -28,14 +30,14 @@ public final class NDistinct implements ExaminerRule {
 
     @Override
     public void check(PhoneViews v, Persona persona, CountryPack pack, Instant now, List<Violation> out) {
-        Map<String, Integer> labels = new LinkedHashMap<>();
+        Map<String, List<Contact>> labels = new LinkedHashMap<>();
         for (Contact c : v.people().contacts()) {
-            labels.merge(c.name().trim().toLowerCase(Locale.ROOT), 1, Integer::sum);
+            labels.computeIfAbsent(c.label().trim().toLowerCase(Locale.ROOT), k -> new ArrayList<>()).add(c);
         }
         Map<String, Set<String>> byFirst = new LinkedHashMap<>();
-        labels.forEach((label, n) -> {
-            if (n > 1) {
-                out.add(new Violation(id(), n + " contacts are saved as '" + label + "'"));
+        labels.forEach((label, same) -> {
+            if (same.size() > 1 && !oneNumber(same)) {
+                out.add(new Violation(id(), same.size() + " contacts are saved as '" + label + "'"));
             }
             byFirst.computeIfAbsent(label.split("\\s+")[0], k -> new LinkedHashSet<>()).add(label);
         });
@@ -44,5 +46,11 @@ public final class NDistinct implements ExaminerRule {
                 out.add(new Violation(id(), "a contact is saved as '" + first + "' alone beside " + set.size() + " labels of that name"));
             }
         });
+    }
+
+    /** Whether all of these hold one number: then they are one person saved twice, not two. */
+    private static boolean oneNumber(List<Contact> same) {
+        return same.get(0).numbers().stream().anyMatch(n -> same.stream()
+                .allMatch(c -> c.numbers().stream().anyMatch(m -> m.e164().equals(n.e164()))));
     }
 }

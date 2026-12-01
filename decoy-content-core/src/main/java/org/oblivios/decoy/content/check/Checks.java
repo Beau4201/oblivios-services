@@ -30,6 +30,7 @@ import org.oblivios.decoy.content.check.rules.GTidy;
 import org.oblivios.decoy.content.check.rules.SCause;
 import org.oblivios.decoy.content.check.rules.HHardware;
 import org.oblivios.decoy.content.check.rules.MRaw;
+import org.oblivios.decoy.content.check.rules.MReserved;
 import org.oblivios.decoy.content.check.rules.NBackground;
 import org.oblivios.decoy.content.check.rules.NCohort;
 import org.oblivios.decoy.content.check.rules.NFamily;
@@ -71,7 +72,8 @@ import org.oblivios.decoy.content.plan.ContentPlan;
 public final class Checks {
     private static final List<ExaminerRule> EXAMINER = List.of(new NDistinct(), new FPresumes(), new SOne(), new MRaw(), new GClock(),
             new CCalls(), new EStale(), new HHardware(), new RSmsSender(), new RBirthday(), new RGroupMember(),
-            new NNumber(), new TOnePlace(), new GTidy(), new CVolume(), new BAddress(), new GPlatform(), new VVersion(), new TDayPart());
+            new NNumber(), new TOnePlace(), new GTidy(), new CVolume(), new BAddress(), new GPlatform(), new VVersion(), new TDayPart(),
+            new MReserved());
     private static final List<OriginRule> ORIGIN = List.of(new GOrigin(), new CCloseness(), new TAway(), new TAsleep(), new TDayKind(),
             new SPhysical(), new SCause(), new OPresumes(), new TUsage(),
             new RPhotoPlace(), new RCallContact(), new RWifiPlace(), new RMailAge(), new RRequires(), new RUnrewritten(), new RFuture(),

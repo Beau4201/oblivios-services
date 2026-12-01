@@ -54,7 +54,7 @@ public final class GSignature implements PopulationRule {
             v.mail().messages().forEach(m -> add(out, m));
             return out;
         });
-        kinds.put("prefixes", (v, p) -> one(new TreeSet<>(v.people().contacts().stream().map(Contact::number)
+        kinds.put("prefixes", (v, p) -> one(new TreeSet<>(v.people().savedNumbers().stream()
                 .filter(n -> n != null && n.length() >= PREFIX).map(n -> n.substring(0, PREFIX)).toList())));
         // not yet a kind: contact labels (names of the read lists, each as common as its name) and saved network names (venues
         // of the persona's city); a threshold for either needs the frequency of a value in its source, which is not derived yet

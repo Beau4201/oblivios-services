@@ -85,7 +85,7 @@ class DeviceTest {
         SmsThread thread = new SmsThread("+31600000000", null, List.of(
                 new SmsMessage(at, at, false, own, true, null, SmsMessage.MessageStatus.SENT, null, o),
                 new SmsMessage(at, at, true, theirs, true, null, SmsMessage.MessageStatus.RECEIVED, null, o)), List.of(), o);
-        return new People(s.people().ownNumber(), s.people().contacts(), s.people().calls(), List.of(thread),
+        return new People(s.people().contacts(), s.people().calls(), List.of(thread),
                 s.people().voicemails(), s.people().blocked());
     }
 
@@ -122,7 +122,7 @@ class DeviceTest {
     @Test
     void learnedWordsComeFromTheMessages() {
         Setup s = setup(1);
-        String contact = s.people().contacts().get(0).name().split("\\s+")[0];
+        String contact = s.people().contacts().get(0).label().split("\\s+")[0];
         String own = "hoi " + contact + " ff ff ff de de de de morgen morgen morgen Zonderling ik ben er";
         String theirs = "Ontbijtkoek Ontbijtkoek Ontbijtkoek zzz zzz zzz";
         People talking = talking(s, own, theirs);

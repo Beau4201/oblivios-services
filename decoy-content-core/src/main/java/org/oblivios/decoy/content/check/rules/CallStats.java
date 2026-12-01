@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -19,8 +18,7 @@ final class CallStats {
 
     /** The calls with each contact, the most called first. */
     static int[] perContact(PhoneViews v) {
-        Set<String> saved = new HashSet<>();
-        v.people().contacts().forEach(c -> saved.add(c.number()));
+        Set<String> saved = v.people().savedNumbers();
         Map<String, Integer> counts = new HashMap<>();
         for (Call c : v.people().calls()) {
             if (saved.contains(c.number())) {

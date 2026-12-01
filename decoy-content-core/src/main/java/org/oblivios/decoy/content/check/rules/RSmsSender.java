@@ -22,7 +22,7 @@ public final class RSmsSender implements ExaminerRule {
     @Override
     public void check(PhoneViews v, Persona persona, CountryPack pack, Instant now, List<Violation> out) {
         Set<String> known = new HashSet<>();
-        v.people().contacts().forEach(c -> known.add(c.number()));
+        known.addAll(v.people().savedNumbers());
         for (SenderKind kind : SenderKind.values()) {
             pack.senders(kind).forEach(s -> {
                 known.add(s.name());

@@ -22,7 +22,7 @@ class TracesTest {
     private static Habits habits(Habits h, boolean yes, double share, double offPhone) {
         Tidiness t = h.tidiness();
         return new Habits(h.labels(), h.savesInternational(), share, share, yes, yes, h.callBackShare(), h.unreadShare(),
-                h.dnd(), h.fontScale(), h.renamesDevice(), h.contactGroups(), h.favourites(), h.notes(), h.rhythm(),
+                h.dnd(), h.fontScale(), h.renamesDevice(), h.contactGroups(), h.favourites(), h.duplicateContact(), h.contactRingtone(), h.notes(), h.rhythm(),
                 h.rankExponent(), h.activity(),
                 new Tidiness(t.unusedContacts(), t.unexplainedMessages(), t.fullTraceEvents(), offPhone), h.origin());
     }

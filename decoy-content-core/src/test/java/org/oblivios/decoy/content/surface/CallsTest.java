@@ -44,7 +44,7 @@ class CallsTest {
     }
 
     private static Set<String> contactNumbers(ContentPlan p) {
-        return p.people().contacts().stream().map(Contact::number).collect(Collectors.toSet());
+        return p.people().savedNumbers();
     }
 
     private static Event cause(ContentPlan p, Origin o) {
@@ -110,7 +110,7 @@ class CallsTest {
         Habits h = w.habits();
         Habits next = new Habits(h.labels(), h.savesInternational(), h.calendarShare(), h.photoShare(), h.screenshots(),
                 h.paymentTexts(), callBackShare, h.unreadShare(), h.dnd(), h.fontScale(), h.renamesDevice(),
-                h.contactGroups(), h.favourites(), h.notes(), h.rhythm(), h.rankExponent(), h.activity(), h.tidiness(),
+                h.contactGroups(), h.favourites(), h.duplicateContact(), h.contactRingtone(), h.notes(), h.rhythm(), h.rankExponent(), h.activity(), h.tidiness(),
                 h.origin());
         World with = new World(w.self(), w.people(), w.pets(), w.places(), w.choices(), next);
         return CallLog.of(with, p.chronicle(), PhoneNumbers.of("NL"), Draws.of(Seed.of(1, 2)));

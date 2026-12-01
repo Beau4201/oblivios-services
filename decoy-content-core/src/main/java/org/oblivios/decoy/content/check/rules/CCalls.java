@@ -3,7 +3,6 @@ package org.oblivios.decoy.content.check.rules;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.oblivios.decoy.content.Persona;
@@ -36,8 +35,7 @@ public final class CCalls implements ExaminerRule {
         if (outgoing.size() >= MIN_OUTGOING && outgoing.stream().noneMatch(c -> c.durationSeconds() == 0)) {
             out.add(new Violation(id(), outgoing.size() + " outgoing calls and every one was answered"));
         }
-        Set<String> saved = new HashSet<>();
-        v.people().contacts().forEach(c -> saved.add(c.number()));
+        Set<String> saved = v.people().savedNumbers();
         List<Call> missedFromContacts = v.people().calls().stream()
                 .filter(c -> c.type() == CallType.MISSED && saved.contains(c.number())).toList();
         if (missedFromContacts.size() >= MIN_MISSED && missedFromContacts.stream().noneMatch(m -> outgoing.stream()

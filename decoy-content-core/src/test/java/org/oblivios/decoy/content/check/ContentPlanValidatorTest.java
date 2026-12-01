@@ -137,7 +137,7 @@ class ContentPlanValidatorTest {
     }
 
     private static People withPeople(People p, List<Call> calls, List<SmsThread> threads) {
-        return new People(p.ownNumber(), p.contacts(), calls != null ? calls : p.calls(), threads != null ? threads : p.threads(), p.voicemails(), p.blocked());
+        return new People(p.contacts(), calls != null ? calls : p.calls(), threads != null ? threads : p.threads(), p.voicemails(), p.blocked());
     }
 
     private static void assertOnly(String rule, ContentPlan planted) {
@@ -197,7 +197,7 @@ class ContentPlanValidatorTest {
         Contact c = p.people().contacts().stream().filter(x -> x.birthday() != null).findFirst().orElseThrow();
         List<CalEvent> events = new ArrayList<>();
         for (CalEvent e : p.calendar().events()) {
-            boolean mine = e.yearly() && e.title().contains(c.name()) && e.start().equals(c.birthday().atStartOfDay(java.time.ZoneOffset.UTC).toInstant());
+            boolean mine = e.yearly() && e.title().contains(c.label()) && e.start().equals(c.birthday().atStartOfDay(java.time.ZoneOffset.UTC).toInstant());
             events.add(mine ? RuleFixtures.event(e.title(), move.apply(c.birthday()).atStartOfDay(java.time.ZoneOffset.UTC).toInstant(), true) : e);
         }
         assertOnly("R-BIRTHDAY", with(p, null, new CalendarPlan(events, p.calendar().alarms(), p.calendar().notes()), null, null, null));
@@ -295,17 +295,17 @@ class ContentPlanValidatorTest {
         ContentPlan p = plan(6);
         Instant late = NOW.plus(Duration.ofDays(1));
         People pe = p.people();
-        String number = pe.contacts().get(0).number();
+        String number = pe.contacts().get(0).numbers().get(0).e164();
         Map<String, ContentPlan> planted = new java.util.LinkedHashMap<>();
-        planted.put("call", swap(p, new People(pe.ownNumber(), pe.contacts(), plus(pe.calls(), RuleFixtures.call(number, late, 5, CallType.INCOMING)), pe.threads(), pe.voicemails(), pe.blocked())));
-        planted.put("sms", swap(p, new People(pe.ownNumber(), pe.contacts(), pe.calls(),
+        planted.put("call", swap(p, new People(pe.contacts(), plus(pe.calls(), RuleFixtures.call(number, late, 5, CallType.INCOMING)), pe.threads(), pe.voicemails(), pe.blocked())));
+        planted.put("sms", swap(p, new People(pe.contacts(), pe.calls(),
                 plus(pe.threads(), RuleFixtures.smsThread(number, null, List.of(RuleFixtures.sms(late, true, "hi", null)), List.of())), pe.voicemails(), pe.blocked())));
-        planted.put("voicemail", swap(p, new People(pe.ownNumber(), pe.contacts(), pe.calls(), pe.threads(), plus(pe.voicemails(), RuleFixtures.voicemail(number, late, 5)), pe.blocked())));
+        planted.put("voicemail", swap(p, new People(pe.contacts(), pe.calls(), pe.threads(), plus(pe.voicemails(), RuleFixtures.voicemail(number, late, 5)), pe.blocked())));
         Contact c0 = pe.contacts().get(0);
         List<Contact> contacts = new ArrayList<>(pe.contacts());
-        contacts.set(0, new Contact(c0.id(), c0.name(), c0.number(), c0.favourite(), c0.group(), c0.birthday(), late, c0.photo(),
-                c0.relation(), c0.birthYear(), c0.gender(), c0.origin()));
-        planted.put("last contact", swap(p, new People(pe.ownNumber(), contacts, pe.calls(), pe.threads(), pe.voicemails(), pe.blocked())));
+        contacts.set(0, new Contact(c0.id(), c0.label(), c0.numbers(), c0.emails(), c0.company(), c0.title(), c0.note(), c0.starred(),
+                c0.group(), c0.birthday(), c0.ringtone(), c0.created(), late, c0.origin()));
+        planted.put("changed contact", swap(p, new People(contacts, pe.calls(), pe.threads(), pe.voicemails(), pe.blocked())));
         planted.put("note", swap(p, new CalendarPlan(p.calendar().events(), p.calendar().alarms(), plus(p.calendar().notes(), RuleFixtures.note("x", late, false)))));
         planted.put("trip", swap(p, new TravelPlan(plus(p.travel().trips(), new Trip("tx", List.of(p.world().places().get(0)),
                 TravelMode.CAR, late, late.plus(Duration.ofDays(1)), p.chronicle().zone(), Origin.answer("TRIPS"))))));
@@ -423,7 +423,7 @@ class ContentPlanValidatorTest {
         ContentPlan p = plan(WITH_CONVERSATIONS);
         FilledConversation c = p.conversations().stream().filter(x -> x.group() == null).findFirst().orElseThrow();
         int at = p.conversations().indexOf(c);
-        Relation relation = p.people().contacts().stream().filter(x -> x.id().equals(c.contactIds().get(0))).findFirst().orElseThrow().relation();
+        Relation relation = p.world().person(c.contactIds().get(0)).orElseThrow().relation();
         String word = LanguagePack.of(p.persona().language()).list("register.STREET.words").get(0);
         List<FilledConversation> street = replaced(p.conversations(), at, said(c, false, "Ok " + word.toUpperCase(Locale.ROOT) + "!"));
         for (Register formal : List.of(Register.FORMAL, Register.NEUTRAL)) {
@@ -440,7 +440,7 @@ class ContentPlanValidatorTest {
     private static StyleBook towards(ContentPlan p, Relation relation, Register register) {
         Map<String, StyleVector> towards = new HashMap<>();
         p.styles().personaTowards().forEach((id, style) -> towards.put(id, style.withRegister(Register.STREET)));
-        p.people().contacts().stream().filter(c -> c.relation() == relation)
+        p.world().people().stream().filter(c -> c.phone() != null && c.relation() == relation)
                 .forEach(c -> towards.put(c.id(), p.styles().persona().withRegister(register)));
         return new StyleBook(p.styles().persona().withRegister(Register.STREET), towards, p.styles().contacts());
     }
@@ -525,8 +525,7 @@ class ContentPlanValidatorTest {
             longTexts.forEach(x -> sentences.merge(x, 1, Integer::sum));
             sentencesOfPlan.add(longTexts);
             Set<String> nums = new HashSet<>();
-            p.people().contacts().forEach(c -> nums.add(c.number()));
-            nums.add(p.people().ownNumber());
+            nums.addAll(p.people().savedNumbers());
             // saved-image names are what a browser writes, the same on every phone by nature; the rest is generated
             Set<String> names = p.media().items().stream()
                     .filter(i -> i.kind() != MediaKind.SAVED && !(i.kind() == MediaKind.COPY && i.sourceId().startsWith("saved:")))

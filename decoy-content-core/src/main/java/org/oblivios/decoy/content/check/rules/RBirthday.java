@@ -23,7 +23,7 @@ public final class RBirthday implements ExaminerRule {
     public void check(PhoneViews v, Persona persona, CountryPack pack, Instant now, List<Violation> out) {
         for (Contact c : v.people().contacts()) {
             if (c.birthday() != null && v.calendar().events().stream().noneMatch(e -> birthdayOf(e, c))) {
-                out.add(new Violation(id(), "contact " + c.name() + " has a birthday and no yearly event"));
+                out.add(new Violation(id(), "contact " + c.label() + " has a birthday and no yearly event"));
             }
         }
         for (CalEvent e : v.calendar().events()) {
@@ -34,7 +34,7 @@ public final class RBirthday implements ExaminerRule {
     }
 
     private static boolean birthdayOf(CalEvent e, Contact c) {
-        return e.yearly() && c.birthday() != null && e.title().contains(c.name())
+        return e.yearly() && c.birthday() != null && e.title().contains(c.label())
                 && e.start().atZone(ZoneOffset.UTC).getMonth() == c.birthday().getMonth()
                 && e.start().atZone(ZoneOffset.UTC).getDayOfMonth() == c.birthday().getDayOfMonth();
     }

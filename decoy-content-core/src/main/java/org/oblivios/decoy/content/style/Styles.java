@@ -13,9 +13,9 @@ import org.oblivios.decoy.content.style.StyleVector.Caps;
 import org.oblivios.decoy.content.style.StyleVector.Length;
 import org.oblivios.decoy.content.style.StyleVector.Punctuation;
 import org.oblivios.decoy.content.style.StyleVector.Register;
-import org.oblivios.decoy.content.surface.Contact;
-import org.oblivios.decoy.content.surface.People;
 import org.oblivios.decoy.content.surface.Relation;
+import org.oblivios.decoy.content.world.World;
+import org.oblivios.decoy.content.world.WorldPerson;
 
 /** The styles of the persona and its contacts (the style section of the persona design). */
 public final class Styles {
@@ -34,14 +34,17 @@ public final class Styles {
      * each contact, and the style of every contact, each contact from its own named stream. The style towards a contact
      * shares what the two have in common: half of the emoji of each, and now and then the way the contact ends a message.
      */
-    public static StyleBook book(Persona p, People people, Draws s) {
+    public static StyleBook book(Persona p, World world, Draws s) {
         StyleVector own = p.voiceNotes() ? p.style() : p.style().withVoiceRate(0);
         LanguagePack lang = LanguagePack.of(p.language());
         Map<String, StyleVector> towards = new HashMap<>();
         Map<String, StyleVector> contacts = new HashMap<>();
-        for (Contact c : people.contacts()) {
+        for (WorldPerson c : world.people()) {
+            if (c.phone() == null) {
+                continue;
+            }
             RandomGenerator r = s.stream("style." + c.id());
-            int age = p.today().getYear() - c.birthYear();
+            int age = p.today().getYear() - c.birthDate().getYear();
             StyleVector v = ageBand(age, lang, r);
             if (FRIENDS.contains(c.relation())) {
                 Register reg = step(own.register(), r.nextInt(3) - 1);

@@ -129,7 +129,7 @@ public final class CalendarSurface {
             this.now = chronicle.now();
             this.lang = LanguagePack.of(persona.language());
             this.clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.forLanguageTag(lang.tag()));
-            people.contacts().forEach(c -> saved.put(c.id(), c.name()));
+            people.contacts().forEach(c -> saved.put(c.id(), c.label()));
             this.reminders = List.of(REMINDERS[draws.stream("calendar.reminder").nextInt(REMINDERS.length)]);
         }
 
@@ -209,7 +209,7 @@ public final class CalendarSurface {
                     continue;
                 }
                 Map<Slot, String> values = new EnumMap<>(Slot.class);
-                put(values, Slot.PERSON, contact.name());
+                put(values, Slot.PERSON, contact.label());
                 write(BundleKind.CALENDAR_BIRTHDAY, values, draws.stream("calendar.birthday." + contact.id()), Set.of())
                         .ifPresent(w -> out.add(new CalEvent(w.text(), midnight(contact.birthday()),
                                 midnight(contact.birthday().plusDays(1)), true, "", "", List.of(), CalEvent.YEARLY, null,

@@ -104,17 +104,13 @@ public final class ContentPlanner {
         VolumeModel volume = VolumeModel.fromCounts(setup.counts(), draws);
         World world = WorldBuilder.build(persona, pack, data, bundle, draws);
         LanguagePack lang = LanguagePack.of(persona.language());
-        // The placer needs the style book, the style book needs the contacts, and the calls of the contacts need the
-        // chronicle that the placed conversations complete. The contacts of the frame are the same people, so they give
-        // the style book; the people are made again from the complete chronicle below.
         Chronicle frame = ChronicleBuilder.frame(persona, world, data, volume, now, draws);
-        People framePeople = PeopleSurface.generate(persona, world, frame, pack, draws);
-        StyleBook styles = Styles.book(persona, framePeople, draws);
+        StyleBook styles = Styles.book(persona, world, draws);
         Placed placed = ConversationPlacer.place(world, frame, styles, lang, pack, pool, draws, Leanings.of(persona), rewriter, judge);
         Chronicle chronicle = ChronicleBuilder.complete(frame, placed.events(), world, data, draws);
         Timeline timeline = Timeline.of(chronicle, world, lang);
-        People generated = PeopleSurface.withGroups(PeopleSurface.generate(persona, world, chronicle, pack, draws), world,
-                bundle, persona.facts());
+        People generated = PeopleSurface.withGroups(
+                PeopleSurface.generate(persona, world, chronicle, pack, setup.device(), draws), world, bundle, persona.facts());
         // the slips come last, after the rewrite and the judge, so that no decoy has the slips of the pool
         Set<String> keep = names(world);
         List<FilledConversation> conversations = placed.conversations().stream()

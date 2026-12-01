@@ -50,7 +50,7 @@ class SmallEventsTest {
         Activity next = new Activity(calls, texts, a.photoBurst(), a.notes(), browsing, a.callLength());
         return with(w, new Habits(h.labels(), h.savesInternational(), h.calendarShare(), h.photoShare(), h.screenshots(),
                 h.paymentTexts(), h.callBackShare(), h.unreadShare(), h.dnd(), h.fontScale(), h.renamesDevice(),
-                h.contactGroups(), h.favourites(), h.notes(), h.rhythm(), h.rankExponent(), next, h.tidiness(), h.origin()));
+                h.contactGroups(), h.favourites(), h.duplicateContact(), h.contactRingtone(), h.notes(), h.rhythm(), h.rankExponent(), next, h.tidiness(), h.origin()));
     }
 
     private static List<Event> small(Chronicle c, EventKind kind) {

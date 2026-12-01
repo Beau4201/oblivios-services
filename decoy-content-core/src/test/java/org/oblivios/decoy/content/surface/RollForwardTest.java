@@ -69,7 +69,7 @@ class RollForwardTest {
             Instant base = NOW.minus(Duration.ofDays(100));
             for (int k = 0; k < 20; k++) {
                 m.add(org.oblivios.decoy.content.check.RuleFixtures.sms(base.plus(Duration.ofMinutes(3L * k)), k % 2 == 1,
-                        "see you soon " + c.name().split(" ")[0] + " " + k, null));
+                        "see you soon " + c.label().split(" ")[0] + " " + k, null));
             }
             out.add(new FilledConversation("r" + i, "test", null, List.of(c.id()), Set.of(), m, true));
         }
@@ -158,7 +158,7 @@ class RollForwardTest {
     @Test
     void rollForwardMessagesNameTheContactsOfTheStory() {
         Setup s = setup(1);
-        Set<String> firstNames = s.people().contacts().stream().map(c -> c.name().split(" ")[0]).collect(Collectors.toSet());
+        Set<String> firstNames = s.people().contacts().stream().map(c -> c.label().split(" ")[0]).collect(Collectors.toSet());
         boolean named = false;
         for (long n = 0; n < 20; n++) {
             RollForwardPlan plan = RollForward.plan(snapshot(s, NOW.minus(Duration.ofDays(90))), NOW, Seed.of(n, 5), reserve(s));

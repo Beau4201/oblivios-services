@@ -39,7 +39,7 @@ public final class RRegister implements OriginRule {
                 .map(w -> w.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
         // a word that is also a contact's name is that person, not the street word
         Set<String> names = v.people().contacts().stream()
-                .flatMap(c -> Stream.of(NOT_A_LETTER.split(c.name().toLowerCase(Locale.ROOT))))
+                .flatMap(c -> Stream.of(NOT_A_LETTER.split(c.label().toLowerCase(Locale.ROOT))))
                 .collect(Collectors.toSet());
         StyleBook styles = story.styles();
         Stream.concat(story.conversations().stream(), story.reserve().stream()).forEach(c -> {

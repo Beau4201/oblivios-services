@@ -20,7 +20,7 @@ public final class RCallContact implements OriginRule {
     @Override
     public void check(PhoneViews v, PlanStory story, List<Violation> out) {
         Set<String> numbers = new HashSet<>();
-        v.people().contacts().forEach(c -> numbers.add(c.number()));
+        numbers.addAll(v.people().savedNumbers());
         v.people().calls().forEach(c -> {
             if (!numbers.contains(c.number())
                     && (c.origin().kind() != Origin.Kind.EVENT || story.resolve(c.origin()).isEmpty())) {

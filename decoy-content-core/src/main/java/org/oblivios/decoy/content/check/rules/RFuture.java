@@ -32,7 +32,8 @@ public final class RFuture implements OriginRule {
         v.people().calls().forEach(c -> late.accept("call", c.at()));
         v.people().threads().forEach(t -> t.messages().forEach(m -> late.accept("SMS", m.at())));
         v.people().voicemails().forEach(m -> late.accept("voicemail", m.at()));
-        v.people().contacts().forEach(c -> late.accept("last contact of " + c.name(), c.lastContacted()));
+        v.people().contacts().forEach(c -> late.accept("change of contact " + c.label(), c.changed()));
+        v.people().contacts().forEach(c -> late.accept("contact " + c.label(), c.created()));
         // a calendar entry may lie ahead, up to the horizon the generator uses
         Instant horizon = now.plus(Duration.ofDays(CalendarSurface.HORIZON_DAYS));
         v.calendar().events().forEach(e -> {

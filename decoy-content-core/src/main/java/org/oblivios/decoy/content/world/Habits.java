@@ -7,7 +7,8 @@ import org.oblivios.decoy.content.origin.Origin;
 /** The persona's own behaviour, drawn once and kept over all months. */
 public record Habits(LabelHabit labels, boolean savesInternational, double calendarShare, double photoShare,
         boolean screenshots, boolean paymentTexts, double callBackShare, double unreadShare, boolean dnd, double fontScale,
-        boolean renamesDevice, boolean contactGroups, int favourites, boolean notes, Rhythm rhythm, double rankExponent,
+        boolean renamesDevice, boolean contactGroups, int favourites, boolean duplicateContact, boolean contactRingtone,
+        boolean notes, Rhythm rhythm, double rankExponent,
         Activity activity, Tidiness tidiness, Origin origin) {
 
     /**

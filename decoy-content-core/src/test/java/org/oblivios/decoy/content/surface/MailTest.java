@@ -126,7 +126,7 @@ class MailTest {
         Habits h = w.habits();
         Habits next = new Habits(h.labels(), h.savesInternational(), h.calendarShare(), h.photoShare(), h.screenshots(),
                 h.paymentTexts(), h.callBackShare(), share, h.dnd(), h.fontScale(), h.renamesDevice(),
-                h.contactGroups(), h.favourites(), h.notes(), h.rhythm(), h.rankExponent(), h.activity(), h.tidiness(),
+                h.contactGroups(), h.favourites(), h.duplicateContact(), h.contactRingtone(), h.notes(), h.rhythm(), h.rankExponent(), h.activity(), h.tidiness(),
                 h.origin());
         return new World(w.self(), w.people(), w.pets(), w.places(), w.choices(), next);
     }

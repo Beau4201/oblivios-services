@@ -6,6 +6,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
+import org.oblivios.decoy.content.surface.ContactNumber;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,15 +40,19 @@ public final class CCloseness implements OriginRule {
     public void check(PhoneViews v, PlanStory story, List<Violation> out) {
         Map<String, Integer> calls = new HashMap<>();
         v.people().calls().forEach(c -> calls.merge(c.number(), 1, Integer::sum));
-        record Known(Contact contact, Person person) {}
+        record Known(String label, String number, Person person) {}
         List<Known> known = new ArrayList<>();
+        Set<String> seen = new HashSet<>(); // a person saved twice counts once
         for (Contact c : v.people().contacts()) {
-            story.personByNumber(c.number()).ifPresent(p -> known.add(new Known(c, p)));
+            for (ContactNumber n : c.numbers()) {
+                story.personByNumber(n.e164()).filter(p -> seen.add(p.id()))
+                        .ifPresent(p -> known.add(new Known(c.label(), n.e164(), p)));
+            }
         }
         List<Known> closest = known.stream().sorted(Comparator.comparingInt(k -> k.person().closeness())).limit(CLOSEST).toList();
-        int toClosest = closest.stream().mapToInt(k -> calls.getOrDefault(k.contact().number(), 0)).sum();
+        int toClosest = closest.stream().mapToInt(k -> calls.getOrDefault(k.number(), 0)).sum();
         int toAcquaintances = known.stream().filter(k -> k.person().relation() == Relation.ACQUAINTANCE)
-                .mapToInt(k -> calls.getOrDefault(k.contact().number(), 0)).sum();
+                .mapToInt(k -> calls.getOrDefault(k.number(), 0)).sum();
         if (toAcquaintances > toClosest) {
             out.add(new Violation(id(), toAcquaintances + " calls with acquaintances against " + toClosest + " with the " + CLOSEST + " closest"));
         }
@@ -54,24 +60,24 @@ public final class CCloseness implements OriginRule {
                 .sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
                 .limit(TOP).map(Map.Entry::getKey).collect(Collectors.toSet());
         for (Known k : known) {
-            if (k.person().relation() == Relation.PARTNER && !top.contains(k.contact().number())) {
-                out.add(new Violation(id(), "the partner " + k.contact().name() + " is not among the " + TOP + " most called numbers"));
+            if (k.person().relation() == Relation.PARTNER && !top.contains(k.number())) {
+                out.add(new Violation(id(), "the partner " + k.label() + " is not among the " + TOP + " most called numbers"));
             }
         }
         Instant since = story.now().minus(Duration.ofDays(RECENT_DAYS));
         for (Known k : closest) {
-            String number = k.contact().number();
+            String number = k.number();
             boolean called = v.people().calls().stream().anyMatch(c -> c.number().equals(number) && !c.at().isBefore(since));
             boolean texted = false;
             for (SmsThread t : v.people().threads()) {
-                if ((t.address().equals(number) || t.members().contains(k.contact().id()))
+                if ((t.address().equals(number) || t.members().contains(k.person().id()))
                         && t.messages().stream().anyMatch(m -> !m.at().isBefore(since))) {
                     texted = true;
                     break;
                 }
             }
             if (!called && !texted) {
-                out.add(new Violation(id(), k.contact().name() + ", among the " + CLOSEST + " closest, has neither a call nor a message in the last "
+                out.add(new Violation(id(), k.label() + ", among the " + CLOSEST + " closest, has neither a call nor a message in the last "
                         + RECENT_DAYS + " days"));
             }
         }

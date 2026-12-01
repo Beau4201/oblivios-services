@@ -86,25 +86,6 @@ class ContentPlannerPlacementTest {
         }
     }
 
-    @Test
-    void aContactIsLastContactedAtItsLatestPlacedMessageOrCall() {
-        ContentPlan plan = PlanHarness.build(Profiles.full(), Seed.of(12, 12), TestPool.random(30_000, Seed.of(17, 17)), TestBundles.all(),
-                PlanHarness.NOW);
-        assertFalse(plan.conversations().isEmpty(), "nothing was placed, so nothing was checked");
-        Map<String, Instant> latest = new HashMap<>();
-        plan.people().calls().forEach(c -> latest.merge(c.number(), c.at(), (a, b) -> a.isAfter(b) ? a : b));
-        for (SmsThread t : plan.people().threads()) {
-            if (t.senderKind() == null && t.members().isEmpty()) {
-                t.messages().forEach(m -> latest.merge(t.address(), m.at(), (a, b) -> a.isAfter(b) ? a : b));
-            }
-        }
-        for (Contact c : plan.people().contacts()) {
-            if (latest.containsKey(c.number())) {
-                assertFalse(c.lastContacted().isBefore(latest.get(c.number())), c.id());
-            }
-        }
-    }
-
     /** The slips are made after the placement, on the phone: a correction (`*word`) exists only where `Typos` ran over the thread. */
     @Test
     void thePlanCarriesTheSlipsOfItsDecoy() {

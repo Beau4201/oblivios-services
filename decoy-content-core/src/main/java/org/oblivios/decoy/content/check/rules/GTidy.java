@@ -53,7 +53,8 @@ public final class GTidy implements ExaminerRule {
             reached.addAll(Arrays.asList(t.address().split(";")));
             reached.addAll(t.members());
         });
-        long unused = v.people().contacts().stream().filter(c -> !reached.contains(c.number())).count();
+        long unused = v.people().contacts().stream()
+                .filter(c -> c.numbers().stream().noneMatch(n -> reached.contains(n.e164()))).count();
         judge(unused, v.people().contacts().size(), "tidiness.unusedContacts", "contacts never used", spreads, out);
     }
 

@@ -146,7 +146,7 @@ class OriginRulesTest {
 
     @Test
     void itemWithoutOriginIsReported() {
-        ContentPlan p = with(bare(), people(List.of(contact("c1", "Sam Example", number(1), Relation.FRIEND)), List.of(), List.of()));
+        ContentPlan p = with(bare(), people(List.of(contact("c1", "Sam Example", number(1))), List.of(), List.of()));
         List<Violation> found = planted(p).only("G-ORIGIN");
         assertTrue(found.stream().anyMatch(v -> v.detail().contains("Contact")), "found " + found);
     }
@@ -172,16 +172,11 @@ class OriginRulesTest {
 
     @Test
     void acquaintancesCalledMostIsReported() {
-        List<Contact> contacts = new ArrayList<>();
-        contacts.add(contact("c0", "Partner Example", number(0), Relation.PARTNER));
-        for (int i = 1; i <= 12; i++) {
-            contacts.add(contact("c" + i, "Person" + i + " Example", number(i), Relation.ACQUAINTANCE));
-        }
         List<Call> toAcquaintance = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
             toAcquaintance.add(RuleFixtures.call(number(12), ago(1 + i, i), 60, CallType.INCOMING));
         }
-        List<Violation> found = planted(with(bare(), people(contacts, toAcquaintance, List.of()))).only("C-CLOSENESS");
+        List<Violation> found = planted(RuleFixtures.partnerAndAcquaintances(toAcquaintance)).only("C-CLOSENESS");
         assertTrue(found.stream().anyMatch(v -> v.detail().contains("acquaintances")), "found " + found);
         assertTrue(found.stream().anyMatch(v -> v.detail().contains("partner")), "found " + found);
         // each of the ten closest called this month, the partner most: no closeness violation
@@ -192,7 +187,7 @@ class OriginRulesTest {
             }
         }
         close.add(RuleFixtures.call(number(12), ago(3, 1), 60, CallType.INCOMING));
-        assertEquals(0, count(with(bare(), people(contacts, close, List.of())), "C-CLOSENESS"));
+        assertEquals(0, count(RuleFixtures.partnerAndAcquaintances(close), "C-CLOSENESS"));
     }
 
     @Test

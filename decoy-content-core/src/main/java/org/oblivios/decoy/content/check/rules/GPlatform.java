@@ -9,6 +9,7 @@ import org.oblivios.decoy.content.check.ExaminerRule;
 import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.Violation;
 import org.oblivios.decoy.content.country.CountryPack;
+import org.oblivios.decoy.content.surface.Contact;
 import org.oblivios.decoy.content.surface.DevicePlan;
 
 /**
@@ -31,6 +32,11 @@ public final class GPlatform implements ExaminerRule {
         }
         if (!f.ringtones().contains(d.ringtone())) {
             out.add(new Violation(id(), "the ringtone '" + d.ringtone() + "' is not one of the image's"));
+        }
+        for (Contact c : v.people().contacts()) {
+            if (c.ringtone() != null && !f.ringtones().contains(c.ringtone())) {
+                out.add(new Violation(id(), "the ringtone '" + c.ringtone() + "' of a contact is not one of the image's"));
+            }
         }
     }
 }

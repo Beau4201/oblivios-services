@@ -154,16 +154,16 @@ record CallLog(List<Call> calls, List<Voicemail> voicemails, List<String> blocke
             return new Due(e.start(), e, Party.PERSON, number, false);
         }
         if (!e.placeId().isEmpty()) {
-            RandomGenerator r = draws.stream("calls.venue." + e.placeId());
-            String municipality = world.place(e.placeId()).orElseThrow().municipality();
-            String number = phones.landline(municipality, r).e164();
-            while (saved.contains(number)) {
-                number = phones.landline(municipality, r).e164();
-            }
-            return new Due(e.start(), e, Party.VENUE, number, false);
+            return new Due(e.start(), e, Party.VENUE, venueNumber(world, e.placeId(), phones, draws), false);
         }
         int source = draws.stream("calls.source." + e.id()).nextInt(SPAM_SOURCES);
         return new Due(e.start(), e, Party.SPAM, unsaved(draws.stream("calls.spam." + source), phones, saved), false);
+    }
+
+    /** The landline of a place of the world: one number for each, so that a saved practice and its calls agree. */
+    static String venueNumber(World world, String placeId, PhoneNumbers phones, Draws draws) {
+        String municipality = world.place(placeId).orElseThrow().municipality();
+        return phones.landline(municipality, draws.stream("calls.venue." + placeId)).e164();
     }
 
     private static String unsaved(RandomGenerator r, PhoneNumbers phones, Set<String> saved) {

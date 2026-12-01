@@ -150,6 +150,7 @@ public final class WorldBuilder {
             people.add(person(d, people.size(), self, lang, numbers, phones, places));
         }
         label(people, habits, words, lang);
+        forgetNumbers(people);
         String work = has(places, WORK) ? WORK : null;
         WorldPerson me = new WorldPerson(SELF, Relation.SELF, self.given, self.family, self.used, p.gender(), p.birthDate(),
                 p.background(), self.parentIds, self.partnerId, true, HOME, null, "", self.given, "", 0, null, work,
@@ -475,6 +476,23 @@ public final class WorldBuilder {
         }
     }
 
+    /**
+     * Some acquaintances are saved without a number: they keep their label and lose their phone, so that no call and no
+     * message of the story reaches them.
+     */
+    private void forgetNumbers(List<WorldPerson> people) {
+        double percent = data.spreads().value("contacts.noNumber.percent");
+        for (int i = 0; i < people.size(); i++) {
+            WorldPerson w = people.get(i);
+            if (w.relation() == Relation.ACQUAINTANCE && w.phone() != null
+                    && draws.stream("world.person." + w.id() + ".noNumber").nextInt(100) < percent) {
+                people.set(i, new WorldPerson(w.id(), w.relation(), w.given(), w.family(), w.usedFamily(), w.gender(),
+                        w.birthDate(), w.background(), w.parentIds(), w.partnerId(), w.atHome(), w.placeId(), null, w.label(),
+                        w.addressedAs(), w.addressesPersonaAs(), w.closeness(), w.group(), w.workplaceId(), w.origin()));
+            }
+        }
+    }
+
     /** The bundle's word for the friend group of the person, empty where it has none. */
     private String context(Bundle words, WorldPerson w) {
         if (words == null || w.group() == null) {
@@ -618,7 +636,8 @@ public final class WorldBuilder {
         return new Habits(labels, chance(s, "habit.savesInternational"), drawn(s, "habit.calendarShare"),
                 drawn(s, "habit.photoShare"), chance(s, "habit.screenshots"), chance(s, "habit.paymentTexts"),
                 drawn(s, "habit.callBackShare"), drawn(s, "habit.unreadShare"), chance(s, "habit.dnd"), fontScale,
-                chance(s, "habit.renamesDevice"), chance(s, "habit.contactGroups"), favourites, chance(s, "habit.notes"), rhythm(s),
+                chance(s, "habit.renamesDevice"), chance(s, "habit.contactGroups"), favourites,
+                chance(s, "habit.duplicateContact"), chance(s, "habit.contactRingtone"), chance(s, "habit.notes"), rhythm(s),
                 drawn(s, "habit.rankExponent"), activity, tidiness, answer(Question.BIRTH_YEAR));
     }
 

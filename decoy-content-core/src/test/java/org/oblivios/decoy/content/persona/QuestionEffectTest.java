@@ -36,7 +36,8 @@ class QuestionEffectTest {
             Map.entry(Question.TRIPS, Set.of("media", "calendar")), Map.entry(Question.JOB, Set.of("people", "calendar")),
             Map.entry(Question.WORK_PATTERN, Set.of("people", "calendar")), Map.entry(Question.TEXTING, Set.of("people")),
             Map.entry(Question.STYLE, Set.of("people")), Map.entry(Question.VOICE_NOTES, Set.of("people")),
-            Map.entry(Question.CHILDREN, Set.of("calendar")), Map.entry(Question.PETS, Set.of("calendar")),
+            Map.entry(Question.CHILDREN, Set.of("calendar", "people")), Map.entry(Question.PETS, Set.of("calendar")),
+            Map.entry(Question.GIVEN_NAME, Set.of("people")), Map.entry(Question.FAMILY_NAME, Set.of("people")),
             Map.entry(Question.TRANSPORT, Set.of("calendar")), Map.entry(Question.ACTIVITIES, Set.of("calendar")),
             Map.entry(Question.INTERESTS, Set.of("browser")), Map.entry(Question.LANGUAGES, Set.of("device")),
             Map.entry(Question.FRIEND_GROUPS, Set.of("people")), Map.entry(Question.RELATIONSHIP, Set.of("people")),
@@ -44,6 +45,8 @@ class QuestionEffectTest {
     // MIX_LANGUAGE and STYLE do not drive the device (ruling 147 (e)): the mix lives in the words of the pool's conversations, and a
     // style changes the learned words only where the persona types a short word three times, which the test pool does not.
     // HOLIDAYS does not drive the calendar yet (ruling 141 (h)): the kept holidays have dates and no name in any language.
+    // PETS does not drive the people: no contact depends on a pet, and a pet reaches a thread only through a pool
+    // conversation that has its slot, which the test pool does not hold.
 
     private static Persona derive(PersonaProfile p) {
         PersonaInputs in = p.inputs();

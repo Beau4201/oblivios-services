@@ -13,8 +13,9 @@ import org.oblivios.decoy.content.surface.Relation;
 /**
  * One person of the world. {@code family} is the name a person was born with, {@code usedFamily} the one they use.
  * {@code parentIds} name the parents that are in the world. {@code placeId} is where the story knows the person to
- * live, {@code null} where it does not; {@code workplaceId} is set for those who work with the persona. {@code phone}
- * is {@code null} for a person without one, whose {@code label} is empty. {@code closeness} 0 is the closest.
+ * live, {@code null} where it does not; {@code workplaceId} is set for those who work with the persona. {@code label}
+ * is empty for a person the persona did not save. {@code phone} is {@code null} for a person without one and for one
+ * saved without a number. {@code closeness} 0 is the closest.
  */
 public record WorldPerson(String id, Relation relation, String given, String family, String usedFamily, Gender gender,
         LocalDate birthDate, String background, List<String> parentIds, String partnerId, boolean atHome, String placeId,

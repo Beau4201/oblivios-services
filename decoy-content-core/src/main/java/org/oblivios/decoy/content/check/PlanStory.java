@@ -31,8 +31,8 @@ import org.oblivios.decoy.content.world.World;
 
 /**
  * What the origin checker knows of a plan beyond its views: the persona and its world, the chronicle, the places and
- * the spans away, the conversations with the reserve, and the style book. The closeness of a contact is still its order,
- * the places come from the timeline and the spans away from the travel plan, which holds the chronicle's trips.
+ * the spans away, the conversations with the reserve, and the style book. The places come from the timeline and the
+ * spans away from the travel plan, which holds the chronicle's trips.
  */
 public final class PlanStory {
     /** A person of the story; {@code closeness} 0 is the closest. */
@@ -75,10 +75,9 @@ public final class PlanStory {
         }
         away = List.copyOf(spans);
         Map<String, Person> people = new HashMap<>();
-        List<Contact> contacts = p.people().contacts();
-        for (int i = 0; i < contacts.size(); i++) {
-            Contact c = contacts.get(i);
-            people.putIfAbsent(c.number(), new Person(c.id(), c.relation(), c.gender(), c.birthYear(), i));
+        for (Contact c : p.people().contacts()) {
+            world.person(c.origin().id()).ifPresent(w -> c.numbers().forEach(n -> people.putIfAbsent(n.e164(),
+                    new Person(w.id(), w.relation(), w.gender(), w.birthDate().getYear(), w.closeness()))));
         }
         byNumber = Map.copyOf(people);
         conversations = p.conversations();
