@@ -10,7 +10,6 @@ import org.oblivios.decoy.content.check.Violation;
 import org.oblivios.decoy.content.chronicle.Event;
 import org.oblivios.decoy.content.chronicle.SunPosition;
 import org.oblivios.decoy.content.origin.Origin;
-import org.oblivios.decoy.content.story.PlaceKind;
 import org.oblivios.decoy.content.surface.MediaItem;
 import org.oblivios.decoy.content.surface.Trip;
 import org.oblivios.decoy.content.world.WorldPlace;
@@ -18,8 +17,9 @@ import org.oblivios.decoy.content.world.WorldPlace;
 /**
  * {@code M-EXIF}: a photo whose EXIF exposure does not fit the solar altitude at its capture time and place (a daylight
  * exposure below civil twilight, or a night exposure with the sun clearly up). Reads GPS coordinates when present; when
- * absent (chosen photos strip GPS, ADR-379), reads the place of the event named by {@link MediaItem#origin()}, falling
- * back to the persona's home place.
+ * absent (chosen photos strip GPS, ADR-379), reads the place of the event named by {@link MediaItem#origin()}. A photo
+ * with neither a position nor an event that holds a place is not judged: the sun at a guessed place (the persona's
+ * home) would report a trip at another latitude or time zone falsely (ADR-381 (3)).
  */
 public final class MExif implements OriginRule {
     @Override
@@ -60,8 +60,7 @@ public final class MExif implements OriginRule {
                 }
             }
         }
-        return story.world().places().stream().filter(p -> p.kind() == PlaceKind.HOME).findFirst()
-                .map(p -> new double[] {p.lat(), p.lon()}).orElse(null);
+        return null;
     }
 
     private static WorldPlace placeOf(Event e, PlanStory story) {

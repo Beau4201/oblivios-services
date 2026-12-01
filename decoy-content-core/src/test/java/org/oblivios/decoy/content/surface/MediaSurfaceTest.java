@@ -283,7 +283,6 @@ class MediaSurfaceTest {
         DateTimeFormatter fmt = DateTimeFormatter.ofPattern(CAM.fileNameTemplate()).withZone(ZONE);
         for (ChosenPhoto c : s.chosen()) {
             MediaItem i = items.stream().filter(m -> m.sourceId().equals(c.path())).findFirst().orElseThrow();
-            assertNotEquals("own_0.jpg", i.name());
             assertEquals(fmt.format(i.taken()), i.name(), "name must follow the placed taken time");
             assertNull(i.lat(), "chosen photos carry no GPS (ADR-379)");
             assertNull(i.lon());
@@ -291,6 +290,35 @@ class MediaSurfaceTest {
             assertEquals(c.exposure(), i.exposure());
             assertEquals(0, i.width());
             assertEquals(0, i.height());
+        }
+    }
+
+    /**
+     * A chosen photo keeps its season (at the event's place) and its time of day within three hours when the story
+     * offers such an event, which the fixture does for every seed; a photo that no event of its season can host is
+     * counted in a warning, so the warning and the plan agree.
+     */
+    @Test
+    void chosenPhotosKeepTheirSeasonAndTimeOfDay() {
+        for (long n = 0; n < 10; n++) {
+            Setup s = setup(n);
+            WorldPlace home = s.world().places().stream().filter(p -> p.kind() == PlaceKind.HOME).findFirst().orElseThrow();
+            int outOfSeason = 0;
+            for (ChosenPhoto c : s.chosen()) {
+                MediaItem i = s.plan().items().stream().filter(m -> m.sourceId().equals(c.path())).findFirst().orElseThrow();
+                Event e = s.chronicle().event(i.origin().id()).orElseThrow();
+                if (seasonOf(LocalDate.ofInstant(c.taken(), ZONE), home.lat())
+                        != seasonOf(LocalDate.ofInstant(i.taken(), e.zone()), placeOf(s, e).lat())) {
+                    outOfSeason++;
+                }
+                long d = Math.abs(c.taken().atZone(ZONE).toLocalTime().toSecondOfDay()
+                        - i.taken().atZone(e.zone()).toLocalTime().toSecondOfDay());
+                assertTrue(Math.min(d, 86_400 - d) <= 3 * 3600L, "seed " + n + ": " + c.path() + " moved to " + i.taken()
+                        + " from " + c.taken());
+            }
+            long warned = s.plan().warnings().stream().filter(w -> w.contains("outside their season")).count();
+            assertEquals(outOfSeason > 0 ? 1 : 0, warned, "seed " + n + " " + s.plan().warnings());
+            assertEquals(0, outOfSeason, "seed " + n + ": the fixture has events of every season");
         }
     }
 

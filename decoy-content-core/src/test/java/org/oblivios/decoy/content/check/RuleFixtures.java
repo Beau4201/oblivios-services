@@ -573,10 +573,14 @@ public final class RuleFixtures {
         CASES.put("M-EXIF", () -> {
             Instant juneMidnight = Instant.parse("2026-06-21T23:40:00Z");
             org.oblivios.decoy.content.surface.Exposure bright = new org.oblivios.decoy.content.surface.Exposure(1.0 / 500, 100, 6.9);
+            String homeId = bare().world().places().stream().filter(p -> p.kind() == PlaceKind.HOME).findFirst()
+                    .orElseThrow().id();
+            Event night = new Event("ev-night", EventKind.ACTIVITY, juneMidnight.minusSeconds(60), juneMidnight.plusSeconds(60),
+                    ZONE, homeId, List.of(), Event.Layer.ROUTINE, Set.of(), Map.of(), Origin.answer("ACTIVITIES"));
             MediaItem bad = new MediaItem(MediaKind.CAMERA_CHOSEN, "PXL_bad.jpg", juneMidnight, juneMidnight.plusSeconds(1),
                     "/sdcard/DCIM/bad.jpg", null, 0, 0, true, null, null, null, MediaSurface.ALWAYS_STRIP, "", bright,
-                    Origin.world("self"));
-            return planted(with(bare(), new MediaPlan(List.of(bad), List.of())));
+                    Origin.event("ev-night"));
+            return planted(with(bare(), chronicle(night), new MediaPlan(List.of(bad), List.of())));
         });
         CASES.put("L-LANGUAGE", () -> {
             Persona nlOnly = persona(b -> b.languages(List.of("nl")).mixLanguage(""));

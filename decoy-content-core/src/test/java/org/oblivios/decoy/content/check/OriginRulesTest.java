@@ -253,4 +253,19 @@ class OriginRulesTest {
         assertEquals(1, count(with(bare(), c, new MediaPlan(List.of(darkAtNoon), List.of())), "M-EXIF"));
         assertEquals(0, count(with(bare(), c, new MediaPlan(List.of(brightAtNoon, darkAtNight, dimAtNoon), List.of())), "M-EXIF"));
     }
+
+    /** No GPS and an event that holds no place: the sun at a guessed place would misreport, so nothing is judged. */
+    @Test
+    void exposureWithoutAnyKnownPlaceIsNotJudged() {
+        org.oblivios.decoy.content.surface.Exposure bright = new org.oblivios.decoy.content.surface.Exposure(1.0 / 500, 100, 6.9);
+        Instant juneMidnight = Instant.parse("2026-06-21T23:40:00Z");
+        Event placeless = new Event("ev-nowhere", EventKind.ACTIVITY, juneMidnight.minusSeconds(60), juneMidnight.plusSeconds(60),
+                ZONE, "", List.of(), Event.Layer.ROUTINE, Set.of(), Map.of(), Origin.answer("ACTIVITIES"));
+        MediaItem brightAtNightNoPlace = new MediaItem(MediaKind.CAMERA_CHOSEN, "PXL_6.jpg", juneMidnight, juneMidnight.plusSeconds(1),
+                "/sdcard/f.jpg", null, 0, 0, true, null, null, null, Set.of("gps"), "", bright, Origin.event("ev-nowhere"));
+        MediaItem brightAtNightWorldOrigin = new MediaItem(MediaKind.CAMERA_CHOSEN, "PXL_7.jpg", juneMidnight, juneMidnight.plusSeconds(1),
+                "/sdcard/g.jpg", null, 0, 0, true, null, null, null, Set.of("gps"), "", bright, Origin.world("self"));
+        assertEquals(0, count(with(bare(), chronicle(placeless),
+                new MediaPlan(List.of(brightAtNightNoPlace, brightAtNightWorldOrigin), List.of())), "M-EXIF"));
+    }
 }

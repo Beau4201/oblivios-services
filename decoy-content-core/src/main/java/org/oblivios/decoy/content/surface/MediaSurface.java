@@ -65,6 +65,8 @@ public final class MediaSurface {
     private static final double BOOKING_DOWNLOAD_SHARE = 0.5;
     private static final double ORDER_DOWNLOAD_SHARE = 0.25;
     private static final int BOARDING_PASS_PERCENT = 70;
+    /** How far a chosen photo's time of day may move to fit an event; {@code [assumption]}. */
+    private static final long CLOCK_LIMIT_SECONDS = 3 * 3600L;
     private static final int BURST_MIN_SECONDS = 8;
     private static final int BURST_MAX_SECONDS = 180;
     private static final int[] DAY_CANDIDATE_HOURS = {12, 14, 10, 16, 15, 11};
@@ -200,6 +202,7 @@ public final class MediaSurface {
 
             int placed = 0;
             int dropped = 0;
+            int outOfSeason = 0;
             for (ChosenPhoto photo : order) {
                 if (placed >= cameraTarget) {
                     dropped++;
@@ -212,6 +215,10 @@ public final class MediaSurface {
                 }
                 Instant at = withMillis(p.at(), r, minInstant(p.event().end(), now));
                 Named named = timedWithin(at, p.event(), cameraName);
+                if (seasonOf(LocalDate.ofInstant(named.at(), p.event().zone()), placeOf(p.event()).lat())
+                        != seasonOf(LocalDate.ofInstant(photo.taken(), zone), home.lat())) {
+                    outOfSeason++;
+                }
                 lastOnEvent.put(p.event().id(), named.at());
                 int count = countOnEvent.merge(p.event().id(), 1, Integer::sum);
                 if (count >= burstLimit * 2) {
@@ -228,6 +235,10 @@ public final class MediaSurface {
             }
             if (dropped > 0) {
                 warnings.add(String.format("%d chosen photos could not be placed within the story and are not used", dropped));
+            }
+            if (outOfSeason > 0) {
+                warnings.add(String.format("%d chosen photos are placed outside their season: no event of it could host them",
+                        outOfSeason));
             }
             if (placed < cameraTarget) {
                 warnings.add(String.format("only %d chosen photos for camera volume %d: no fill photos are made",
@@ -249,29 +260,29 @@ public final class MediaSurface {
             Exposure exp = photo.exposure();
 
             // 1) Try to continue a burst on an already-used event of the matching season and fitting exposure
-            Placement burst = findCandidate(primary, wantedSeason, wantedTime, exp, lastOnEvent, countOnEvent, burstLimit, true, true, r);
+            Placement burst = findCandidate(primary, wantedSeason, wantedTime, 0, exp, lastOnEvent, countOnEvent, burstLimit, true, true, r);
             if (burst != null) {
                 return burst;
             }
-            // 2) Try primary events matching season, then primary any season, then secondary matching season, then any
-            Placement p = findCandidate(primary, wantedSeason, wantedTime, exp, lastOnEvent, countOnEvent, burstLimit, true, false, r);
-            if (p != null) {
-                return p;
+            // 2) Primary events matching season, then primary any season, then secondary matching season, then any; each
+            //    first with the photo's time of day kept within CLOCK_LIMIT_SECONDS, then at any time of day
+            for (List<Event> pool : List.of(primary, secondary)) {
+                for (boolean season : new boolean[] {true, false}) {
+                    for (long clock : new long[] {CLOCK_LIMIT_SECONDS, 0}) {
+                        Placement p = findCandidate(pool, wantedSeason, wantedTime, clock, exp, lastOnEvent, countOnEvent,
+                                burstLimit, season, false, r);
+                        if (p != null) {
+                            return p;
+                        }
+                    }
+                }
             }
-            p = findCandidate(primary, wantedSeason, wantedTime, exp, lastOnEvent, countOnEvent, burstLimit, false, false, r);
-            if (p != null) {
-                return p;
-            }
-            p = findCandidate(secondary, wantedSeason, wantedTime, exp, lastOnEvent, countOnEvent, burstLimit, true, false, r);
-            if (p != null) {
-                return p;
-            }
-            return findCandidate(secondary, wantedSeason, wantedTime, exp, lastOnEvent, countOnEvent, burstLimit, false, false, r);
+            return null;
         }
 
         private Placement findCandidate(List<Event> events, YearFrame.Season wantedSeason, LocalTime wantedTime,
-                Exposure exp, Map<String, Instant> lastOnEvent, Map<String, Integer> countOnEvent, int burstLimit,
-                boolean requireSeason, boolean burstOnly, RandomGenerator r) {
+                long clockLimitSeconds, Exposure exp, Map<String, Instant> lastOnEvent, Map<String, Integer> countOnEvent,
+                int burstLimit, boolean requireSeason, boolean burstOnly, RandomGenerator r) {
             for (Event e : events) {
                 int used = countOnEvent.getOrDefault(e.id(), 0);
                 if (burstOnly && (used == 0 || used >= burstLimit)) {
@@ -293,7 +304,7 @@ public final class MediaSurface {
                     }
                 }
                 Instant at = candidateInstant(e, lo, hi, place, wantedTime, exp, lastOnEvent.get(e.id()), burstOnly, r);
-                if (at != null) {
+                if (at != null && (clockLimitSeconds == 0 || clockDistance(wantedTime, at, e.zone()) <= clockLimitSeconds)) {
                     return new Placement(e, at);
                 }
             }
@@ -347,6 +358,12 @@ public final class MediaSurface {
                 }
             }
             return null;
+        }
+
+        /** Seconds between the clock times of {@code wanted} and {@code at}, the short way round midnight. */
+        private static long clockDistance(LocalTime wanted, Instant at, ZoneId z) {
+            long d = Math.abs(wanted.toSecondOfDay() - at.atZone(z).toLocalTime().toSecondOfDay());
+            return Math.min(d, 86_400 - d);
         }
 
         private boolean fits(Exposure exp, WorldPlace place, Instant at) {
