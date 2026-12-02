@@ -165,6 +165,7 @@ public record Routine(List<Map<DayOfWeek, List<Block>>> weeks, LocalTime wakeWor
             }
             weeks.add(week);
         }
+        leaveOutWhatStartsBeforeHome(weeks);
         Routine times = new Routine(weeks, own.wake(), wakeFree, own.sleep(), sleepFree, Origin.world(w.self().id()));
         return new Drawn(times.withWorkdayTimes(own), own);
     }
@@ -182,6 +183,25 @@ public record Routine(List<Map<DayOfWeek, List<Block>>> weeks, LocalTime wakeWor
             return new Routine(weeks, time(sleep[1]), wakeFree, time(sleep[0]), sleepFree, origin);
         }
         return this;
+    }
+
+    /**
+     * A block that starts before the shift of the night before has ended and its way home is done is left out (ADR-391): the
+     * Monday where a rota goes round from its latest shift to its earliest is a day off, and a child that care expects while
+     * the persona is still on the way home is brought by someone else {@code [assumption]}. The way home after midnight is
+     * no block of its own, so no check of a single day sees it.
+     */
+    private static void leaveOutWhatStartsBeforeHome(List<Map<DayOfWeek, List<Block>>> weeks) {
+        for (int i = 0; i < weeks.size(); i++) {
+            for (DayOfWeek day : DayOfWeek.values()) {
+                // the day before Monday is the Sunday of the week before in the rota, which is the same week when the hours are fixed
+                List<Block> yesterday = weeks.get(day == DayOfWeek.MONDAY ? Math.floorMod(i - 1, weeks.size()) : i).get(day.minus(1));
+                int home = yesterday.stream().mapToInt(Block::to).max().orElse(0) + wayHomeAfterMidnight(yesterday) - DAY;
+                if (home > 0) {
+                    weeks.get(i).put(day, weeks.get(i).get(day).stream().filter(b -> b.from() >= home).toList());
+                }
+            }
+        }
     }
 
     private static List<Block> work(Persona p, World w, DayOfWeek day, int later) {

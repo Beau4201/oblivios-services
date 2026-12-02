@@ -53,6 +53,27 @@ class PopulationRulesTest {
         assertTrue(found.stream().anyMatch(v -> v.detail().startsWith("titles 'Same title' in 3 of 3 plans")), "found " + found);
     }
 
+    private static org.oblivios.decoy.content.plan.ContentPlan allDay(String title, String midnightUtc) {
+        return RuleFixtures.with(RuleFixtures.bare(), new org.oblivios.decoy.content.surface.CalendarPlan(List.of(
+                RuleFixtures.event(title, java.time.Instant.parse(midnightUtc), true)), List.of(), List.of()));
+    }
+
+    /** 2026-04-27 is King's Day: every real phone with the calendar of the country shows its name on that day. */
+    @Test
+    void aPublicHolidayNameOnItsDayIsNoSignature() {
+        String kingsDay = "2026-04-26T22:00:00Z";
+        assertEquals(List.of(), planted(List.of(allDay("Koningsdag", kingsDay), allDay("Koningsdag", kingsDay),
+                allDay("Koningsdag", kingsDay))).only("G-SIGNATURE"));
+    }
+
+    @Test
+    void aHolidayNameOnAnOrdinaryDayIsReported() {
+        String nextDay = "2026-04-27T22:00:00Z";
+        List<Violation> found = planted(List.of(allDay("Koningsdag", nextDay), allDay("Koningsdag", nextDay),
+                allDay("Koningsdag", nextDay))).only("G-SIGNATURE");
+        assertTrue(found.stream().anyMatch(v -> v.detail().startsWith("titles 'Koningsdag' in 3 of 3 plans")), "found " + found);
+    }
+
     @Test
     void aValueInFewerPlansThanTheMinimumIsNoSignature() {
         List<Violation> found = planted(List.of(titled("Same title"), titled("Same title"), titled("Other"), titled("Another"),

@@ -160,6 +160,11 @@ public final class PlanHarness {
     }
 
     public static Report run(Config c) {
+        return run(c, v -> { });
+    }
+
+    /** As {@link #run(Config)}, and every violation of a population rule is given to {@code population} (the report keeps three). */
+    public static Report run(Config c, java.util.function.Consumer<Violation> population) {
         Map<String, Integer> byRule = new TreeMap<>();
         Map<PersonaClass, int[]> classes = new LinkedHashMap<>();
         Map<String, List<String>> examples = new TreeMap<>();
@@ -201,6 +206,7 @@ public final class PlanHarness {
             personas.add(p.persona());
         }
         for (Violation v : Checks.population(views, personas, Set.of())) {
+            population.accept(v);
             byRule.merge(v.ruleId(), 1, Integer::sum);
             add(examples, v.ruleId(), v.detail());
         }
@@ -235,8 +241,13 @@ public final class PlanHarness {
         Map<String, String> a = arguments(args);
         PoolRead read = readPool(a);
         Config c = config(a, read);
-        Report r = run(c);
+        List<Violation> populationViolations = new ArrayList<>();
+        Report r = run(c, populationViolations::add);
         Path out = Path.of(a.get("out"));
+        if (a.containsKey("details")) {
+            // every violation of a population rule, one per line: the report keeps three examples a rule
+            Files.write(Path.of(a.get("details")), populationViolations.stream().map(v -> v.ruleId() + "\t" + clean(v.detail())).toList());
+        }
         if (out.getParent() != null) {
             Files.createDirectories(out.getParent());
         }

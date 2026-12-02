@@ -168,6 +168,33 @@ class RoutineTest {
         assertEquals(Set.of(LocalTime.of(7, 0), LocalTime.of(15, 0), LocalTime.of(23, 0)), starts);
     }
 
+    /** A rota that goes from the latest shift back to the earliest has a day off there (T-OVERLAP: the persona is not in two places). */
+    @Test
+    void aRotaNeverStartsBeforeTheWayHomeOfTheNightBefore() {
+        WorkPattern everyDay = new WorkPattern(java.util.EnumSet.allOf(DayOfWeek.class), LocalTime.of(7, 0), LocalTime.of(15, 0), true);
+        Built b = build("utrecht", 18, 3, p -> p.job(JobKind.SHIFT).work(everyDay));
+        List<Event> ways = b.chronicle().events().stream().filter(e -> e.kind() == EventKind.WORK || e.kind() == EventKind.COMMUTE)
+                .sorted(java.util.Comparator.comparing(Event::start)).toList();
+        assertTrue(ways.size() > 100, "events: " + ways.size());
+        for (int i = 1; i < ways.size(); i++) {
+            assertFalse(ways.get(i).start().isBefore(ways.get(i - 1).end()), ways.get(i - 1).id() + " overlaps " + ways.get(i).id());
+        }
+    }
+
+    /** The way home of a night shift ends after the child is due at care: the persona is not in two places (T-OVERLAP). */
+    @Test
+    void aNightShiftIsNotBroughtToTheChildsCareInTheMorning() {
+        Built b = build("utrecht", 18, 5, p -> p.job(JobKind.SHIFT).work(hours(22, 8, false))
+                .children(List.of(Profiles.child(2, Gender.MALE, "Sem"))));
+        List<Event> ways = b.chronicle().events().stream().filter(e -> e.kind() == EventKind.WORK || e.kind() == EventKind.COMMUTE
+                || e.kind() == EventKind.BRING_CHILD || e.kind() == EventKind.FETCH_CHILD)
+                .sorted(java.util.Comparator.comparing(Event::start)).toList();
+        assertTrue(b.of(EventKind.WORK).size() > 100, "work: " + b.of(EventKind.WORK).size());
+        for (int i = 1; i < ways.size(); i++) {
+            assertFalse(ways.get(i).start().isBefore(ways.get(i - 1).end()), ways.get(i - 1).id() + " overlaps " + ways.get(i).id());
+        }
+    }
+
     @Test
     void weekendWakesLater() {
         Built b = office(8, 17);

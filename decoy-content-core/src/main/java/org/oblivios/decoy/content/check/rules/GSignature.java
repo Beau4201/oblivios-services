@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.check.rules;
 
+import java.time.ZoneId;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,8 +15,10 @@ import org.oblivios.decoy.content.check.Checks;
 import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.PopulationRule;
 import org.oblivios.decoy.content.check.Violation;
+import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.data.DataSet;
 import org.oblivios.decoy.content.data.Spreads;
+import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.surface.Alarm;
 import org.oblivios.decoy.content.surface.BluetoothPair;
 import org.oblivios.decoy.content.surface.CalEvent;
@@ -32,7 +35,7 @@ import org.oblivios.decoy.content.surface.Visit;
  * saved network names are not kinds yet (their threshold needs the frequency of a value in its source). A value counts when it is in more than {@code signature.<kind>.max} percent of the plans of
  * the spreads of the persona's country and in at least {@value #MIN_PLANS} plans, so a chance repeat among few plans is no
  * report: the rule is weak under about 300 plans, which is its own limit. A value that every real phone shows is no
- * signature: the notification strings of the image. Judged only over
+ * signature: the notification strings of the image and the name of a public holiday on its day. Judged only over
  * {@value #MIN_PLANS} plans or more. File names are not a kind until the media view is one (Task 17); conversation text is
  * {@code S-OVERLAP}'s.
  */
@@ -47,7 +50,14 @@ public final class GSignature implements PopulationRule {
     public GSignature() {
         kinds.put("sites", (v, p) -> one(new TreeSet<>(v.browser().history().stream().map(Visit::domain).toList())));
         kinds.put("notes", (v, p) -> new HashSet<>(v.calendar().notes().stream().map(Note::text).toList()));
-        kinds.put("titles", (v, p) -> new HashSet<>(v.calendar().events().stream().map(CalEvent::title).toList()));
+        // the name of a public holiday on its day is the calendar of the country: every real phone with it shows the name
+        kinds.put("titles", (v, p) -> {
+            CountryPack pack = Checks.packOf(p);
+            LanguagePack names = LanguagePack.forService(pack, p.languages().get(0));
+            Set<String> out = new HashSet<>();
+            v.calendar().events().stream().filter(e -> !holiday(pack, names, e, p.inputs().zone())).forEach(e -> out.add(e.title()));
+            return out;
+        });
         kinds.put("alarms", (v, p) -> new HashSet<>(v.calendar().alarms().stream().map(Alarm::label).filter(l -> !l.isBlank()).toList()));
         kinds.put("mail", (v, p) -> {
             Set<String> out = new HashSet<>();
@@ -98,6 +108,11 @@ public final class GSignature implements PopulationRule {
     private static void add(Set<String> into, MailMessage m) {
         into.add(m.subject());
         into.add(m.body());
+    }
+
+    private static boolean holiday(CountryPack pack, LanguagePack names, CalEvent e, ZoneId zone) {
+        return e.allDay() && pack.holidayKey(e.start().atZone(zone).toLocalDate()).filter(names::has).map(names::text)
+                .filter(e.title()::equals).isPresent();
     }
 
     private static boolean platform(DeviceFacts facts, String title) {
