@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import org.oblivios.decoy.content.country.SenderKind;
 import org.oblivios.decoy.content.origin.Origin;
+import org.oblivios.decoy.content.origin.Sourced;
 
 /**
  * One conversation. For a person the address is the contact's number and {@code senderKind} is null; for a
@@ -13,7 +14,7 @@ import org.oblivios.decoy.content.origin.Origin;
  * separated by {@code ;}. The app computes a thread's title.
  */
 public record SmsThread(String address, SenderKind senderKind, List<SmsMessage> messages, List<String> members,
-        Origin origin) {
+        Origin origin) implements Sourced {
     public SmsThread {
         Objects.requireNonNull(origin, "origin");
         messages = List.copyOf(messages);

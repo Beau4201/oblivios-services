@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.oblivios.decoy.content.origin.Origin;
+import org.oblivios.decoy.content.origin.Sourced;
 
 /**
  * The settings of the decoy as a view of its story. {@code deviceName} is the platform's own name unless the persona
@@ -15,7 +16,7 @@ import org.oblivios.decoy.content.origin.Origin;
  */
 public record DevicePlan(String deviceName, List<String> languages, List<String> keyboardLayouts, List<String> learnedWords,
         String ringtone, LocalTime dndFrom, LocalTime dndTo, Map<String, String> accessibility, String backupState,
-        Origin origin) {
+        Origin origin) implements Sourced {
     public DevicePlan {
         Objects.requireNonNull(origin, "origin");
         languages = List.copyOf(languages);

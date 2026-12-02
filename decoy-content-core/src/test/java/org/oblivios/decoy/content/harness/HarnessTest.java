@@ -34,7 +34,7 @@ public class HarnessTest {
             "N-FAMILY", "N-BACKGROUND", "N-LABEL", "N-DISTINCT", "S-PHYSICAL", "O-PRESUMES", "G-SPREAD", "T-DAY-KIND",
             "C-CALLS", "C-VOLUME", "N-SHARE", "N-RHYTHM", "N-BURST", "N-CALLSHAPE",
             "F-PRESUMES", "S-ONE", "S-CAUSE", "B-ADDRESS", "E-STALE", "H-HARDWARE", "G-PLATFORM", "V-VERSION", "T-USAGE", "F-ROLE", "T-DAYPART", "M-RAW",
-            "N-NUMBER", "M-RESERVED", "T-OVERLAP", "M-EXIF", "L-LANGUAGE", "T-ONE-PLACE", "G-CLOCK"));
+            "N-NUMBER", "M-RESERVED", "T-OVERLAP", "M-EXIF", "L-LANGUAGE", "T-ONE-PLACE", "G-CLOCK", "G-ORIGIN"));
 
     private static Set<String> union(Set<String> a, Set<String> b) {
         Set<String> out = new HashSet<>(a);
@@ -48,7 +48,7 @@ public class HarnessTest {
      * (a bundle of production size would not), and a birthday title carries a given name, whose legitimate share is the
      * name's frequency, which the rule does not read yet (plan, ruling 150).
      */
-    static final Set<String> KNOWN_FAILING = Set.of("C-CLOSENESS", "G-ORIGIN",
+    static final Set<String> KNOWN_FAILING = Set.of("C-CLOSENESS",
             "G-SIGNATURE", "T-AWAY", "T-ASLEEP", "G-TIDY");
     private static final List<PoolConversation> POOL = TestPool.random(5000, Seed.of(17, 17));
     private static Report forty;
