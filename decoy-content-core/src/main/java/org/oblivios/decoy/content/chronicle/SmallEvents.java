@@ -23,10 +23,12 @@ import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.country.Sender;
 import org.oblivios.decoy.content.country.SenderKind;
 import org.oblivios.decoy.content.data.Spreads;
+import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.story.PlaceKind;
 import org.oblivios.decoy.content.surface.Shuffle;
 import org.oblivios.decoy.content.surface.Trip;
+import org.oblivios.decoy.content.world.Labels;
 import org.oblivios.decoy.content.world.World;
 import org.oblivios.decoy.content.world.WorldBuilder;
 import org.oblivios.decoy.content.world.WorldPerson;
@@ -67,6 +69,8 @@ final class SmallEvents {
     private static final int CLOSEST = 10;
     /** The last days of the span that stay inside the 90 days that the rule looks back from now, at any hour. */
     private static final int RECENT_DAYS = 89;
+    /** The sigma of the lognormal that gives how busy a week is with calls and messages; {@code [assumption]}, set against {@code N-BURST}. */
+    private static final double WEEK_SPREAD = 0.5;
 
     private final Chronicle before;
     private final World world;
@@ -80,6 +84,7 @@ final class SmallEvents {
     private final Map<String, Integer> counts = new HashMap<>();
     private final LocalDate recentFrom;
     private final Set<String> calledRecently = new HashSet<>();
+    private final Map<LocalDate, Double> weeks = new HashMap<>();
 
     private SmallEvents(Chronicle before, World world, CountryPack pack, Spreads spreads, Draws draws) {
         this.before = before;
@@ -265,9 +270,34 @@ final class SmallEvents {
                 .sorted(Comparator.comparingInt(WorldPerson::closeness)).toList());
         List<WorldPerson> farther = new ArrayList<>(reachable.subList(reachable.size() / 2, reachable.size()));
         Shuffle.inPlace(farther, draws.stream("small.unused"));
-        int unused = (int) Math.round(reachable.size() * world.habits().tidiness().unusedContacts());
+        int unused = unusedCount(world, spreads);
         reachable.removeAll(farther.subList(0, Math.min(unused, farther.size())));
         return reachable;
+    }
+
+    /**
+     * How many of the people with a number the persona leaves out. {@code G-TIDY} counts every saved contact with a number:
+     * the people, the practices that the language has a word for (nothing here decides whether those are called) and one person
+     * saved twice. The count keeps the share of unused contacts inside the range of the spreads even when all of those extra
+     * contacts stay unused, and the persona's own share is kept to that where it lies at the edge of the range.
+     */
+    static int unusedCount(World world, Spreads spreads) {
+        LanguagePack lang = LanguagePack.of(world.choices().language());
+        long practices = world.places().stream().filter(p -> (p.kind() == PlaceKind.DOCTOR || p.kind() == PlaceKind.DENTIST)
+                && Labels.roleLabel(p.kind(), lang).isPresent()).count();
+        int people = (int) world.people().stream().filter(p -> p.phone() != null).count();
+        return unusedCount(people, (int) practices + (world.habits().duplicateContact() ? 1 : 0),
+                world.habits().tidiness().unusedContacts(), spreads.value("tidiness.unusedContacts.low"),
+                spreads.value("tidiness.unusedContacts.high"));
+    }
+
+    /** {@code people} with a number and {@code extra} saved contacts beside them: the unused people, as the persona's share of them. */
+    static int unusedCount(int people, int extra, double share, double low, double high) {
+        int saved = people + extra;
+        int atLeast = (int) Math.ceil(saved * low);
+        int atMost = (int) Math.floor(saved * high) - extra;
+        // shortcut: a phone too small for both limits (under about 12 contacts) keeps the lower one, upgrade when the rule judges fewer than 20 contacts
+        return Math.max(atLeast, Math.min((int) Math.round(people * share), atMost));
     }
 
     /** Remembers a call of the last days: the closest people must have one ({@link #callTheClosest}). */
@@ -361,9 +391,19 @@ final class SmallEvents {
         }
     }
 
+    /**
+     * How busy a week is with calls and messages, one factor for the persona's week (a lognormal of mean 1): a real phone
+     * has busy weeks and quiet ones, and a plain count per day makes a phone of about one a day no burstier than independent
+     * instants ({@code N-BURST}).
+     */
+    private double week(LocalDate day) {
+        return weeks.computeIfAbsent(day.with(DayOfWeek.MONDAY), monday -> Math.exp(
+                WEEK_SPREAD * draws.stream("small.week." + monday).nextGaussian() - WEEK_SPREAD * WEEK_SPREAD / 2));
+    }
+
     /** What a day does to calls and messages. */
     private double phone(LocalDate day) {
-        double f = trip(day) != null ? 0.5 : 1;
+        double f = (trip(day) != null ? 0.5 : 1) * week(day);
         f *= weekend(day) || marked(day, EventKind.PUBLIC_HOLIDAY) ? 1.2 : 0.95;
         f *= marked(day, EventKind.BIRTHDAY) ? 1.2 : 1;
         f *= marked(day, EventKind.SICK) ? 0.8 : 1;

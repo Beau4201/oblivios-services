@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -17,6 +18,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.oblivios.decoy.content.Draws;
 import org.oblivios.decoy.content.Seed;
@@ -122,6 +124,25 @@ class SmallEventsTest {
         assertTrue(near > 3 * far, "closest five " + near + ", farthest five " + far);
     }
 
+    /**
+     * N-BURST over 1000 seeds: phones of about one call or message a day were barely burstier than independent instants,
+     * since the count of every day was a plain Poisson draw. A real phone has busy weeks and quiet ones, so the counts of
+     * the weeks spread wider than chance alone gives (variance over mean of 1 for a Poisson count).
+     */
+    @Test
+    void callsAndMessagesComeInBusyAndQuietWeeks() {
+        for (long seed = 1; seed <= 4; seed++) {
+            Built b = life(seed);
+            Chronicle c = complete(b, b.world(), seed);
+            Map<LocalDate, Long> perWeek = Stream.concat(small(c, EventKind.CALL).stream(), small(c, EventKind.MESSAGE).stream())
+                    .collect(Collectors.groupingBy(e -> e.start().atZone(c.zone()).toLocalDate().with(DayOfWeek.MONDAY),
+                            Collectors.counting()));
+            double mean = perWeek.values().stream().mapToLong(Long::longValue).average().orElseThrow();
+            double variance = perWeek.values().stream().mapToDouble(n -> (n - mean) * (n - mean)).sum() / (perWeek.size() - 1);
+            assertTrue(variance / mean > 2, "seed " + seed + ": variance over mean of the weekly counts " + variance / mean);
+        }
+    }
+
     @Test
     void someContactsAreNeverCalled() {
         Built b = life(2);
@@ -129,7 +150,7 @@ class SmallEventsTest {
         long reachable = b.world().people().stream().filter(p -> p.phone() != null).count();
         long reached = c.events().stream().filter(e -> e.kind() == EventKind.CALL || e.kind() == EventKind.MESSAGE)
                 .flatMap(e -> e.people().stream()).distinct().count();
-        long unused = Math.round(reachable * b.world().habits().tidiness().unusedContacts());
+        long unused = SmallEvents.unusedCount(b.world(), SPREADS);
         assertTrue(reached <= reachable - unused, reached + " of " + reachable + " reached, " + unused + " left unused");
     }
 
@@ -161,8 +182,29 @@ class SmallEventsTest {
             Chronicle c = complete(b, b.world(), seed);
             long reachable = b.world().people().stream().filter(p -> p.phone() != null).count();
             long called = small(c, EventKind.CALL).stream().flatMap(e -> e.people().stream()).distinct().count();
-            long unused = Math.round(reachable * b.world().habits().tidiness().unusedContacts());
+            long unused = SmallEvents.unusedCount(b.world(), SPREADS);
             assertEquals(reachable - Math.min(unused, (reachable + 1) / 2), called, "seed " + seed + ": " + called + " of " + reachable + " called");
+        }
+    }
+
+    /**
+     * G-TIDY over 1000 seeds: the persona's share of unused people lay at the edge of the range, and the practices and the twin
+     * contact that the rule counts as well pushed it over (37 of 104 = 0.356 against 0.35; 4 of 91 = 0.044 against 0.05).
+     */
+    @Test
+    void theUnusedCountKeepsTheShareOfEverySavedContactInsideTheRange() {
+        double low = SPREADS.value("tidiness.unusedContacts.low");
+        double high = SPREADS.value("tidiness.unusedContacts.high");
+        for (int people = 20; people <= 220; people++) {
+            for (int extra = 0; extra <= 3; extra++) {
+                for (double share : new double[] {low, 0.1, 0.2, 0.3, high}) {
+                    int unused = SmallEvents.unusedCount(people, extra, share, low, high);
+                    int saved = people + extra;
+                    String at = people + " people, " + extra + " extra, share " + share + ": " + unused + " unused";
+                    assertTrue((double) unused / saved >= low, "below the range, " + at);
+                    assertTrue((double) (unused + extra) / saved <= high, "above the range when the extra ones are unused, " + at);
+                }
+            }
         }
     }
 
