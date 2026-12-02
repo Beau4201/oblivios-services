@@ -27,6 +27,7 @@ import org.oblivios.decoy.content.data.DataSet;
 import org.oblivios.decoy.content.data.Spreads;
 import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.persona.PersonaProfile.JobKind;
+import org.oblivios.decoy.content.surface.Relation;
 import org.oblivios.decoy.content.world.Activity;
 import org.oblivios.decoy.content.world.Habits;
 import org.oblivios.decoy.content.world.World;
@@ -54,6 +55,15 @@ class SmallEventsTest {
         return with(w, new Habits(h.labels(), h.savesInternational(), h.calendarShare(), h.photoShare(), h.screenshots(),
                 h.paymentTexts(), h.callBackShare(), h.unreadShare(), h.dnd(), h.fontScale(), h.renamesDevice(),
                 h.contactGroups(), h.favourites(), h.duplicateContact(), h.contactRingtone(), h.notes(), h.rhythm(), h.rankExponent(), next, h.tidiness(), h.origin()));
+    }
+
+    /** The same world with a flat rank draw, as a persona at the low end of the exponent has: the tail weighs as much as the head. */
+    private static World flat(World w) {
+        Habits h = w.habits();
+        return with(w, new Habits(h.labels(), h.savesInternational(), h.calendarShare(), h.photoShare(), h.screenshots(),
+                h.paymentTexts(), h.callBackShare(), h.unreadShare(), h.dnd(), h.fontScale(), h.renamesDevice(),
+                h.contactGroups(), h.favourites(), h.duplicateContact(), h.contactRingtone(), h.notes(), h.rhythm(), 0.2,
+                h.activity(), h.tidiness(), h.origin()));
     }
 
     private static List<Event> small(Chronicle c, EventKind kind) {
@@ -171,6 +181,29 @@ class SmallEventsTest {
             for (WorldPerson p : closest) {
                 assertTrue(called.contains(p.id()), "seed " + seed + ": " + p.id() + " (closeness " + p.closeness() + ") is not called");
             }
+        }
+    }
+
+    /**
+     * C-CLOSENESS over 1000 seeds (seed 175): with 102 acquaintances in a list of 123 and a rank exponent near one, the calls
+     * to acquaintances (270) outnumbered those to the ten closest (249). The second clause of the rule holds whatever the rank draw.
+     */
+    @Test
+    void callsToAcquaintancesNeverOutnumberCallsToTheTenClosest() {
+        for (long seed = 1; seed <= 6; seed++) {
+            Built b = life(seed);
+            World w = flat(b.world());
+            Chronicle c = complete(b, w, seed);
+            List<WorldPerson> byCloseness = w.people().stream().filter(p -> p.phone() != null)
+                    .sorted(Comparator.comparingInt(WorldPerson::closeness)).toList();
+            Set<String> closest = byCloseness.stream().limit(10).map(WorldPerson::id).collect(Collectors.toSet());
+            Set<String> acquaintances = byCloseness.stream().filter(p -> p.relation() == Relation.ACQUAINTANCE)
+                    .map(WorldPerson::id).collect(Collectors.toSet());
+            assertTrue(acquaintances.size() > 10, "seed " + seed + ": the world has " + acquaintances.size() + " acquaintances");
+            long toClosest = small(c, EventKind.CALL).stream().filter(e -> closest.contains(e.people().get(0))).count();
+            long toAcquaintances = small(c, EventKind.CALL).stream().filter(e -> acquaintances.contains(e.people().get(0))).count();
+            assertTrue(toAcquaintances <= toClosest,
+                    "seed " + seed + ": " + toAcquaintances + " calls to acquaintances against " + toClosest + " to the ten closest");
         }
     }
 

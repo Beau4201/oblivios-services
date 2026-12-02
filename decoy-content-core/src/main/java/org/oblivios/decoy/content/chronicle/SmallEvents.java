@@ -26,6 +26,7 @@ import org.oblivios.decoy.content.data.Spreads;
 import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.story.PlaceKind;
+import org.oblivios.decoy.content.surface.Relation;
 import org.oblivios.decoy.content.surface.Shuffle;
 import org.oblivios.decoy.content.surface.Trip;
 import org.oblivios.decoy.content.world.Labels;
@@ -67,6 +68,8 @@ final class SmallEvents {
     private static final int REACH_TRIES = 50;
     /** The ten closest people, as {@code C-CLOSENESS} reads them. */
     private static final int CLOSEST = 10;
+    /** The call log may leave out one call in this many (a call that no free moment fits), as {@code CallsTest} allows. */
+    private static final int CALL_LOG_LEAVES_OUT = 50;
     /** The last days of the span that stay inside the 90 days that the rule looks back from now, at any hour. */
     private static final int RECENT_DAYS = 89;
     /** The sigma of the lognormal that gives how busy a week is with calls and messages; {@code [assumption]}, set against {@code N-BURST}. */
@@ -115,6 +118,7 @@ final class SmallEvents {
         made.contacts(EventKind.CALL, "small.calls.perWeek", world.habits().activity().calls(),
                 world.habits().callBackShare(), free);
         made.callTheClosest(free);
+        made.leadTheClosest(free);
         made.contacts(EventKind.MESSAGE, "small.messages.perWeek", world.habits().activity().texts(), SAME_THREAD, free);
         made.venueCalls(free);
         made.spamCalls(free);
@@ -329,6 +333,48 @@ final class SmallEvents {
                     note(EventKind.CALL, day, person.id());
                     break;
                 }
+            }
+        }
+    }
+
+    /**
+     * Calls to acquaintances may not outnumber those to the ten closest people ({@code C-CLOSENESS}); with a flat rank draw and
+     * a long list of acquaintances the tail outweighs the head. Calls are added to the ten closest, by the same rank draw, until
+     * they lead by the one in {@value #CALL_LOG_LEAVES_OUT} calls that the call log may still leave out.
+     */
+    private void leadTheClosest(Availability free) {
+        List<WorldPerson> reachable = reachable();
+        List<WorldPerson> closest = reachable.subList(0, Math.min(CLOSEST, reachable.size()));
+        if (closest.isEmpty()) {
+            return;
+        }
+        Map<String, Integer> calls = new HashMap<>();
+        Stream.concat(before.events().stream(), out.stream()).filter(e -> e.kind() == EventKind.CALL && e.people().size() == 1)
+                .forEach(e -> calls.merge(e.people().get(0), 1, Integer::sum));
+        int toClosest = closest.stream().mapToInt(p -> calls.getOrDefault(p.id(), 0)).sum();
+        int toAcquaintances = world.people().stream().filter(p -> p.relation() == Relation.ACQUAINTANCE)
+                .mapToInt(p -> calls.getOrDefault(p.id(), 0)).sum();
+        int missing = toAcquaintances + toAcquaintances / CALL_LOG_LEAVES_OUT + 1 - toClosest;
+        double[] upTo = new double[closest.size()];
+        double sum = 0;
+        for (int i = 0; i < upTo.length; i++) {
+            sum += Math.pow(i + 1 + FLATTER_HEAD, -world.habits().rankExponent());
+            upTo[i] = sum;
+        }
+        RandomGenerator r = draws.stream("small.lead");
+        for (int tries = REACH_TRIES * Math.max(0, missing); missing > 0 && tries > 0; tries--) {
+            double roll = r.nextDouble() * sum;
+            int i = 0;
+            while (i < upTo.length - 1 && roll >= upTo[i]) {
+                i++;
+            }
+            WorldPerson person = closest.get(i);
+            LocalDate day = days.get(r.nextInt(days.size()));
+            List<Instant> at = Bursts.times(1, day, zone(day), world.habits().rhythm(), free, r);
+            if (!at.isEmpty() && event(EventKind.CALL, day, at.get(0), at.get(0), zone(day), "", List.of(person.id()), "",
+                    Origin.world(person.id())) != null) {
+                note(EventKind.CALL, day, person.id());
+                missing--;
             }
         }
     }
