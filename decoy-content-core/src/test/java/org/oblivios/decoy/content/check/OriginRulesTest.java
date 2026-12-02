@@ -205,6 +205,15 @@ class OriginRulesTest {
         assertEquals(0, count(with(bare(), trip(), after), "T-AWAY"));
     }
 
+    /** A public holiday is an all-day entry that is not yearly: a phone's calendar shows it while its owner is away. */
+    @Test
+    void anAllDayEntryDuringATripIsNoAppointment() {
+        Instant at = ago(20, 0);
+        CalEvent holiday = new CalEvent("Holiday", at, at.plus(Duration.ofDays(1)), true, "", "", List.of(), "", null, Set.of(),
+                Origin.world("self"));
+        assertEquals(0, count(with(bare(), trip(), new CalendarPlan(List.of(holiday), List.of(), List.of())), "T-AWAY"));
+    }
+
     @Test
     void onlineShopAsAPlaceIsReported() {
         String online = Checks.packOf(bare().persona()).onlineShops().get(0);

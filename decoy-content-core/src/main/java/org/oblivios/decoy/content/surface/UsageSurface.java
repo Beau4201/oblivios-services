@@ -11,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.oblivios.decoy.content.chronicle.Availability;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.chronicle.Event;
 import org.oblivios.decoy.content.chronicle.Trace;
@@ -40,8 +41,18 @@ public final class UsageSurface {
 
     /** Whether the event is one that leaves a stay in the trail. */
     public static boolean leavesStay(Event e, Chronicle chronicle) {
+        return leavesStay(e, chronicle, chronicle.availability());
+    }
+
+    /**
+     * As above, with the availability of the chronicle, which sorts every event when it is built. An event in a sleep
+     * (further than the edge of {@code T-ASLEEP} from both ends) is something done to the phone, a courier's ring at
+     * the door, not something the persona does: no app opens.
+     */
+    private static boolean leavesStay(Event e, Chronicle chronicle, Availability availability) {
         return !e.start().isBefore(windowStart(chronicle)) && !e.start().isAfter(chronicle.now())
-                && Duration.between(e.start(), e.end()).compareTo(MAX_EVENT) <= 0;
+                && Duration.between(e.start(), e.end()).compareTo(MAX_EVENT) <= 0
+                && !availability.asleepWithin(e.start(), Availability.SLEEP_EDGE);
     }
 
     /** The packages that an event opens: those of its traces, and the picked app of the site it logs in to. */
@@ -56,8 +67,9 @@ public final class UsageSurface {
 
     public static UsagePlan generate(Chronicle chronicle, List<AppSpec> picked) {
         List<UsageSession> sessions = new ArrayList<>();
+        Availability availability = chronicle.availability();
         for (Event e : chronicle.events()) {
-            if (!leavesStay(e, chronicle)) {
+            if (!leavesStay(e, chronicle, availability)) {
                 continue;
             }
             int seconds = (int) Math.max(MIN_SECONDS, Math.min(MAX_SECONDS, Duration.between(e.start(), e.end()).toSeconds()));

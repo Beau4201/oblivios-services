@@ -558,7 +558,7 @@ public final class RuleFixtures {
         CASES.put("T-DAY-KIND", () -> planted(with(bare(persona(b -> b.job(JobKind.OFFICE))), chronicle(event("work",
                 EventKind.WORK, Instant.parse("2026-04-27T07:00:00Z"), Instant.parse("2026-04-27T15:00:00Z"))))));
         CASES.put("S-CAUSE", () -> planted(serviceText(SenderKind.PARCEL, "x", ago(3, 0))));
-        CASES.put("G-TIDY", () -> planted(tidy(20, 20, 20, 20)));
+        CASES.put("G-TIDY", () -> planted(tidy(20, 20)));
         // eight hours of work at the workplace, and an errand at home two hours into them
         CASES.put("T-OVERLAP", () -> planted(with(bare(), chronicle(
                 new Event("shift", EventKind.WORK, ago(3, 0), ago(3, -8), ZONE, "work", List.of(), Event.Layer.ROUTINE, Set.of(),
@@ -610,12 +610,18 @@ public final class RuleFixtures {
                 List.of(smsThread(name, kind, List.of(sms(at, true, body, null)), List.of()))));
     }
 
-    /**
-     * A phone of {@code contacts} contacts of which {@code used} were called, and {@code events} calendar entries of
-     * which {@code full} left every trace: a photo at their start and their title in a note.
-     */
-    public static ContentPlan tidy(int contacts, int used, int events, int full) {
+    /** A phone of {@code contacts} contacts of which {@code used} were called. */
+    public static ContentPlan tidy(int contacts, int used) {
+        return tidy(contacts, used, 0);
+    }
+
+    /** As above, and {@code withoutNumber} contacts that hold an address and no number, which nothing can call. */
+    public static ContentPlan tidy(int contacts, int used, int withoutNumber) {
         List<Contact> saved = new ArrayList<>();
+        for (int i = 0; i < withoutNumber; i++) {
+            saved.add(new Contact("mail" + i, "Mail " + i, List.of(), List.of("mail" + i + "@example.org"), null, null, null, false,
+                    null, null, null, ago(40, 0), ago(40, 0), Origin.world("mail" + i)));
+        }
         List<Call> calls = new ArrayList<>();
         for (int i = 0; i < contacts; i++) {
             saved.add(contact("c" + i, "Name " + i, number(i)));
@@ -623,18 +629,7 @@ public final class RuleFixtures {
                 calls.add(RuleFixtures.call(number(i), ago(2, i), 30, CallType.OUTGOING));
             }
         }
-        List<CalEvent> entries = new ArrayList<>();
-        List<Note> notes = new ArrayList<>();
-        List<MediaItem> photos = new ArrayList<>();
-        for (int i = 0; i < events; i++) {
-            entries.add(RuleFixtures.event("Plan " + i, ago(30 + i, 0), false));
-            if (i < full) {
-                notes.add(note("Plan " + i, ago(31 + i, 0), false));
-                photos.add(photo(52.09, 5.12, ago(30 + i, 0).plus(Duration.ofMinutes(20))));
-            }
-        }
-        return with(bare(), people(saved, calls, List.of()), new CalendarPlan(entries, List.of(), notes),
-                new MediaPlan(photos, List.of()));
+        return with(bare(), people(saved, calls, List.of()));
     }
 
     /** A calendar entry of the persona; {@code yearly} makes it an all-day birthday rule, else it lasts an hour. */

@@ -24,7 +24,9 @@ import org.oblivios.decoy.content.Seed;
 import org.oblivios.decoy.content.TestSetup;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.chronicle.Event;
+import org.oblivios.decoy.content.chronicle.EventKind;
 import org.oblivios.decoy.content.chronicle.Trace;
+import org.oblivios.decoy.content.check.RuleFixtures;
 import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.country.Packs;
 import org.oblivios.decoy.content.origin.Origin;
@@ -107,6 +109,16 @@ class TraceSurfacesTest {
                 assertEquals(e.start(), s.start());
             }
         }
+    }
+
+    /** A courier rings at the door while the persona sleeps: nothing the persona does, so no app is opened (T-ASLEEP). */
+    @Test
+    void noStayInASleep() {
+        Event night = RuleFixtures.event("night", EventKind.SLEEP, RuleFixtures.ago(3, 0), RuleFixtures.ago(3, -8));
+        Event rung = RuleFixtures.caused("rung", EventKind.DELIVERY, RuleFixtures.ago(3, -4), "Carrier", Origin.world("self"), Trace.CALL);
+        Event awake = RuleFixtures.caused("awake", EventKind.DELIVERY, RuleFixtures.ago(2, -4), "Carrier", Origin.world("self"), Trace.CALL);
+        List<UsageSession> sessions = UsageSurface.generate(RuleFixtures.chronicle(night, rung, awake), List.of()).sessions();
+        assertEquals(List.of("awake"), sessions.stream().map(s -> s.origin().id()).toList());
     }
 
     @Test

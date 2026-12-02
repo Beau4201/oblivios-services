@@ -230,18 +230,24 @@ class ExaminerRulesTest {
 
     @Test
     void aPhoneThatIsTooTidyIsReported() {
-        // no contact unused, and every entry with all its traces
-        assertEquals(2, count(RuleFixtures.tidy(20, 20, 20, 20), "G-TIDY"));
+        // no contact unused
+        assertEquals(1, count(RuleFixtures.tidy(20, 20), "G-TIDY"));
     }
 
     @Test
     void aPhoneWithLooseEndsPasses() {
-        assertEquals(0, count(RuleFixtures.tidy(20, 17, 20, 6), "G-TIDY"));
+        assertEquals(0, count(RuleFixtures.tidy(20, 17), "G-TIDY"));
+    }
+
+    /** A contact with an address and no number cannot be called: it is no loose end (the draw counts people with a phone). */
+    @Test
+    void aContactWithoutANumberIsNotCountedUnused() {
+        assertEquals(0, count(RuleFixtures.tidy(20, 17, 10), "G-TIDY"));
     }
 
     @Test
     void aPhoneWithTooFewItemsIsNotJudged() {
-        assertEquals(0, count(RuleFixtures.tidy(5, 5, 5, 5), "G-TIDY"));
+        assertEquals(0, count(RuleFixtures.tidy(5, 5), "G-TIDY"));
     }
 
     @Test

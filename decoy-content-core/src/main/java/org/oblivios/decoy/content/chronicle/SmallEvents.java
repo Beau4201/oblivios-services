@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.random.RandomGenerator;
 import java.util.stream.Stream;
@@ -60,6 +61,8 @@ final class SmallEvents {
      * both shares of {@code N-SHARE} ({@code [assumption]}, set with the range of the exponent).
      */
     private static final int FLATTER_HEAD = 1;
+    /** Days tried to reach a person the rank draw left out, until one has free time. */
+    private static final int REACH_TRIES = 50;
 
     private final Chronicle before;
     private final World world;
@@ -267,6 +270,7 @@ final class SmallEvents {
             upTo[i] = sum;
         }
         double perDay = rate(key, activity) / 7;
+        Set<String> reached = new HashSet<>();
         for (LocalDate day : days) {
             RandomGenerator r = stream(kind, day, "items");
             Instant last = null;
@@ -282,7 +286,26 @@ final class SmallEvents {
                     with = reachable.get(i);
                 }
                 last = at;
-                event(kind, day, at, at, zone(day), "", List.of(with.id()), "", Origin.world(with.id()));
+                if (event(kind, day, at, at, zone(day), "", List.of(with.id()), "", Origin.world(with.id())) != null) {
+                    reached.add(with.id());
+                }
+            }
+        }
+        // The tail of the rank draw alone leaves far more people unreached than the persona's own share of unused
+        // contacts (0.36 to 0.67 against 0.05 to 0.34 in a list of 200 or more, measured over the real pool of format 2): a person
+        // the persona did not leave out is reached once, on a day of the phone's own.
+        for (WorldPerson person : reachable) {
+            if (reached.contains(person.id())) {
+                continue;
+            }
+            RandomGenerator r = draws.stream("small.reached." + kind + "." + person.id());
+            for (int tries = 0; tries < REACH_TRIES; tries++) {
+                LocalDate day = days.get(r.nextInt(days.size()));
+                List<Instant> at = Bursts.times(1, day, zone(day), world.habits().rhythm(), free, r);
+                if (!at.isEmpty() && event(kind, day, at.get(0), at.get(0), zone(day), "", List.of(person.id()), "",
+                        Origin.world(person.id())) != null) {
+                    break;
+                }
             }
         }
     }

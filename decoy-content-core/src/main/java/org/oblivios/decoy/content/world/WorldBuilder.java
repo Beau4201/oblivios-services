@@ -649,7 +649,7 @@ public final class WorldBuilder {
                 drawn(s, "activity.photoBurst"), drawn(s, "activity.notes"), drawn(s, "activity.browsing"),
                 drawn(s, "activity.callLength"));
         Tidiness tidiness = new Tidiness(drawn(s, "tidiness.unusedContacts"), drawn(s, "tidiness.unexplainedMessages"),
-                drawn(s, "tidiness.fullTraceEvents"), drawn(s, "tidiness.offPhoneCauses"));
+                drawn(s, "tidiness.offPhoneCauses"));
         return new Habits(labels, chance(s, "habit.savesInternational"), drawn(s, "habit.calendarShare"),
                 drawn(s, "habit.photoShare"), chance(s, "habit.screenshots"), chance(s, "habit.paymentTexts"),
                 drawn(s, "habit.callBackShare"), drawn(s, "habit.unreadShare"), chance(s, "habit.dnd"), fontScale,

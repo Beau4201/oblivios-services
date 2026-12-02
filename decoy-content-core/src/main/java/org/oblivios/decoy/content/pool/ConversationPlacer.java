@@ -71,6 +71,15 @@ public final class ConversationPlacer {
     private static final int TRIES = 4;
     /** An event without an end note lasts this long. */
     private static final long DEFAULT_EVENT_MINUTES = 60;
+    /**
+     * The kinds the persona's routine makes itself. A conversation that says the persona is at work, at school or on a
+     * child's run is placed inside the routine's own block of that kind, which is busy by definition: asking the
+     * persona to be free for it put such a conversation only on the days without that block (T-DAY-KIND, ADR-384). The
+     * block is the event, so the conversation adds none; a note of these kinds that leaves traces cannot be bound to
+     * a block and its conversation is not placed.
+     */
+    private static final Set<EventKind> ROUTINE_KINDS = EnumSet.of(EventKind.WORK, EventKind.SCHOOL, EventKind.BRING_CHILD,
+            EventKind.FETCH_CHILD);
 
     private ConversationPlacer() {}
 
@@ -746,7 +755,13 @@ public final class ConversationPlacer {
                 if (a instanceof EventNote e && e.at() != null) {
                     Instant from = eventStart(c, e, start);
                     Instant to = eventEnd(e, from);
-                    if (to.isAfter(frame.now()) || from.isBefore(frame.phoneStart()) || !availability.free(from, to)) {
+                    if (to.isAfter(frame.now()) || from.isBefore(frame.phoneStart())) {
+                        return false;
+                    }
+                    boolean fits = ROUTINE_KINDS.contains(e.kind())
+                            ? e.leaves().isEmpty() && availability.at(from).filter(b -> b.kind() == e.kind()).isPresent()
+                            : availability.free(from, to);
+                    if (!fits) {
                         return false;
                     }
                 }
@@ -770,7 +785,7 @@ public final class ConversationPlacer {
         List<Event> eventsOf(PoolConversation c, List<WorldPerson> members, Cast cast, LocalDate start) {
             List<Event> out = new ArrayList<>();
             for (Annotation a : c.annotations()) {
-                if (a instanceof EventNote e && e.at() != null) {
+                if (a instanceof EventNote e && e.at() != null && !ROUTINE_KINDS.contains(e.kind())) {
                     Instant from = eventStart(c, e, start);
                     List<String> people = e.who().stream().filter(s -> !s.equals("A"))
                             .map(s -> s.length() == 1 ? members.get(s.charAt(0) - 'B').id() : cast.holders().get(role(s)).id()).toList();

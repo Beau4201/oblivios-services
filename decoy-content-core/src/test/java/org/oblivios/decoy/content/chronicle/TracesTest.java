@@ -24,7 +24,7 @@ class TracesTest {
         return new Habits(h.labels(), h.savesInternational(), share, share, yes, yes, h.callBackShare(), h.unreadShare(),
                 h.dnd(), h.fontScale(), h.renamesDevice(), h.contactGroups(), h.favourites(), h.duplicateContact(), h.contactRingtone(), h.notes(), h.rhythm(),
                 h.rankExponent(), h.activity(),
-                new Tidiness(t.unusedContacts(), t.unexplainedMessages(), t.fullTraceEvents(), offPhone), h.origin());
+                new Tidiness(t.unusedContacts(), t.unexplainedMessages(), offPhone), h.origin());
     }
 
     private static Chronicle chronicle(long seed, boolean yes, double share) {

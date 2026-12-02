@@ -20,9 +20,9 @@ import org.oblivios.decoy.content.world.WorldPlace;
 
 /**
  * {@code T-AWAY}: inside a span away from home, a calendar entry that is not all-day and not of the span's event, a
- * photo within {@value #HOME_METRES} m of home, or a home network saved for the first time. The rule reads a yearly
- * entry as the all-day entry, though {@code CalEvent.allDay} exists, so a public holiday inside a span is reported
- * unless it is of the span's event (open: plan ruling 141); an entry is of the span when its origin is the span's event.
+ * photo within {@value #HOME_METRES} m of home, or a home network saved for the first time. An all-day entry (a
+ * birthday, a public holiday, the trip's own entry) is no appointment: a phone's calendar shows a holiday while its
+ * owner is away. An entry is of the span when its origin is the span's event.
  */
 public final class TAway implements OriginRule {
     static final double HOME_METRES = 1000;
@@ -37,7 +37,7 @@ public final class TAway implements OriginRule {
         Optional<WorldPlace> home = story.places().stream().filter(p -> p.kind() == PlaceKind.HOME).findFirst();
         for (Span span : story.away()) {
             for (CalEvent e : v.calendar().events()) {
-                if (!e.yearly() && inside(e.start(), span) && !ofSpan(e, span)) {
+                if (!e.allDay() && inside(e.start(), span) && !ofSpan(e, span)) {
                     out.add(new Violation(id(), "appointment '" + e.title() + "' at " + e.start() + " while away (" + span.what() + ")"));
                 }
             }

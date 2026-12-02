@@ -300,7 +300,6 @@ class WorldBuilderTest {
         spread(s, "activity.callLength", habits, h -> h.activity().callLength());
         spread(s, "tidiness.unusedContacts", habits, h -> h.tidiness().unusedContacts());
         spread(s, "tidiness.unexplainedMessages", habits, h -> h.tidiness().unexplainedMessages());
-        spread(s, "tidiness.fullTraceEvents", habits, h -> h.tidiness().fullTraceEvents());
         spread(s, "tidiness.offPhoneCauses", habits, h -> h.tidiness().offPhoneCauses());
     }
 

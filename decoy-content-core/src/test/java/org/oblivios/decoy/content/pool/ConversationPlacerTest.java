@@ -17,6 +17,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.oblivios.decoy.content.Draws;
@@ -163,6 +164,33 @@ class ConversationPlacerTest {
         for (Event e : placed.events()) {
             assertTrue(f.frame().availability().free(e.start(), e.end()), "the persona is busy during " + e.start() + " to " + e.end());
         }
+    }
+
+    /**
+     * "I have to go to a customer at half past twelve": the persona is at work, which is the routine's own busy block.
+     * Asking the persona to be free for it put such a conversation on the days without work (T-DAY-KIND).
+     */
+    @Test
+    void anEventOfTheRoutineIsPlacedInItsOwnBlock() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        EventNote work = new EventNote(1, "k1", EventKind.WORK, List.of("A"), 'A', null, 0, LocalTime.of(12, 30), null, Set.of());
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 12, List.of(work)), f.draws());
+        assertFalse(placed.conversations().isEmpty(), "nothing was placed, so nothing was checked");
+        for (FilledConversation c : placed.conversations()) {
+            Instant at = startDay(f, c.messages().get(0), 0).atTime(12, 30).atZone(f.zone()).toInstant();
+            assertEquals(Optional.of(EventKind.WORK), f.frame().availability().at(at).map(b -> b.kind()), c.poolId() + " at " + at);
+        }
+        assertTrue(placed.events().stream().noneMatch(e -> e.kind() == EventKind.WORK), "the routine's block is the event: a second one overlaps it");
+    }
+
+    @Test
+    void aChildRunIsPlacedOnlyForAPersonaWhoMakesOne() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        EventNote run = new EventNote(1, "e1", EventKind.BRING_CHILD, List.of("A"), 'A', null, 0, LocalTime.of(20, 0), null, Set.of());
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 12, List.of(run)), f.draws());
+        assertTrue(placed.conversations().isEmpty(), "this persona has no child: nobody brings one");
     }
 
     @Test

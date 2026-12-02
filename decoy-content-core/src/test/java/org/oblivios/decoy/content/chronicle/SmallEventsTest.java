@@ -132,6 +132,19 @@ class SmallEventsTest {
         assertTrue(reached <= reachable - unused, reached + " of " + reachable + " reached, " + unused + " left unused");
     }
 
+    /** The tail of the rank draw would leave more people unreached than the persona's own share (G-TIDY, ADR-384). */
+    @Test
+    void everyoneNotDrawnUnusedIsCalled() {
+        for (long seed = 1; seed <= 12; seed++) {
+            Built b = life(seed);
+            Chronicle c = complete(b, b.world(), seed);
+            long reachable = b.world().people().stream().filter(p -> p.phone() != null).count();
+            long called = small(c, EventKind.CALL).stream().flatMap(e -> e.people().stream()).distinct().count();
+            long unused = Math.round(reachable * b.world().habits().tidiness().unusedContacts());
+            assertEquals(reachable - Math.min(unused, (reachable + 1) / 2), called, "seed " + seed + ": " + called + " of " + reachable + " called");
+        }
+    }
+
     @Test
     void ordersAreDeliveredAfterwards() {
         Built b = life(3);
