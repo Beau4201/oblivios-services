@@ -75,7 +75,7 @@ public final class TUsage implements OriginRule {
     }
 
     private void judge(String what, Object item, Trace trace, Chronicle c, Set<String> stays, List<Violation> out) {
-        // shortcut: a message and a photo name no event yet (Task 26 and 17), so only items that do are judged
+        // an item whose origin is no event of the chronicle (a world entry, an answer) has no stay to judge
         if (!(item instanceof Sourced s)) {
             return;
         }

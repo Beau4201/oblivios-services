@@ -16,7 +16,8 @@ import org.oblivios.decoy.content.surface.Call;
 /**
  * {@code C-VOLUME}: the minutes called a month leave the range {@code calls.minutes.perMonth} of the spreads, over a
  * log of {@value #MIN_DAYS} days or more.
- * shortcut: only the calls are judged until the other volumes are views of the chronicle (plan Tasks 15 and 17).
+ * shortcut: only the calls are judged; the range of the message volume has no source yet (decoy-messenger-history.md),
+ * upgrade when one is read.
  */
 public final class CVolume implements ExaminerRule {
     static final int MIN_DAYS = 60;

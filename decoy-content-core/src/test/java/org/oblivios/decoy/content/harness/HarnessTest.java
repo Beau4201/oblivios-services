@@ -252,6 +252,16 @@ public class HarnessTest {
     }
 
     @Test
+    void timingHasOneLineForEveryBuiltPlanAndLeavesTheReportEqual() {
+        Config c = new Config(PersonaClass.all("nl", "NL"), 6, POOL, PlanHarness.NOW, false);
+        List<String> lines = new java.util.ArrayList<>();
+        Report timed = PlanHarness.run(c, v -> { }, lines::add);
+        assertEquals(PlanHarness.run(c), timed);
+        assertEquals(timed.plans(), lines.size());
+        assertTrue(lines.stream().allMatch(l -> l.split("\t").length == 3 && l.matches("\\d+\t\\d+\t\\d+")), lines.toString());
+    }
+
+    @Test
     void sameSeedsSameReport() {
         Config c = new Config(PersonaClass.all("nl", "NL"), 6, POOL, PlanHarness.NOW, false);
         assertEquals(PlanHarness.run(c), PlanHarness.run(c));

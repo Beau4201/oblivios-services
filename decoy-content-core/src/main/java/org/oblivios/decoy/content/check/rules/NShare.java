@@ -18,7 +18,8 @@ import org.oblivios.decoy.content.persona.PersonaProfile.Gender;
  * 0.20 to 0.25, or that of the three most called leaves 0.40 to 0.48, or more than 10 percent of them leave their
  * gender's mean of the first share by more than two standard deviations (generation design, from the signature study;
  * that it holds beyond students is {@code [assumption]}).
- * shortcut: only the calls are counted until the messages are views of the chronicle (plan Task 26).
+ * shortcut: only the calls are counted, as the ranges above are those of calls; add the messages when a source gives
+ * their share.
  */
 public final class NShare implements PopulationRule {
     static final int MIN_PERSONAS = 10;

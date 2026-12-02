@@ -165,6 +165,14 @@ public final class PlanHarness {
 
     /** As {@link #run(Config)}, and every violation of a population rule is given to {@code population} (the report keeps three). */
     public static Report run(Config c, java.util.function.Consumer<Violation> population) {
+        return run(c, population, line -> { });
+    }
+
+    /**
+     * As above, and {@code timing} gets a line {@code plan, milliseconds to build and check it, heap in MiB after it} for every
+     * plan built. The lines are outside the {@link Report}, which stays equal across runs.
+     */
+    public static Report run(Config c, java.util.function.Consumer<Violation> population, java.util.function.Consumer<String> timing) {
         Map<String, Integer> byRule = new TreeMap<>();
         Map<PersonaClass, int[]> classes = new LinkedHashMap<>();
         Map<String, List<String>> examples = new TreeMap<>();
@@ -181,6 +189,7 @@ public final class PlanHarness {
             PersonaProfile profile = profile(c, n, year);
             int[] count = cls == null ? null : classes.computeIfAbsent(cls, k -> new int[2]);
             ContentPlan p;
+            long started = System.nanoTime();
             try {
                 p = build(profile, seed, c.pool(), c.bundles(), c.now());
             } catch (IllegalArgumentException e) {
@@ -202,6 +211,8 @@ public final class PlanHarness {
                 }
                 add(examples, v.ruleId(), v.detail());
             }
+            Runtime heap = Runtime.getRuntime();
+            timing.accept(n + "\t" + (System.nanoTime() - started) / 1_000_000 + "\t" + (heap.totalMemory() - heap.freeMemory() >> 20));
             views.add(PhoneViews.of(p));
             personas.add(p.persona());
         }
@@ -242,8 +253,19 @@ public final class PlanHarness {
         PoolRead read = readPool(a);
         Config c = config(a, read);
         List<Violation> populationViolations = new ArrayList<>();
-        Report r = run(c, populationViolations::add);
+        List<String> timing = new ArrayList<>();
+        Report r = run(c, populationViolations::add, timing::add);
         Path out = Path.of(a.get("out"));
+        if (a.containsKey("timing")) {
+            List<String> lines = new ArrayList<>(List.of("plan\tms\theapMiB"));
+            lines.addAll(timing);
+            Files.write(Path.of(a.get("timing")), lines);
+            long[] ms = timing.stream().mapToLong(l -> Long.parseLong(l.split("\t")[1])).sorted().toArray();
+            if (ms.length > 0) {
+                System.out.println("build and check, ms: median " + ms[ms.length / 2] + ", 99th percentile " + ms[(int) Math.ceil(ms.length * 0.99) - 1]
+                        + ", maximum " + ms[ms.length - 1] + " over " + ms.length + " plans");
+            }
+        }
         if (a.containsKey("details")) {
             // every violation of a population rule, one per line: the report keeps three examples a rule
             Files.write(Path.of(a.get("details")), populationViolations.stream().map(v -> v.ruleId() + "\t" + clean(v.detail())).toList());
