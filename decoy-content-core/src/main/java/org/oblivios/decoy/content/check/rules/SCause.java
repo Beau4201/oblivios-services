@@ -60,7 +60,8 @@ public final class SCause implements OriginRule {
                 fault(faults, "codes of events that are no log-in", e);
             }
             if (e.traces().contains(Trace.PAYMENT_SMS)
-                    && !(e.kind() == EventKind.PAYMENT && (of == EventKind.ORDER || of == EventKind.SHOP_VISIT || of == EventKind.BOOKING))) {
+                    && !(e.kind() == EventKind.PAYMENT && (of == EventKind.ORDER || of == EventKind.SHOP_VISIT || of == EventKind.BOOKING
+                            || asked(e)))) {
                 fault(faults, "payment texts of events without a purchase", e);
             }
         }
@@ -103,6 +104,11 @@ public final class SCause implements OriginRule {
             }
         }
         faults.forEach((what, seen) -> out.add(new Violation(id(), seen[0] + " " + what + ", first: " + Checks.shown(seen[1]))));
+    }
+
+    /** A transfer between people (a loan, a split bill) is asked for in its conversation, which is its cause where no purchase is. */
+    private static boolean asked(Event e) {
+        return e.layer() == Event.Layer.CONVERSATION && e.origin().kind() == Origin.Kind.WORLD;
     }
 
     private static boolean of(Event e, String company, Instant from, Instant to) {

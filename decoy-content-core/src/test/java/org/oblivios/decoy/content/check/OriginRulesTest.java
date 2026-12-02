@@ -159,6 +159,16 @@ class OriginRulesTest {
         assertEquals(0, count(with(bare(), chronicle(booking, paid)), "S-CAUSE"));
     }
 
+    /** A transfer between people (a loan, a split bill) is asked for in its conversation, and has no purchase to name. */
+    @Test
+    void aTransferAskedForInAConversationNeedsNoPurchase() {
+        Event story = caused("t", EventKind.PAYMENT, ago(3, 0), "x", Origin.world("p1"), Trace.PAYMENT_SMS);
+        Event asked = new Event(story.id(), story.kind(), story.start(), story.end(), story.zone(), story.placeId(), story.people(),
+                Event.Layer.CONVERSATION, story.traces(), story.details(), story.origin());
+        assertEquals(0, count(with(bare(), chronicle(asked)), "S-CAUSE"));
+        assertEquals(1, count(with(bare(), chronicle(story)), "S-CAUSE"), "a payment of the story with no purchase is still reported");
+    }
+
     @Test
     void itemWithoutOriginIsReported() {
         ContentPlan p = with(bare(), people(List.of(contact("c1", "Sam Example", number(1))), List.of(), List.of()));
