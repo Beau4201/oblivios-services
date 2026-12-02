@@ -78,6 +78,8 @@ public final class ConversationPlacer {
      * block is the event, so the conversation adds none; a note of these kinds that leaves traces cannot be bound to
      * a block and its conversation is not placed.
      */
+    /** What a payment of a conversation can be for; the kinds that S-CAUSE takes as the cause of a payment text. */
+    private static final Set<EventKind> PURCHASE_KINDS = EnumSet.of(EventKind.BOOKING, EventKind.ORDER, EventKind.SHOP_VISIT);
     private static final Set<EventKind> ROUTINE_KINDS = EnumSet.of(EventKind.WORK, EventKind.SCHOOL, EventKind.BRING_CHILD,
             EventKind.FETCH_CHILD);
 
@@ -793,7 +795,22 @@ public final class ConversationPlacer {
                             Event.Layer.CONVERSATION, e.leaves(), Map.of(), Origin.world(members.get(0).id())));
                 }
             }
-            return out;
+            return paidFor(out);
+        }
+
+        /**
+         * A payment of a conversation is for the last purchase of that conversation that starts at or before it (a share of a
+         * booked hotel): the story's rule S-CAUSE asks a payment text for its purchase. A payment before every purchase, or
+         * in a conversation with none, keeps the world as its origin.
+         * shortcut: a transfer between people with no purchase beside it still has no cause, add a cause for it when one is placed.
+         */
+        private static List<Event> paidFor(List<Event> events) {
+            return events.stream().map(e -> e.kind() != EventKind.PAYMENT ? e : events.stream()
+                    .filter(p -> PURCHASE_KINDS.contains(p.kind()) && !p.start().isAfter(e.start()))
+                    .max(java.util.Comparator.comparing(Event::start))
+                    .map(p -> new Event(e.id(), e.kind(), e.start(), e.end(), e.zone(), e.placeId(), e.people(), e.layer(),
+                            e.traces(), e.details(), Origin.event(p.id())))
+                    .orElse(e)).toList();
         }
 
         FilledConversation fill(PoolConversation c, List<WorldPerson> members, Cast cast, LocalDate start, List<Event> events) {

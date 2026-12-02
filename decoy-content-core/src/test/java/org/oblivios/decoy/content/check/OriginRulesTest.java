@@ -151,6 +151,14 @@ class OriginRulesTest {
         }
     }
 
+    /** A booking is a purchase: a payment that follows it, as a share of a booked hotel, has its cause. */
+    @Test
+    void aPaymentOfABookingHasItsPurchase() {
+        Event booking = caused("bk", EventKind.BOOKING, ago(4, 0), "x", Origin.world("self"));
+        Event paid = caused("p", EventKind.PAYMENT, ago(3, 0), "x", Origin.event("bk"), Trace.PAYMENT_SMS);
+        assertEquals(0, count(with(bare(), chronicle(booking, paid)), "S-CAUSE"));
+    }
+
     @Test
     void itemWithoutOriginIsReported() {
         ContentPlan p = with(bare(), people(List.of(contact("c1", "Sam Example", number(1))), List.of(), List.of()));

@@ -248,6 +248,30 @@ class ConversationPlacerTest {
         }
     }
 
+    /** A payment in a conversation is for the purchase made before it there, or S-CAUSE finds a payment text without one. */
+    @Test
+    void aPaymentIsCausedByThePurchaseBeforeItInItsConversation() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        EventNote booking = new EventNote(1, "bk1", EventKind.BOOKING, List.of("B"), 'B', null, 0, LocalTime.of(12, 0), null, Set.of());
+        EventNote early = new EventNote(1, "bk0", EventKind.BOOKING, List.of("B"), 'B', null, 0, LocalTime.of(11, 0), null, Set.of());
+        EventNote paid = new EventNote(2, "p1", EventKind.PAYMENT, List.of("A"), 'A', null, 0, LocalTime.of(12, 30), null, Set.of(Trace.PAYMENT_SMS));
+        EventNote before = new EventNote(2, "p0", EventKind.PAYMENT, List.of("A"), 'A', null, 0, LocalTime.of(10, 0), null, Set.of(Trace.PAYMENT_SMS));
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                many(f, other, 12, List.of(early, booking, paid, before)), f.draws());
+        List<Event> payments = placed.events().stream().filter(e -> e.kind() == EventKind.PAYMENT).toList();
+        assertFalse(payments.isEmpty(), "no payment was placed, so nothing was checked");
+        for (Event e : payments) {
+            String conv = e.id().substring(0, e.id().lastIndexOf(':') + 1);
+            // the nearest purchase before it; a payment before every purchase has none, and keeps its world origin
+            Origin want = e.id().endsWith(":p1") ? Origin.event(conv + "bk1") : e.origin();
+            assertEquals(want, e.origin(), e.id());
+            if (e.id().endsWith(":p0")) {
+                assertEquals(Origin.Kind.WORLD, e.origin().kind(), "a payment before its purchase was given that cause");
+            }
+        }
+    }
+
     /** The conversation of {@link #conversation}, with the three texts given. */
     private static PoolConversation withTexts(Fixture f, String id, WorldPerson other, List<String> texts, List<Annotation> notes) {
         PoolConversation base = conversation(f, id, other, 2, notes);

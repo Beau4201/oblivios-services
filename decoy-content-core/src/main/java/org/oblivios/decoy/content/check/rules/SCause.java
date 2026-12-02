@@ -60,7 +60,7 @@ public final class SCause implements OriginRule {
                 fault(faults, "codes of events that are no log-in", e);
             }
             if (e.traces().contains(Trace.PAYMENT_SMS)
-                    && !(e.kind() == EventKind.PAYMENT && (of == EventKind.ORDER || of == EventKind.SHOP_VISIT))) {
+                    && !(e.kind() == EventKind.PAYMENT && (of == EventKind.ORDER || of == EventKind.SHOP_VISIT || of == EventKind.BOOKING))) {
                 fault(faults, "payment texts of events without a purchase", e);
             }
         }
