@@ -34,6 +34,7 @@ import org.oblivios.decoy.content.check.rules.MExif;
 import org.oblivios.decoy.content.check.rules.MRaw;
 import org.oblivios.decoy.content.check.rules.MReserved;
 import org.oblivios.decoy.content.check.rules.NBackground;
+import org.oblivios.decoy.content.check.rules.NCreated;
 import org.oblivios.decoy.content.check.rules.NCohort;
 import org.oblivios.decoy.content.check.rules.NFamily;
 import org.oblivios.decoy.content.check.rules.NGender;
@@ -75,7 +76,7 @@ public final class Checks {
     private static final List<ExaminerRule> EXAMINER = List.of(new NDistinct(), new FPresumes(), new SOne(), new MRaw(), new GClock(),
             new CCalls(), new EStale(), new HHardware(), new RSmsSender(), new RBirthday(), new RGroupMember(),
             new NNumber(), new TOnePlace(), new GTidy(), new CVolume(), new BAddress(), new GPlatform(), new VVersion(),
-            new MReserved(), new LLanguage());
+            new MReserved(), new LLanguage(), new NCreated());
     private static final List<OriginRule> ORIGIN = List.of(new GOrigin(), new CCloseness(), new TAway(), new TAsleep(), new TDayKind(),
             new SPhysical(), new SCause(), new OPresumes(), new TUsage(), new MExif(),
             new RPhotoPlace(), new RCallContact(), new RWifiPlace(), new RMailAge(), new RRequires(), new RUnrewritten(), new RFuture(),

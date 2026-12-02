@@ -12,7 +12,10 @@ import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.PlanStory;
 import org.oblivios.decoy.content.check.Violation;
 import org.oblivios.decoy.content.surface.Call;
+import org.oblivios.decoy.content.surface.BluetoothPair;
 import org.oblivios.decoy.content.surface.CallType;
+import org.oblivios.decoy.content.surface.Contact;
+import org.oblivios.decoy.content.surface.WifiNetwork;
 import org.oblivios.decoy.content.surface.MediaItem;
 import org.oblivios.decoy.content.surface.MediaKind;
 import org.oblivios.decoy.content.surface.SmsMessage;
@@ -21,7 +24,8 @@ import org.oblivios.decoy.content.surface.UsageSession;
 import org.oblivios.decoy.content.surface.Visit;
 
 /**
- * {@code T-ASLEEP}: something the persona did, a call made or answered, a message sent, a photo, a page or an app,
+ * {@code T-ASLEEP}: something the persona did, a call made or answered, a message sent, a photo, a page, an app, a
+ * contact made or changed, a network saved or an accessory paired,
  * more than {@link Availability#SLEEP_EDGE} from both ends of a sleep (the edge the conversation placer keeps too).
  */
 public final class TAsleep implements OriginRule {
@@ -56,6 +60,17 @@ public final class TAsleep implements OriginRule {
         }
         for (UsageSession s : v.usage().sessions()) {
             judge("app session", s.start(), sleeps, out);
+        }
+        // saved and edited at the persona's own hand (hostile reading, 2026-12-02: contacts and networks saved at two at night)
+        for (Contact c : v.people().contacts()) {
+            judge("contact made", c.created(), sleeps, out);
+            judge("contact changed", c.changed(), sleeps, out);
+        }
+        for (WifiNetwork w : v.network().wifi()) {
+            judge("network saved", w.savedAt(), sleeps, out);
+        }
+        for (BluetoothPair b : v.network().bluetooth()) {
+            judge("accessory paired", b.pairedAt(), sleeps, out);
         }
     }
 

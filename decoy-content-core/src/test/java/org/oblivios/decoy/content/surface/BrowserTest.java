@@ -128,6 +128,23 @@ class BrowserTest {
         assertTrue(caused > 20 && habit > 1000, "caused " + caused + ", habit " + habit);
     }
 
+    /** A page is left when the next one opens (hostile reading, 2026-12-02: a visit that outlasted the next visit). */
+    @Test
+    void noVisitOutlastsTheNextOne() {
+        int pairs = 0;
+        for (long n = 0; n < 8; n++) {
+            List<Visit> history = setup(n).plan().history();
+            for (int i = 1; i < history.size(); i++) {
+                Visit before = history.get(i - 1);
+                Visit next = history.get(i);
+                pairs++;
+                assertFalse(before.at().plusSeconds(before.seconds()).isAfter(next.at()),
+                        "the visit of " + before.at() + " (" + before.seconds() + " s) runs into the one of " + next.at());
+            }
+        }
+        assertTrue(pairs > 1000, "too few visits to judge: " + pairs);
+    }
+
     @Test
     void searchesPrecedeTheirEvents() {
         Site engine = SITES.ofKind(SiteData.Kind.SEARCH).get(0);

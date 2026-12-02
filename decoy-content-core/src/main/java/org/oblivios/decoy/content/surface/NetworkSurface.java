@@ -53,6 +53,12 @@ public final class NetworkSurface {
         return from.plusSeconds((long) (r.nextDouble() * span));
     }
 
+    /** {@code t}, or the morning after where it falls in a sleep: no network is saved or accessory paired at night. */
+    private static Instant awake(Instant t, Chronicle chronicle, RandomGenerator r) {
+        Instant at = chronicle.availability().awake(t, r);
+        return at.isAfter(chronicle.now()) ? t : at;
+    }
+
     /** The moment of the last connection to the home network: at {@code now}, or when the persona left on a trip over it. */
     private static Instant lastAtHome(Chronicle chronicle, RandomGenerator r) {
         Instant end = chronicle.now();
@@ -71,7 +77,7 @@ public final class NetworkSurface {
             return Optional.empty();
         }
         RandomGenerator r = draws.stream("network.home");
-        Instant saved = between(chronicle.phoneStart(), chronicle.phoneStart().plus(FIRST_DAYS), r);
+        Instant saved = awake(between(chronicle.phoneStart(), chronicle.phoneStart().plus(FIRST_DAYS), r), chronicle, r);
         Instant last = lastAtHome(chronicle, r);
         // shortcut: a router's default security is WPA2 (the Odido sticker reads WPA2); a renamed one may differ, upgrade when read
         return Optional.of(new WifiNetwork(ssid, home.get().id(), WifiNetwork.Security.WPA2, false, saved,
@@ -128,7 +134,10 @@ public final class NetworkSurface {
                 if (form.isEmpty() || !latest.isAfter(earliest)) {
                     continue;
                 }
-                Instant saved = between(earliest, latest, r);
+                Instant saved = awake(between(earliest, latest, r), chronicle, r);
+                if (saved.isAfter(latest)) {
+                    saved = latest;
+                }
                 Instant end = over ? trip.to().minus(LEAVES_BEFORE_HOME) : chronicle.now();
                 Instant last = over ? between(saved, end, r) : end.minusSeconds((long) (r.nextDouble() * LAST_SEEN_WITHIN.getSeconds()));
                 // shortcut: a hotel's network is open behind a portal, as a guest network is [assumption]; upgrade when a source gives the security
@@ -149,11 +158,17 @@ public final class NetworkSurface {
                 continue;
             }
             Accessory product = products.get(r.nextInt(products.size()));
+            // nobody pairs a product before it was sold: from the later of the phone's start and its first day of sale
+            Instant sold = product.released().atStartOfDay(chronicle.zone()).toInstant();
+            Instant from = sold.isAfter(chronicle.phoneStart()) ? sold : chronicle.phoneStart();
+            if (!from.isBefore(chronicle.now())) {
+                continue;
+            }
             // the first three octets are the maker's prefix, so the local bit of the first octet stays clear
             String address = String.format("%s:%s:%s:%02X:%02X:%02X", product.prefix().substring(0, 2), product.prefix().substring(2, 4),
                     product.prefix().substring(4, 6), r.nextInt(256), r.nextInt(256), r.nextInt(256));
             out.add(new BluetoothPair(product.name(), address, product.deviceClass(),
-                    between(chronicle.phoneStart(), chronicle.now(), r), self));
+                    awake(between(from, chronicle.now(), r), chronicle, r), self));
         }
         out.sort(Comparator.comparing(BluetoothPair::pairedAt).thenComparing(BluetoothPair::name));
         return out;

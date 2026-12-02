@@ -358,6 +358,50 @@ class PeopleSurfaceTest {
         }
     }
 
+    /** A saved number is no bare number in the log: no call or voicemail of it is older than its contact (hostile reading, 2026-12-02). */
+    @Test
+    void noCallOrVoicemailPredatesItsContact() {
+        int checked = 0;
+        for (long n = 0; n < 15; n++) {
+            Setup s = setup(n);
+            java.util.Map<String, Instant> first = new java.util.HashMap<>();
+            s.people().calls().forEach(c -> first.merge(c.number(), c.at(), (a, b) -> a.isBefore(b) ? a : b));
+            s.people().voicemails().forEach(v -> first.merge(v.fromNumber(), v.at(), (a, b) -> a.isBefore(b) ? a : b));
+            for (Contact c : s.people().contacts()) {
+                for (ContactNumber number : c.numbers()) {
+                    Instant seen = first.get(number.e164());
+                    if (seen != null) {
+                        checked++;
+                        assertFalse(c.created().isAfter(seen), "contact " + c.label() + " made " + c.created() + ", first seen " + seen);
+                    }
+                }
+            }
+        }
+        assertTrue(checked > 100, "too few saved numbers with a trace: " + checked);
+    }
+
+    /** Nobody saves or edits a contact in the middle of the night, and the restore of a new phone is in the daytime. */
+    @Test
+    void noContactIsMadeOrChangedInASleep() {
+        for (long n = 0; n < 15; n++) {
+            Setup s = setup(n);
+            // the sleep T-ASLEEP judges by: one sleep that holds the moment further than the edge from both its ends
+            java.time.Duration edge = org.oblivios.decoy.content.chronicle.Availability.SLEEP_EDGE;
+            List<org.oblivios.decoy.content.chronicle.Event> sleeps = s.chronicle().events().stream()
+                    .filter(e -> e.kind() == org.oblivios.decoy.content.chronicle.EventKind.SLEEP).toList();
+            for (Contact c : s.people().contacts()) {
+                for (Instant at : List.of(c.created(), c.changed())) {
+                    assertFalse(sleeps.stream().anyMatch(e -> at.isAfter(e.start().plus(edge)) && at.isBefore(e.end().minus(edge))),
+                            "contact " + c.label() + " made " + c.created() + " changed " + c.changed() + " in a sleep: " + at
+                                    + ", phone from " + s.chronicle().phoneStart() + " to " + s.chronicle().now() + ", sleeps near it: "
+                                    + sleeps.stream().filter(e -> e.end().isAfter(at.minus(java.time.Duration.ofHours(30)))
+                                            && e.start().isBefore(at.plus(java.time.Duration.ofHours(30))))
+                                    .map(e -> e.start() + ".." + e.end()).toList());
+                }
+            }
+        }
+    }
+
     @Test
     void noEventAfterNowOrBeforeThePhoneStart() {
         for (long n = 0; n < 15; n++) {

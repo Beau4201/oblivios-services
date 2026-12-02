@@ -65,6 +65,17 @@ public final class UsageSurface {
         return pkgs;
     }
 
+    /**
+     * When the app opens: 1 to 9 seconds before the event it serves, since a call is logged when it starts and the
+     * dialer opened before that; never before the trail starts. shortcut: the offset is a hash of event and package,
+     * not a draw ({@code generate} has no {@code Draws}); upgrade when the sessions get a stream of their own.
+     */
+    static Instant opensAt(Event e, String pkg, Chronicle chronicle) {
+        long millis = 1_000 + Math.floorMod((e.id() + "/" + pkg).hashCode(), 8_000);
+        Instant opens = e.start().minusMillis(millis);
+        return opens.isBefore(windowStart(chronicle)) ? windowStart(chronicle) : opens;
+    }
+
     public static UsagePlan generate(Chronicle chronicle, List<AppSpec> picked) {
         List<UsageSession> sessions = new ArrayList<>();
         Availability availability = chronicle.availability();
@@ -74,7 +85,7 @@ public final class UsageSurface {
             }
             int seconds = (int) Math.max(MIN_SECONDS, Math.min(MAX_SECONDS, Duration.between(e.start(), e.end()).toSeconds()));
             for (String pkg : opened(e, picked)) {
-                sessions.add(new UsageSession(e.start(), seconds, pkg, Origin.event(e.id())));
+                sessions.add(new UsageSession(opensAt(e, pkg, chronicle), seconds, pkg, Origin.event(e.id())));
             }
         }
         sessions.sort(Comparator.comparing(UsageSession::start).thenComparing(UsageSession::pkg)

@@ -8,12 +8,15 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.random.RandomGenerator;
 import org.oblivios.decoy.content.world.WorldBuilder;
 
 /** What keeps the persona busy at a moment: the events of a chronicle that take time, not the ones that mark days. */
 public final class Availability {
     /** The look at the phone before sleeping or on waking that is no sleep; {@code [assumption]}. */
     public static final Duration SLEEP_EDGE = Duration.ofMinutes(30);
+    /** {@link #awake} follows at most this many overlapping sleeps; more than a night and a day sleep is not expected. */
+    private static final int MOST_SLEEPS_IN_A_ROW = 4;
     /** No event that takes time is longer than this, so a search goes back no further. */
     private static final Duration LONGEST = Duration.ofDays(2);
 
@@ -40,6 +43,36 @@ public final class Availability {
      */
     public boolean asleepWithin(Instant t, Duration edge) {
         return asleep(t.minus(edge)) && asleep(t.plus(edge));
+    }
+
+    public Instant awake(Instant t, RandomGenerator r) {
+        // sleeps may overlap (a night worker's day sleep and the night's), so the end of one can lie in the next
+        Instant at = t;
+        for (int i = 0; i < MOST_SLEEPS_IN_A_ROW; i++) {
+            Optional<Event> sleep = sleepAround(at);
+            if (sleep.isEmpty()) {
+                return at;
+            }
+            at = sleep.get().end().plus(SLEEP_EDGE).plusSeconds(r.nextLong(SLEEP_EDGE.getSeconds()));
+        }
+        return at;
+    }
+
+    public Instant awakeBefore(Instant t, RandomGenerator r) {
+        Instant at = t;
+        for (int i = 0; i < MOST_SLEEPS_IN_A_ROW; i++) {
+            Optional<Event> sleep = sleepAround(at);
+            if (sleep.isEmpty()) {
+                return at;
+            }
+            at = sleep.get().start().minus(SLEEP_EDGE).minusSeconds(r.nextLong(Duration.ofHours(1).getSeconds()));
+        }
+        return at;
+    }
+
+    /** The sleep {@code T-ASLEEP} judges by: one that holds {@code t} further than the edge from both its ends. */
+    private Optional<Event> sleepAround(Instant t) {
+        return event(t, e -> e.kind() == EventKind.SLEEP && t.isAfter(e.start().plus(SLEEP_EDGE)) && t.isBefore(e.end().minus(SLEEP_EDGE)));
     }
 
     public boolean free(Instant t) {

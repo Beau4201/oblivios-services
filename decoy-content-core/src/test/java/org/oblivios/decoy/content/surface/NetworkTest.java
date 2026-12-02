@@ -2,6 +2,7 @@ package org.oblivios.decoy.content.surface;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Duration;
@@ -40,7 +41,7 @@ class NetworkTest {
     private static final ZoneId ZONE = ZoneId.of("Europe/Amsterdam");
     private static final NetworkData DATA = NetworkData.load("NL");
     private static final String VENDOR_DATA = "# source: test\n# licence: test\n# version: test\n# source: test data\n"
-            + "accessory.HEADPHONES=Test Headphones:3CE0F9:1048\naccessory.percent.HEADPHONES=100\n";
+            + "accessory.HEADPHONES=Test Headphones:3CE0F9:1048:2000-01-01\naccessory.percent.HEADPHONES=100\n";
 
     record Setup(Persona persona, World world, Chronicle chronicle, NetworkPlan plan) {}
 
@@ -316,5 +317,32 @@ class NetworkTest {
         }
         assertTrue(Set.of("WH-1000XM5", "JBL Flip 6", "JBL Charge 6").containsAll(names), "a product the data does not hold: " + names);
         assertTrue(names.size() >= 2, "products over 60 personas: " + names);
+    }
+
+    /** A product cannot be paired before it was sold (hostile reading, 2026-12-02: a JBL Charge 6 paired in 2024). */
+    @Test
+    void noAccessoryIsPairedBeforeItWasOnTheMarket() {
+        java.util.Map<String, java.time.LocalDate> released = new java.util.HashMap<>();
+        for (String kind : DATA.accessoryKinds()) {
+            DATA.accessories(kind).forEach(a -> released.put(a.name(), a.released()));
+        }
+        assertEquals(java.time.LocalDate.of(2025, 4, 6), released.get("JBL Charge 6"));
+        int paired = 0;
+        for (long n = 0; n < 200; n++) {
+            Setup s = setup(n);
+            for (BluetoothPair b : s.plan().bluetooth()) {
+                paired++;
+                assertFalse(b.pairedAt().isBefore(released.get(b.name()).atStartOfDay(ZONE).toInstant()),
+                        b.name() + " paired " + b.pairedAt() + ", sold from " + released.get(b.name()));
+            }
+        }
+        assertTrue(paired > 20, "too few pairings to judge: " + paired);
+    }
+
+    @Test
+    void anAccessoryNeedsItsDayOfSale() {
+        NetworkData bad = NetworkData.parse("NL", "# source: test\n# licence: test\n# version: test\n# source: test data\n"
+                + "accessory.CAR=Car:3CE0F9:1032\n");
+        assertThrows(IllegalStateException.class, () -> bad.accessories("CAR"));
     }
 }

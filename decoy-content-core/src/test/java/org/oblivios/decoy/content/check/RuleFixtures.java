@@ -445,6 +445,9 @@ public final class RuleFixtures {
         // examiner
         CASES.put("N-DISTINCT", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1)),
                 contact("c2", "Sam Example", number(2))), List.of(), List.of()))));
+        // the contact is made 40 days ago, its number rang 60 days ago
+        CASES.put("N-CREATED", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1))),
+                List.of(RuleFixtures.call(number(1), ago(60, 0), 60, CallType.INCOMING)), List.of()))));
         CASES.put("F-PRESUMES", () -> {
             Persona noCar = persona(b -> b.transport(Transport.BIKE));
             return planted(with(bare(noCar), new CalendarPlan(List.of(event("Tagged", ago(5, 0), false, Set.of(Fact.CAR))),

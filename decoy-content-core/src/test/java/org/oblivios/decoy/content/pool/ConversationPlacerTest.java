@@ -232,6 +232,35 @@ class ConversationPlacerTest {
         assertTrue(exact * 100 <= total * 5, exact + " of " + total + " placed messages are on an exact minute");
     }
 
+    /** Nobody types and sends two messages within a second of each other (hostile reading, 2026-12-02: bursts 9 ms apart). */
+    @Test
+    void twoPlacedMessagesAreNeverLessThanTwoSecondsApart() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        PoolConversation base = conversation(f, "burst", other, 2, List.of());
+        // five messages in two written minutes, three of them in the first: the places where a draw can land them close
+        List<PoolMessage> burst = List.of(new PoolMessage(0, 600, 'A', "tok"), new PoolMessage(0, 600, 'B', "tok"),
+                new PoolMessage(0, 600, 'A', "tok"), new PoolMessage(0, 601, 'B', "tok"), new PoolMessage(0, 601, 'A', "tok"));
+        List<PoolConversation> pool = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            pool.add(withMessages(base, "burst-" + i, burst));
+        }
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), pool, f.draws());
+        int pairs = 0;
+        for (FilledConversation c : placed.conversations()) {
+            for (int i = 1; i < c.messages().size(); i++) {
+                Instant before = c.messages().get(i - 1).at();
+                Instant at = c.messages().get(i).at();
+                pairs++;
+                // a written minute that is already full to its last seconds cannot hold the gap: the placer clamps there
+                boolean full = before.getEpochSecond() % 60 >= 57;
+                assertTrue(full || !at.isBefore(before.plusMillis(ConversationPlacer.MIN_GAP_MILLIS)),
+                        c.poolId() + ": messages " + before + " and " + at + " are under " + ConversationPlacer.MIN_GAP_MILLIS + " ms apart");
+            }
+        }
+        assertTrue(pairs >= 8, "too few pairs to judge: " + pairs);
+    }
+
     @Test
     void eventsOfConversationsEnterTheChronicle() {
         Fixture f = fixture();

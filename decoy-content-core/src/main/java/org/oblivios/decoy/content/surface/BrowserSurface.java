@@ -84,7 +84,23 @@ public final class BrowserSurface {
         v.caused(history);
         v.searches(history);
         history.sort(Comparator.comparing(Visit::at).thenComparing(Visit::url));
+        leaveBeforeTheNext(history);
         return new BrowserPlan(history, v.cookies(history), bookmarks, v.tabs(history));
+    }
+
+    /**
+     * A page is left when the next one opens: a visit never lasts past the next visit's start, so a reload does not
+     * overlap the page it replaces (hostile reading, 2026-12-02). A visit that begins less than a second before the
+     * next one lasts 0 seconds.
+     */
+    private static void leaveBeforeTheNext(List<Visit> history) {
+        for (int i = 0; i + 1 < history.size(); i++) {
+            Visit v = history.get(i);
+            long room = Math.max(0, java.time.Duration.between(v.at(), history.get(i + 1).at()).toSeconds());
+            if (v.seconds() > room) {
+                history.set(i, new Visit(v.domain(), v.url(), v.title(), v.at(), v.transition(), (int) room, v.presumes(), v.origin()));
+            }
+        }
     }
 
     private static final class View {

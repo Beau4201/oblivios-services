@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,12 +57,12 @@ public final class PeopleSurface {
         // personal and group threads come from the conversation pool (withConversations); only service threads are made here
         List<SmsThread> threads = ServiceMessages.of(world, chronicle, c, ServiceTexts.of(c, service.tag()), s);
 
-        List<Contact> contacts = contacts(world, chronicle, phones, lang, Spreads.load(c.code()), device, s);
+        List<Contact> contacts = contacts(world, chronicle, phones, lang, Spreads.load(c.code()), device, firstSeen(log), s);
         return new People(contacts, log.calls(), threads, log.voicemails(), log.blocked());
     }
 
     private static List<Contact> contacts(World world, Chronicle chronicle, PhoneNumbers phones, LanguagePack lang,
-            Spreads spreads, DeviceFacts device, Draws s) {
+            Spreads spreads, DeviceFacts device, Map<String, Instant> seen, Draws s) {
         boolean international = world.habits().savesInternational();
         List<WorldPerson> saved = world.people().stream().filter(w -> !w.label().isEmpty()).toList();
         List<String> tones = device.ringtones().stream().filter(t -> !t.equals(device.defaultRingtone())).toList();
@@ -76,7 +77,7 @@ public final class PeopleSurface {
             // the first is the closest person: the one with a ringtone of its own, where the habit gives one
             String ringtone = i == 0 && world.habits().contactRingtone() && !tones.isEmpty()
                     ? tones.get(s.stream("contacts.ringtone").nextInt(tones.size())) : null;
-            Instant created = created(chronicle, spreads, r);
+            Instant created = created(chronicle, spreads, w.phone() == null ? null : seen.get(w.phone().e164()), r);
             out.add(new Contact(w.id(), w.label(), numbers, List.of(), null, null, null, i < world.habits().favourites(),
                     null, birthday, ringtone, created, changed(created, chronicle, spreads, r), Origin.world(w.id())));
         }
@@ -88,14 +89,14 @@ public final class PeopleSurface {
             Labels.roleLabel(place.kind(), lang).ifPresent(label -> {
                 RandomGenerator r = s.stream("contacts." + place.id());
                 PhoneNumber landline = new PhoneNumber(CallLog.venueNumber(world, place.id(), phones, s), NumberType.FIXED);
-                Instant created = created(chronicle, spreads, r);
+                Instant created = created(chronicle, spreads, seen.get(landline.e164()), r);
                 out.add(new Contact(place.id(), label, List.of(number(phones, landline, international)), List.of(),
                         place.name(), null, null, false, null, null, null, created,
                         changed(created, chronicle, spreads, r), Origin.world(place.id())));
             });
         }
         if (world.habits().duplicateContact()) {
-            duplicate(world, chronicle, phones, spreads, saved, out, s);
+            duplicate(world, chronicle, phones, spreads, saved, out, seen, s);
         }
         return out;
     }
@@ -105,7 +106,7 @@ public final class PeopleSurface {
      * with the national prefix. Never a starred one, and without the birthday, which the calendar would show twice.
      */
     private static void duplicate(World world, Chronicle chronicle, PhoneNumbers phones, Spreads spreads,
-            List<WorldPerson> saved, List<Contact> out, Draws s) {
+            List<WorldPerson> saved, List<Contact> out, Map<String, Instant> seen, Draws s) {
         List<WorldPerson> candidates = saved.stream().skip(world.habits().favourites()).filter(w -> w.phone() != null)
                 .toList();
         if (candidates.isEmpty()) {
@@ -113,7 +114,7 @@ public final class PeopleSurface {
         }
         RandomGenerator r = s.stream("contacts.duplicate");
         WorldPerson w = candidates.get(r.nextInt(candidates.size()));
-        Instant created = created(chronicle, spreads, r);
+        Instant created = created(chronicle, spreads, seen.get(w.phone().e164()), r);
         out.add(new Contact(w.id() + "#2", w.label(),
                 List.of(number(phones, w.phone(), !world.habits().savesInternational())), List.of(), null, null, null,
                 false, null, null, null, created, created, Origin.world(w.id())));
@@ -123,20 +124,48 @@ public final class PeopleSurface {
         return new ContactNumber(n.e164(), phones.stored(n, international), n.type());
     }
 
-    /** Most contacts came with the restore of the phone's first day; the others were saved at any time since. */
-    private static Instant created(Chronicle chronicle, Spreads spreads, RandomGenerator r) {
+    /**
+     * Most contacts came with the restore of the phone's first day; the others were saved at any time since. A saved
+     * number is no bare number in the log, so a contact is made at the latest an hour before its first call or
+     * voicemail ({@code seen}, null when the number has none), and nobody saves one in the middle of the night.
+     */
+    private static Instant created(Chronicle chronicle, Spreads spreads, Instant seen, RandomGenerator r) {
         Instant start = chronicle.phoneStart();
         long restore = RESTORE.toMillis();
-        if (r.nextInt(100) < spreads.value("contacts.restored.percent")) {
-            return start.plusMillis(r.nextLong(restore));
+        Instant drawn = r.nextInt(100) < spreads.value("contacts.restored.percent")
+                ? start.plusMillis(r.nextLong(restore))
+                : start.plusMillis(r.nextLong(restore + 1, Duration.between(start, chronicle.now()).toMillis()));
+        if (seen != null && drawn.isAfter(seen)) {
+            Instant before = seen.minusSeconds(r.nextLong(60, 3_600));
+            drawn = before.isBefore(start) ? start : before;
         }
-        return start.plusMillis(r.nextLong(restore + 1, Duration.between(start, chronicle.now()).toMillis()));
+        Instant at = chronicle.availability().awake(drawn, r);
+        if (at.isAfter(chronicle.now())) {
+            return drawn;
+        }
+        if (seen != null && at.isAfter(seen)) {
+            // the first trace may be a missed call in the night: the contact is then made the evening before
+            Instant evening = chronicle.availability().awakeBefore(seen, r);
+            return evening.isBefore(start) ? start : evening;
+        }
+        return at;
     }
 
     private static Instant changed(Instant created, Chronicle chronicle, Spreads spreads, RandomGenerator r) {
-        return r.nextInt(100) < spreads.value("contacts.changed.percent")
-                ? created.plusMillis(r.nextLong(1, Duration.between(created, chronicle.now()).toMillis()))
-                : created;
+        if (r.nextInt(100) >= spreads.value("contacts.changed.percent")) {
+            return created;
+        }
+        Instant at = chronicle.availability().awake(
+                created.plusMillis(r.nextLong(1, Duration.between(created, chronicle.now()).toMillis())), r);
+        return at.isAfter(chronicle.now()) ? created : at;
+    }
+
+    /** The first call or voicemail of each number, by E.164. */
+    private static Map<String, Instant> firstSeen(CallLog log) {
+        Map<String, Instant> first = new HashMap<>();
+        log.calls().forEach(c -> first.merge(c.number(), c.at(), (a, b) -> a.isBefore(b) ? a : b));
+        log.voicemails().forEach(v -> first.merge(v.fromNumber(), v.at(), (a, b) -> a.isBefore(b) ? a : b));
+        return first;
     }
 
     /**

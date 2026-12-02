@@ -32,8 +32,11 @@ public final class NetworkData {
     private static final NetworkData NONE = new NetworkData("-", new StringReader(
             "# source: none\n# licence: none\n# version: none\n"));
 
-    /** A paired accessory product: its name, one Bluetooth prefix of its maker (six hex digits) and its device class. */
-    public record Accessory(String name, String prefix, int deviceClass) {}
+    /**
+     * A paired accessory product: its name, one Bluetooth prefix of its maker (six hex digits), its device class and the
+     * first day it was sold, before which nobody has one paired.
+     */
+    public record Accessory(String name, String prefix, int deviceClass, java.time.LocalDate released) {}
 
     private final String country;
     private final Map<String, String> values = new LinkedHashMap<>();
@@ -232,10 +235,11 @@ public final class NetworkData {
         List<Accessory> out = new ArrayList<>();
         for (String entry : list("accessory." + kind)) {
             String[] cells = entry.split(":", -1);
-            if (cells.length != 3 || !cells[1].matches("[0-9A-F]{6}") || !cells[2].matches("[0-9]+")) {
-                throw broken("accessory." + kind + " needs name:prefix:class, not '" + entry + "'");
+            if (cells.length != 4 || !cells[1].matches("[0-9A-F]{6}") || !cells[2].matches("[0-9]+")
+                    || !cells[3].matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+                throw broken("accessory." + kind + " needs name:prefix:class:released (yyyy-mm-dd), not '" + entry + "'");
             }
-            out.add(new Accessory(cells[0], cells[1], Integer.parseInt(cells[2])));
+            out.add(new Accessory(cells[0], cells[1], Integer.parseInt(cells[2]), java.time.LocalDate.parse(cells[3])));
         }
         return out;
     }

@@ -64,6 +64,8 @@ public final class ConversationPlacer {
             "NAME_OTHER", "PLACE_CAFE", "PLACE_SHOP", "SUPERMARKET", "CITY", "DAY", "TIME", "AMOUNT");
     /** The conversations the roll-forward may keep for itself: one per contact of a close relation, at most this many. */
     private static final int RESERVE = 8;
+    /** Two messages of a thread are at least this far apart where the written minute allows it: nobody types and sends faster [assumption]. */
+    static final long MIN_GAP_MILLIS = 2_000;
     private static final Set<PersonaProfile.FriendGroup> HOBBY = EnumSet.of(PersonaProfile.FriendGroup.MUSIC,
             PersonaProfile.FriendGroup.SPORT, PersonaProfile.FriendGroup.GAMING);
     private static final Set<Relation> FRIENDS = EnumSet.of(Relation.FRIEND, Relation.BEST_FRIEND, Relation.OLD_FRIEND);
@@ -825,8 +827,8 @@ public final class ConversationPlacer {
                 int n = i + 1;
                 LocalDate day = start.plusDays(m.day());
                 Instant minute = day.atTime(LocalTime.of(m.minute() / 60, m.minute() % 60)).atZone(zone).toInstant();
-                long floor = previous != null && !previous.isBefore(minute) && previous.isBefore(minute.plusSeconds(60))
-                        ? previous.toEpochMilli() - minute.toEpochMilli() + 1 : 0;
+                long floor = previous != null && previous.plusMillis(MIN_GAP_MILLIS).isAfter(minute) && previous.isBefore(minute.plusSeconds(60))
+                        ? previous.toEpochMilli() - minute.toEpochMilli() + MIN_GAP_MILLIS : 0;
                 Instant at = minute.plusMillis(floor >= 60_000 ? 59_999 : inMinute.nextLong(floor, 60_000));
                 previous = at;
                 boolean incoming = m.side() != 'A';

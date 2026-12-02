@@ -106,7 +106,11 @@ class TraceSurfacesTest {
             for (UsageSession s : UsageSurface.generate(c, PICKED).sessions()) {
                 assertEquals(Origin.Kind.EVENT, s.origin().kind());
                 Event e = c.event(s.origin().id()).orElseThrow(() -> new AssertionError("no event " + s.origin().id()));
-                assertEquals(e.start(), s.start());
+                // the app opens a moment before the action is logged: never at the very millisecond of the call or the visit
+                assertFalse(s.start().isAfter(e.start()), s.pkg() + " opens after " + e.id());
+                assertFalse(s.start().isBefore(e.start().minusSeconds(10)), s.pkg() + " opens long before " + e.id());
+                assertTrue(s.start().isBefore(e.start()) || s.start().equals(UsageSurface.windowStart(c)),
+                        s.pkg() + " opens at the very instant of " + e.id() + ": " + e.start());
             }
         }
     }

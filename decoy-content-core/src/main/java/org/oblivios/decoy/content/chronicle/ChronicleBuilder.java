@@ -71,10 +71,10 @@ public final class ChronicleBuilder {
         String region = PlaceData.require(pack.code(), inputs.city()).schoolRegion();
         boolean schoolChildren = p.childAges().stream().anyMatch(a -> a >= 4 && a < 18);
         boolean followsSchool = schoolChildren || p.job() == JobKind.PUPIL;
-        Instant phoneStart = phoneStart(volume, now, d);
+        Instant phoneStart = phoneStart(volume, now, zone, d);
         if (followsSchool) {
             Instant first = holidays.firstDay().atStartOfDay(zone).toInstant();
-            phoneStart = phoneStart.isBefore(first) ? first : phoneStart;
+            phoneStart = phoneStart.isBefore(first) ? setUpAt(holidays.firstDay(), now, zone, d.stream("chronicle.phoneStart.school")) : phoneStart;
         }
         LocalDate from = LocalDate.ofInstant(phoneStart, zone);
         LocalDate to = LocalDate.ofInstant(now, zone);
@@ -208,12 +208,23 @@ public final class ChronicleBuilder {
         }).toList();
     }
 
-    private static Instant phoneStart(VolumeModel v, Instant now, Draws d) {
+    private static Instant phoneStart(VolumeModel v, Instant now, ZoneId zone, Draws d) {
         RandomGenerator r = d.stream("chronicle.phoneStart");
         Instant first = v.months().get(0).atDay(1).atStartOfDay(ZoneOffset.UTC).toInstant();
-        Instant candidate = first.minus(Duration.ofDays(r.nextInt(29)));
+        // at least a day before the first month, so that the set-up in the daytime still precedes the month's counts
+        Instant candidate = first.minus(Duration.ofDays(1 + r.nextInt(29)));
         Instant limit = now.minus(Duration.ofDays(180L + r.nextInt(91)));
-        return candidate.isBefore(limit) ? candidate : limit;
+        Instant day = candidate.isBefore(limit) ? candidate : limit;
+        return setUpAt(LocalDate.ofInstant(day, zone), limit, zone, r);
+    }
+
+    /**
+     * The moment the phone is set up: a time between 10:00 and 18:00 on {@code date}, never later than {@code bound}
+     * (then the day before). A phone is not set up and restored at two o'clock at night (hostile reading, 2026-12-02).
+     */
+    static Instant setUpAt(LocalDate date, Instant bound, ZoneId zone, RandomGenerator r) {
+        Instant at = date.atTime(10, 0).plusMinutes(r.nextInt(8 * 60)).atZone(zone).toInstant();
+        return at.isAfter(bound) ? at.minus(Duration.ofDays(1)) : at;
     }
 
     private static Set<LocalDate> sickDays(Persona p, LocalDate from, LocalDate to, Draws d) {
@@ -339,7 +350,11 @@ public final class ChronicleBuilder {
         /** The id of the event, or {@code null} for one that is outside the time of the phone. */
         String add(EventKind kind, LocalDate day, Instant start, Instant end, ZoneId in, String placeId, List<String> people,
                 Origin origin, Event.Layer layer) {
-            if (!start.isBefore(now) || !end.isAfter(phoneStart)) {
+            // an event that began before the phone was set up is not on it: the phone starts in the daytime, so the
+            // morning of its first day has no half event without its sleep and its commute; a mark of a day (a birthday,
+            // a holiday) is kept for the day the phone starts on
+            boolean outside = kind.marksDays() ? !end.isAfter(phoneStart) : start.isBefore(phoneStart);
+            if (!start.isBefore(now) || outside) {
                 return null;
             }
             String name = "event." + kind.name().toLowerCase(Locale.ROOT) + "." + day;

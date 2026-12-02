@@ -84,10 +84,10 @@ class NetworkDataTest {
 
     @Test
     void accessoriesNeedNamePrefixAndClass() {
-        NetworkData ok = NetworkData.parse("NL", HEAD + "# source: test\naccessory.CAR=Car:3CE0F9:1032\n");
+        NetworkData ok = NetworkData.parse("NL", HEAD + "# source: test\naccessory.CAR=Car:3CE0F9:1032:2000-01-01\n");
         assertEquals(List.of("CAR"), ok.accessoryKinds());
         assertEquals("3CE0F9", ok.accessories("CAR").get(0).prefix());
-        NetworkData bad = NetworkData.parse("NL", HEAD + "# source: test\naccessory.CAR=Car:3CE0:1032\n");
+        NetworkData bad = NetworkData.parse("NL", HEAD + "# source: test\naccessory.CAR=Car:3CE0:1032:2000-01-01\n");
         assertThrows(IllegalStateException.class, () -> bad.accessories("CAR"));
     }
 
