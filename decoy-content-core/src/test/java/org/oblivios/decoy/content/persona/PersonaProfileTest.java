@@ -91,7 +91,6 @@ class PersonaProfileTest {
         assertEquals("en", p.mixLanguage());
         assertEquals("NL", p.background());
         assertEquals(f.job(), p.job());
-        assertEquals("finance", p.jobField());
         assertEquals(f.work(), p.work());
         assertEquals(f.relationship(), p.relationship());
         assertTrue(p.partnerAtHome());
@@ -318,7 +317,7 @@ class PersonaProfileTest {
 
     private static Persona bornOn(Persona p, LocalDate birthDate) {
         return new Persona(p.inputs(), p.gender(), birthDate, p.nationality(), p.languages(), p.mixLanguage(), p.background(), p.job(),
-                p.jobField(), p.work(), p.relationship(), p.partnerAtHome(), p.children(), p.household(), p.housing(), p.pets(),
+                p.work(), p.relationship(), p.partnerAtHome(), p.children(), p.household(), p.housing(), p.pets(),
                 p.transport(), p.parents(), p.parentsTogether(), p.siblings(), p.friendGroups(), p.activities(), p.circle(),
                 p.interests(), p.holidays(), p.bank(), p.operator(), p.supermarket(), p.texting(), p.voiceNotes(), p.style(), p.trips(),
                 p.today());

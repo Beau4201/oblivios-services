@@ -54,7 +54,7 @@ import org.oblivios.decoy.content.style.Styles;
  * fixed, so an answer the owner gives never moves a drawn one that does not depend on it.
  */
 public record Persona(PersonaInputs inputs, Gender gender, LocalDate birthDate, String nationality, List<String> languages,
-        String mixLanguage, String background, JobKind job, String jobField, WorkPattern work, Relationship relationship,
+        String mixLanguage, String background, JobKind job, WorkPattern work, Relationship relationship,
         boolean partnerAtHome, List<ChildAnswer> children, int household, Housing housing, List<PetAnswer> pets,
         Transport transport, List<ParentAnswer> parents, boolean parentsTogether, List<SiblingAnswer> siblings,
         Set<FriendGroup> friendGroups, List<ActivityAnswer> activities, CircleSize circle, Set<String> interests,
@@ -177,7 +177,6 @@ public record Persona(PersonaInputs inputs, Gender gender, LocalDate birthDate, 
                 : data.population().background(city.municipality(), age, gender, NameData.backgrounds(),
                         d.stream("persona.background"));
         String mix = p.mixLanguage() != null ? p.mixLanguage() : "";
-        String jobField = p.jobField() != null ? p.jobField() : "";
         List<PetAnswer> pets = p.pets() != null
                 ? p.pets().stream().map(a -> new PetAnswer(a.kind(), Objects.requireNonNullElse(a.name(), ""))).toList()
                 : drawPets(d.stream("persona.pets"), spreads);
@@ -201,7 +200,7 @@ public record Persona(PersonaInputs inputs, Gender gender, LocalDate birthDate, 
         StyleVector style = p.style() != null ? p.style() : Styles.ageBand(age, LanguagePack.of(languages.get(0)), d.stream("persona.style"));
         List<TripAnswer> trips = p.trips() != null ? p.trips() : List.of(); // no trip is invented
 
-        return new Persona(in, gender, birthDate, nationality, languages, mix, background, job, jobField, work, rel, partnerAtHome,
+        return new Persona(in, gender, birthDate, nationality, languages, mix, background, job, work, rel, partnerAtHome,
                 children, household, housing, pets, transport, parents, parentsTogether, siblings, friends, activities, circle,
                 interests, holidays, bank, operator, supermarket, texting, voice, style, trips, today);
     }

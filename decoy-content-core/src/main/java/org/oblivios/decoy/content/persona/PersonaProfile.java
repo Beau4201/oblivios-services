@@ -11,7 +11,7 @@ import org.oblivios.decoy.content.style.StyleVector;
  * library receives the profile as a parameter and never stores it.
  */
 public record PersonaProfile(PersonaInputs inputs, Gender gender, Integer birthYear, String nationality, List<String> languages,
-        String mixLanguage, String background, JobKind job, String jobField, WorkPattern work, Relationship relationship,
+        String mixLanguage, String background, JobKind job, WorkPattern work, Relationship relationship,
         Boolean partnerAtHome, List<ChildAnswer> children, Integer household, Housing housing, List<PetAnswer> pets,
         Transport transport, List<ParentAnswer> parents, Boolean parentsTogether, List<SiblingAnswer> siblings,
         Set<FriendGroup> friendGroups, List<ActivityAnswer> activities, CircleSize circle, Set<String> interests,
@@ -88,7 +88,6 @@ public record PersonaProfile(PersonaInputs inputs, Gender gender, Integer birthY
         private String mixLanguage;
         private String background;
         private JobKind job;
-        private String jobField;
         private WorkPattern work;
         private Relationship relationship;
         private Boolean partnerAtHome;
@@ -124,7 +123,6 @@ public record PersonaProfile(PersonaInputs inputs, Gender gender, Integer birthY
         public Builder mixLanguage(String v) { mixLanguage = v; return this; }
         public Builder background(String v) { background = v; return this; }
         public Builder job(JobKind v) { job = v; return this; }
-        public Builder jobField(String v) { jobField = v; return this; }
         public Builder work(WorkPattern v) { work = v; return this; }
         public Builder relationship(Relationship v) { relationship = v; return this; }
         public Builder partnerAtHome(Boolean v) { partnerAtHome = v; return this; }
@@ -150,7 +148,7 @@ public record PersonaProfile(PersonaInputs inputs, Gender gender, Integer birthY
         public Builder trips(List<TripAnswer> v) { trips = v; return this; }
 
         public PersonaProfile build() {
-            return new PersonaProfile(inputs, gender, birthYear, nationality, languages, mixLanguage, background, job, jobField, work,
+            return new PersonaProfile(inputs, gender, birthYear, nationality, languages, mixLanguage, background, job, work,
                     relationship, partnerAtHome, children, household, housing, pets, transport, parents, parentsTogether, siblings,
                     friendGroups, activities, circle, interests, holidays, bank, operator, supermarket, texting, voiceNotes, style,
                     trips);

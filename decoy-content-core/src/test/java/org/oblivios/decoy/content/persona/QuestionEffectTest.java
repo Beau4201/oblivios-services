@@ -48,6 +48,17 @@ class QuestionEffectTest {
     // PETS does not drive the people: no contact depends on a pet, and a pet reaches a thread only through a pool
     // conversation that has its slot, which the test pool does not hold.
 
+    /**
+     * The questions whose other answer changes no view of seed 9, each with why. The test fails when a question is silent and
+     * not listed, and when a listed one drives a view: an exception is deleted the day it stops being true.
+     */
+    private static final Map<Question, String> SILENT_BY_DESIGN = Map.of(
+            Question.NATIONALITY, "drives Fact.EXPAT (Persona.isExpat); the full test profile is an expat already through MIX_LANGUAGE",
+            Question.MIX_LANGUAGE, "steers the pool's choice and L-LANGUAGE; the test pool holds no conversation with a mix (ruling 147 (e))",
+            Question.BACKGROUND, "names exist for NL only, so another answer is refused (NameData.backgrounds)",
+            Question.PARENTS_TOGETHER, "read by Circle (a draw) and WorldBuilder; the other answer changes no view in seed 9",
+            Question.HOLIDAYS, "shapes the chronicle only; no view shows a holiday name (ruling 141 (h))");
+
     private static Persona derive(PersonaProfile p) {
         PersonaInputs in = p.inputs();
         CountryPack pack = Packs.forDevice(in.countryCode(), in.zone(), in.locale()).pack();
@@ -110,6 +121,33 @@ class QuestionEffectTest {
                         Checks.all(p).stream().filter(v -> HarnessTest.MUST_PASS.contains(v.ruleId())).toList(), row.getKey().name());
             }
         }
+    }
+
+    /**
+     * A question whose other answer changes no view of the phone is removed from the setup (design, goals). Measured over every
+     * question, not over {@link #DRIVES}: the failure names every silent question at once.
+     */
+    @Test
+    void noQuestionDrivesNothing() throws ReflectiveOperationException {
+        PhoneViews before = PhoneViews.of(PlanHarness.plan(Profiles.full(), Seed.of(9, 9)));
+        java.util.Set<Question> silent = java.util.EnumSet.noneOf(Question.class);
+        for (Question q : Question.values()) {
+            PhoneViews after;
+            try {
+                after = PhoneViews.of(PlanHarness.plan(Profiles.alternative(q), Seed.of(9, 9)));
+            } catch (IllegalArgumentException refused) {
+                silent.add(q);
+                continue;
+            }
+            boolean changes = false;
+            for (RecordComponent c : PhoneViews.class.getRecordComponents()) {
+                changes |= !java.util.Objects.equals(component(before, c.getName()), component(after, c.getName()));
+            }
+            if (!changes) {
+                silent.add(q);
+            }
+        }
+        assertEquals(SILENT_BY_DESIGN.keySet(), silent, "questions that change no view, against the ones that may");
     }
 
     private static Object component(PhoneViews v, String name) throws ReflectiveOperationException {

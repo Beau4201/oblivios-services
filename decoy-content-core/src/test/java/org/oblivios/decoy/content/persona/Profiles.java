@@ -42,7 +42,7 @@ public final class Profiles {
 
     public static PersonaProfile.Builder fullBuilder(PersonaInputs in) {
         return PersonaProfile.builder(in).gender(Gender.FEMALE).birthYear(1988).nationality("NL").languages(List.of("nl", "en"))
-                .mixLanguage("en").background("NL").job(JobKind.OFFICE).jobField("finance")
+                .mixLanguage("en").background("NL").job(JobKind.OFFICE)
                 .work(new WorkPattern(Set.of(DayOfWeek.MONDAY, DayOfWeek.TUESDAY), LocalTime.of(8, 30), LocalTime.of(17, 0), false))
                 .relationship(Relationship.MARRIED).partnerAtHome(true)
                 .children(List.of(child(2, Gender.FEMALE, "Mila"), child(9, Gender.MALE, "Sem"))).household(4).housing(Housing.OWN)
@@ -86,7 +86,6 @@ public final class Profiles {
             case HOUSING -> b.housing(Housing.RENT);
             case HOUSEHOLD -> b.household(5);
             case JOB -> b.job(JobKind.SHIFT);
-            case JOB_FIELD -> b.jobField("care");
             case WORK_PATTERN -> b.work(new WorkPattern(Set.of(DayOfWeek.FRIDAY), LocalTime.of(9, 0), LocalTime.of(13, 0), false));
             case TRANSPORT -> b.transport(Transport.CAR);
             case ACTIVITIES -> b.activities(List.of(new ActivityAnswer(ActivityKind.GYM, DayOfWeek.FRIDAY, LocalTime.of(18, 0), 60, null)));
@@ -127,7 +126,6 @@ public final class Profiles {
             case HOUSING -> p.housing();
             case HOUSEHOLD -> p.household();
             case JOB -> p.job();
-            case JOB_FIELD -> p.jobField();
             case WORK_PATTERN -> p.work();
             case TRANSPORT -> p.transport();
             case ACTIVITIES -> p.activities();
