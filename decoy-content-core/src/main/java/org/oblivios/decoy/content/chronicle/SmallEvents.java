@@ -63,6 +63,10 @@ final class SmallEvents {
     private static final int FLATTER_HEAD = 1;
     /** Days tried to reach a person the rank draw left out, until one has free time. */
     private static final int REACH_TRIES = 50;
+    /** The ten closest people, as {@code C-CLOSENESS} reads them. */
+    private static final int CLOSEST = 10;
+    /** The last days of the span that stay inside the 90 days that the rule looks back from now, at any hour. */
+    private static final int RECENT_DAYS = 89;
 
     private final Chronicle before;
     private final World world;
@@ -74,6 +78,8 @@ final class SmallEvents {
     private final Map<LocalDate, Set<EventKind>> marks = new HashMap<>();
     private final List<Event> out = new ArrayList<>();
     private final Map<String, Integer> counts = new HashMap<>();
+    private final LocalDate recentFrom;
+    private final Set<String> calledRecently = new HashSet<>();
 
     private SmallEvents(Chronicle before, World world, CountryPack pack, Spreads spreads, Draws draws) {
         this.before = before;
@@ -84,6 +90,7 @@ final class SmallEvents {
         home = before.zone();
         days = LocalDate.ofInstant(before.phoneStart(), home)
                 .datesUntil(LocalDate.ofInstant(before.now(), home).plusDays(1)).toList();
+        recentFrom = days.get(Math.max(0, days.size() - RECENT_DAYS));
         for (Event e : before.events()) {
             if (e.kind().marksDays()) {
                 marks.computeIfAbsent(LocalDate.ofInstant(e.start(), e.zone()), d -> EnumSet.noneOf(EventKind.class))
@@ -102,6 +109,7 @@ final class SmallEvents {
         made.logins(free);
         made.contacts(EventKind.CALL, "small.calls.perWeek", world.habits().activity().calls(),
                 world.habits().callBackShare(), free);
+        made.callTheClosest(free);
         made.contacts(EventKind.MESSAGE, "small.messages.perWeek", world.habits().activity().texts(), SAME_THREAD, free);
         made.venueCalls(free);
         made.spamCalls(free);
@@ -249,17 +257,58 @@ final class SmallEvents {
     }
 
     /**
+     * The people with a number, the closest first, without the persona's share of unused contacts: a real phone holds
+     * contacts nobody calls. The same stream for calls and messages leaves out the same people.
+     */
+    private List<WorldPerson> reachable() {
+        List<WorldPerson> reachable = new ArrayList<>(world.people().stream().filter(p -> p.phone() != null)
+                .sorted(Comparator.comparingInt(WorldPerson::closeness)).toList());
+        List<WorldPerson> farther = new ArrayList<>(reachable.subList(reachable.size() / 2, reachable.size()));
+        Shuffle.inPlace(farther, draws.stream("small.unused"));
+        int unused = (int) Math.round(reachable.size() * world.habits().tidiness().unusedContacts());
+        reachable.removeAll(farther.subList(0, Math.min(unused, farther.size())));
+        return reachable;
+    }
+
+    /** Remembers a call of the last days: the closest people must have one ({@link #callTheClosest}). */
+    private void note(EventKind kind, LocalDate day, String person) {
+        if (kind == EventKind.CALL && !day.isBefore(recentFrom)) {
+            calledRecently.add(person);
+        }
+    }
+
+    /**
+     * A person of the ten closest that no call of the last days reached gets one, on a day of those days: {@code
+     * C-CLOSENESS} reads a real phone as one where the people who matter most are in touch lately, and the one
+     * reach of every person (above) falls in the last days only by the share that they are of the span (ruling 177).
+     * A call is the sure trace: a message shows on the phone only as far as a conversation of the pool is placed.
+     */
+    private void callTheClosest(Availability free) {
+        List<WorldPerson> reachable = reachable();
+        List<LocalDate> recent = days.subList(days.indexOf(recentFrom), days.size());
+        for (WorldPerson person : reachable.subList(0, Math.min(CLOSEST, reachable.size()))) {
+            if (calledRecently.contains(person.id())) {
+                continue;
+            }
+            RandomGenerator r = draws.stream("small.closest." + person.id());
+            for (int tries = 0; tries < REACH_TRIES; tries++) {
+                LocalDate day = recent.get(r.nextInt(recent.size()));
+                List<Instant> at = Bursts.times(1, day, zone(day), world.habits().rhythm(), free, r);
+                if (!at.isEmpty() && event(EventKind.CALL, day, at.get(0), at.get(0), zone(day), "", List.of(person.id()), "",
+                        Origin.world(person.id())) != null) {
+                    note(EventKind.CALL, day, person.id());
+                    break;
+                }
+            }
+        }
+    }
+
+    /**
      * Calls or messages. A share of the people, from the farther half, is never reached: a real phone holds contacts
      * nobody calls. Within a burst the same person comes back with the chance {@code again}.
      */
     private void contacts(EventKind kind, String key, double activity, double again, Availability free) {
-        List<WorldPerson> reachable = new ArrayList<>(world.people().stream().filter(p -> p.phone() != null)
-                .sorted(Comparator.comparingInt(WorldPerson::closeness)).toList());
-        List<WorldPerson> farther = new ArrayList<>(reachable.subList(reachable.size() / 2, reachable.size()));
-        // the same stream for calls and messages, so both leave out the same people
-        Shuffle.inPlace(farther, draws.stream("small.unused"));
-        int unused = (int) Math.round(reachable.size() * world.habits().tidiness().unusedContacts());
-        reachable.removeAll(farther.subList(0, Math.min(unused, farther.size())));
+        List<WorldPerson> reachable = reachable();
         if (reachable.isEmpty()) {
             return;
         }
@@ -288,6 +337,7 @@ final class SmallEvents {
                 last = at;
                 if (event(kind, day, at, at, zone(day), "", List.of(with.id()), "", Origin.world(with.id())) != null) {
                     reached.add(with.id());
+                    note(kind, day, with.id());
                 }
             }
         }
@@ -304,6 +354,7 @@ final class SmallEvents {
                 List<Instant> at = Bursts.times(1, day, zone(day), world.habits().rhythm(), free, r);
                 if (!at.isEmpty() && event(kind, day, at.get(0), at.get(0), zone(day), "", List.of(person.id()), "",
                         Origin.world(person.id())) != null) {
+                    note(kind, day, person.id());
                     break;
                 }
             }

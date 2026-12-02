@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
@@ -130,6 +131,26 @@ class SmallEventsTest {
                 .flatMap(e -> e.people().stream()).distinct().count();
         long unused = Math.round(reachable * b.world().habits().tidiness().unusedContacts());
         assertTrue(reached <= reachable - unused, reached + " of " + reachable + " reached, " + unused + " left unused");
+    }
+
+    /**
+     * {@code C-CLOSENESS} asks it of a real phone: each of the ten closest people is in touch in the last 90 days (ruling
+     * 177). A message event carries no text of its own, so only a call is certain to show on the phone.
+     */
+    @Test
+    void theClosestPeopleAreCalledInTheLastNinetyDays() {
+        for (long seed = 1; seed <= 12; seed++) {
+            Built b = life(seed);
+            Chronicle c = complete(b, b.world(), seed);
+            Instant since = c.now().minus(Duration.ofDays(90));
+            List<WorldPerson> closest = b.world().people().stream().filter(p -> p.phone() != null)
+                    .sorted(Comparator.comparingInt(WorldPerson::closeness)).limit(10).toList();
+            Set<String> called = small(c, EventKind.CALL).stream()
+                    .filter(e -> !e.start().isBefore(since)).flatMap(e -> e.people().stream()).collect(Collectors.toSet());
+            for (WorldPerson p : closest) {
+                assertTrue(called.contains(p.id()), "seed " + seed + ": " + p.id() + " (closeness " + p.closeness() + ") is not called");
+            }
+        }
     }
 
     /** The tail of the rank draw would leave more people unreached than the persona's own share (G-TIDY, ADR-384). */
