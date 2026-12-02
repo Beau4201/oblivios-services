@@ -23,7 +23,10 @@ import org.oblivios.decoy.content.data.DataSet;
 import org.oblivios.decoy.content.harness.PlanHarness;
 import org.oblivios.decoy.content.persona.PersonaProfile;
 import org.oblivios.decoy.content.plan.ContentPlan;
+import org.oblivios.decoy.content.surface.ChosenPhoto;
 import org.oblivios.decoy.content.surface.Contact;
+import org.oblivios.decoy.content.surface.MediaItem;
+import org.oblivios.decoy.content.surface.MediaKind;
 import org.oblivios.decoy.content.world.WorldPerson;
 
 /** The owner's review of the story: pins, redraws, removals and refusals (plan Task 28). */
@@ -312,6 +315,82 @@ class ReviewTest {
         f.plan().chronicle().events().stream().filter(e -> e.kind() == EventKind.TRIP).findFirst().ifPresent(trip ->
                 assertThrows(ReviewRefusal.class, () -> plan(f.seed(), pins(Map.of("event:" + trip.id() + ".start",
                         trip.start().plus(Duration.ofDays(1)).toString())))));
+    }
+
+    /** Six photos of the owner, taken across a year; no exposure, so no sun fits the placement. */
+    private static List<ChosenPhoto> photos() {
+        List<ChosenPhoto> out = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            out.add(new ChosenPhoto("/sdcard/DCIM/Camera/own_" + i + ".jpg",
+                    Instant.parse("2025-03-01T10:00:00Z").plus(Duration.ofDays(53L * i)), Set.of()));
+        }
+        return out;
+    }
+
+    private static ContentPlan withPhotos(long n, ReviewEdits edits) {
+        return PlanHarness.plan(PersonaProfile.open(PlanHarness.inputs("nl", "NL")), Seed.of(n, 13 * n + 1), edits, photos());
+    }
+
+    private static List<MediaItem> chosen(ContentPlan p) {
+        return p.media().items().stream().filter(i -> i.kind() == MediaKind.CAMERA_CHOSEN).toList();
+    }
+
+    private static ReviewEdits removed(String... ids) {
+        return new ReviewEdits(Map.of(), Map.of(), Set.of(ids));
+    }
+
+    @Test
+    void chosenPhotoMovesToAPinnedEvent() {
+        ContentPlan base = withPhotos(3, ReviewEdits.none());
+        MediaItem moved = chosen(base).get(0);
+        for (Event e : base.chronicle().events()) {
+            boolean friendly = e.kind() == EventKind.ACTIVITY || e.kind() == EventKind.MEETUP || e.kind() == EventKind.SHOP_VISIT;
+            if (!friendly || e.layer() == Event.Layer.CONVERSATION || e.id().equals(moved.origin().id())
+                    || !e.end().isAfter(base.chronicle().phoneStart()) || !e.start().isBefore(base.chronicle().now())) {
+                continue;
+            }
+            try {
+                ContentPlan p = withPhotos(3, pins(Map.of("photo:" + moved.sourceId() + ".event", e.id())));
+                MediaItem now = chosen(p).stream().filter(i -> i.sourceId().equals(moved.sourceId())).findFirst().orElseThrow();
+                assertEquals(e.id(), now.origin().id());
+                assertTrue(!now.taken().isBefore(e.start()) && now.taken().isBefore(e.end()), now.taken() + " lies in " + e.id());
+                assertEquals(chosen(base).size(), chosen(p).size(), "no photo was lost or added");
+                return;
+            } catch (ReviewRefusal refused) {
+                // an event that breaks a rule or cannot host the photo is refused; the next is tried
+            }
+        }
+        throw new AssertionError("no event of the seed took the photo");
+    }
+
+    @Test
+    void chosenPhotoCanBeRemoved() {
+        ContentPlan base = withPhotos(3, ReviewEdits.none());
+        String gone = chosen(base).get(0).sourceId();
+        ContentPlan p = withPhotos(3, removed("photo:" + gone));
+        assertTrue(chosen(p).stream().noneMatch(i -> i.sourceId().equals(gone)));
+        assertEquals(chosen(base).size() - 1, chosen(p).size());
+    }
+
+    @Test
+    void aPhotoThatIsNoChosenPhotoOrAnEventThatIsNoEventIsRefused() {
+        ContentPlan base = withPhotos(3, ReviewEdits.none());
+        String path = chosen(base).get(0).sourceId();
+        String event = base.chronicle().events().get(0).id();
+        assertThrows(ReviewRefusal.class, () -> withPhotos(3, removed("photo:/sdcard/DCIM/Camera/none.jpg")));
+        assertThrows(ReviewRefusal.class, () -> withPhotos(3, pins(Map.of("photo:/sdcard/DCIM/Camera/none.jpg.event", event))));
+        assertThrows(ReviewRefusal.class, () -> withPhotos(3, pins(Map.of("photo:" + path + ".event", "no-such-event"))));
+        assertThrows(ReviewRefusal.class, () -> withPhotos(3, pins(Map.of("photo:" + path + ".event", " "))));
+        assertThrows(ReviewRefusal.class, () -> withPhotos(3, redraws(Map.of("photo:" + path, 1))));
+    }
+
+    @Test
+    void aPhotoPinnedToASleepIsRefused() {
+        ContentPlan base = withPhotos(3, ReviewEdits.none());
+        String path = chosen(base).get(0).sourceId();
+        Event sleep = base.chronicle().events().stream().filter(e -> e.kind() == EventKind.SLEEP
+                && e.end().isAfter(base.chronicle().phoneStart()) && e.start().isBefore(base.chronicle().now())).findFirst().orElseThrow();
+        assertThrows(ReviewRefusal.class, () -> withPhotos(3, pins(Map.of("photo:" + path + ".event", sleep.id()))));
     }
 
     @Test

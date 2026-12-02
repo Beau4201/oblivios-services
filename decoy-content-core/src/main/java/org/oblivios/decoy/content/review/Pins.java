@@ -17,6 +17,8 @@ import java.util.regex.Pattern;
 public final class Pins {
     private static final Pattern PERSON_PART = Pattern.compile("person:([A-Za-z0-9]+)\\.(given|label|addressedAs|birthDate)");
     private static final Pattern EVENT_START = Pattern.compile("event:(.+)\\.start");
+    /** {@code photo:<path of the chosen photo>.event}: the value is the id of the event the photo lands on. */
+    private static final Pattern PHOTO_EVENT = Pattern.compile("photo:(.+)\\.event");
     private static final String HOME_SSID = "choice:homeSsid";
     private static final int MAX_TEXT = 60;
     private static final Pins NONE = new Pins(Map.of());
@@ -42,10 +44,16 @@ public final class Pins {
                 }
                 continue;
             }
+            if (PHOTO_EVENT.matcher(e.getKey()).matches()) {
+                if (e.getValue().isBlank()) {
+                    throw new ReviewRefusal("pin " + e.getKey() + ": name the event that the photo moves to");
+                }
+                continue;
+            }
             Matcher m = PERSON_PART.matcher(e.getKey());
             boolean ssid = e.getKey().equals(HOME_SSID);
             if (!m.matches() && !ssid) {
-                throw new ReviewRefusal("pin " + e.getKey() + ": only the given name, label, form of address and birth date of a person, the start of an event and the name of the home network can be pinned");
+                throw new ReviewRefusal("pin " + e.getKey() + ": only the given name, label, form of address and birth date of a person, the start of an event, the event of a chosen photo and the name of the home network can be pinned");
             }
             String value = e.getValue();
             if (!ssid && m.group(2).equals("birthDate")) {
@@ -87,6 +95,32 @@ public final class Pins {
             Matcher m = EVENT_START.matcher(key);
             if (m.matches()) {
                 out.put(m.group(1), Instant.parse(value));
+            }
+        });
+        return out;
+    }
+
+    /** The refusals of a photo pin that the media view raises; they live here so that no message is written in a view. */
+    public static ReviewRefusal noChosenPhoto(String path) {
+        return new ReviewRefusal("pin photo:" + path + ".event: the setup has no such chosen photo");
+    }
+
+    public static ReviewRefusal noEventForPhoto(String path, String eventId) {
+        return new ReviewRefusal("pin photo:" + path + ".event: the story has no event " + eventId);
+    }
+
+    public static ReviewRefusal eventCannotHoldPhoto(String path, String eventId) {
+        return new ReviewRefusal("pin photo:" + path + ".event: " + eventId + " has no moment in the story that is awake"
+                + " and fits the light of the photo, or holds as many photos as it can");
+    }
+
+    /** The pinned events of chosen photos, by the path of the photo. */
+    public Map<String, String> photoEvents() {
+        Map<String, String> out = new java.util.TreeMap<>();
+        values.forEach((key, value) -> {
+            Matcher m = PHOTO_EVENT.matcher(key);
+            if (m.matches()) {
+                out.put(m.group(1), value);
             }
         });
         return out;

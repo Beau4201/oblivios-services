@@ -35,6 +35,7 @@ import org.oblivios.decoy.content.chronicle.YearFrame;
 import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.persona.PersonaProfile.TravelMode;
+import org.oblivios.decoy.content.review.Pins;
 import org.oblivios.decoy.content.story.MonthCount;
 import org.oblivios.decoy.content.story.PlaceKind;
 import org.oblivios.decoy.content.story.VolumeCounts;
@@ -77,7 +78,15 @@ public final class MediaSurface {
     public static MediaPlan generate(World world, Chronicle chronicle, VolumeModel volume, VolumeCounts counts,
             DeviceFacts device, DeviceCameraProfile cam, List<ChosenPhoto> chosen, LanguagePack lang,
             Set<String> interests, Draws draws) {
-        return new Builder(world, chronicle, volume, counts, device, cam, lang, interests, draws).build(chosen);
+        return generate(world, chronicle, volume, counts, device, cam, chosen, lang, interests, draws, Pins.none());
+    }
+
+    /** As above, with the events the owner pinned chosen photos to ({@code photo:<path>.event}). */
+    public static MediaPlan generate(World world, Chronicle chronicle, VolumeModel volume, VolumeCounts counts,
+            DeviceFacts device, DeviceCameraProfile cam, List<ChosenPhoto> chosen, LanguagePack lang,
+            Set<String> interests, Draws draws, Pins pins) {
+        return new Builder(world, chronicle, volume, counts, device, cam, lang, interests, draws)
+                .build(chosen, pins.photoEvents());
     }
 
     private static final class Builder {
@@ -142,7 +151,7 @@ public final class MediaSurface {
             this.selfOrigin = Origin.world(world.self().id());
         }
 
-        MediaPlan build(List<ChosenPhoto> chosen) {
+        MediaPlan build(List<ChosenPhoto> chosen, Map<String, String> pinned) {
             for (YearMonth m : volume.months()) {
                 Instant start = Instant.ofEpochMilli(Math.max(m.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
                         phoneStart.toEpochMilli()));
@@ -161,7 +170,7 @@ public final class MediaSurface {
                 shotCap.put(m, volume.targetScreenshots(m));
             }
 
-            placeChosen(chosen, cameraTarget);
+            placeChosen(chosen, cameraTarget, pinned);
             saved();
             screenshots(shotCap);
             downloads();
@@ -174,7 +183,13 @@ public final class MediaSurface {
 
         // ---- chosen camera photos (ADR-379) -------------------------------------------------------------
 
-        private void placeChosen(List<ChosenPhoto> chosen, int cameraTarget) {
+        private void placeChosen(List<ChosenPhoto> chosen, int cameraTarget, Map<String, String> pinned) {
+            for (String path : pinned.keySet()) {
+                if (chosen.stream().noneMatch(c -> c.path().equals(path))) {
+                    throw Pins.noChosenPhoto(path);
+                }
+            }
+            RandomGenerator pinStream = draws.stream("media.chosen.pin");
             RandomGenerator r = draws.stream("media.chosen");
             List<ChosenPhoto> order = new ArrayList<>(chosen);
             Shuffle.inPlace(order, r);
@@ -204,12 +219,15 @@ public final class MediaSurface {
             int dropped = 0;
             int outOfSeason = 0;
             for (ChosenPhoto photo : order) {
-                if (placed >= cameraTarget) {
-                    dropped++;
-                    continue;
+                String pin = pinned.get(photo.path());
+                Placement p = null;
+                if (placed < cameraTarget) {
+                    // drawn for a pinned photo too, so that the other photos keep the draws they had
+                    p = pickEvent(photo, primary, secondary, lastOnEvent, countOnEvent, burstLimit, r);
                 }
-                Placement p = pickEvent(photo, primary, secondary, lastOnEvent, countOnEvent, burstLimit, r);
-                if (p == null) {
+                if (pin != null) {
+                    p = onPinnedEvent(photo, pin, lastOnEvent, countOnEvent, burstLimit, pinStream);
+                } else if (p == null) {
                     dropped++;
                     continue;
                 }
@@ -247,6 +265,20 @@ public final class MediaSurface {
         }
 
         private record Placement(Event event, Instant at) {}
+
+        /** The photo on the event the owner pinned it to, at a moment that is in the story, awake and fits its light. */
+        private Placement onPinnedEvent(ChosenPhoto photo, String eventId, Map<String, Instant> lastOnEvent,
+                Map<String, Integer> countOnEvent, int burstLimit, RandomGenerator r) {
+            Event e = chronicle.event(eventId).orElseThrow(() -> Pins.noEventForPhoto(photo.path(), eventId));
+            YearFrame.Season season = seasonOf(LocalDate.ofInstant(photo.taken(), zone), home.lat());
+            LocalTime time = photo.taken().atZone(zone).toLocalTime().withNano(0);
+            Placement p = findCandidate(List.of(e), season, time, 0, photo.exposure(), lastOnEvent, countOnEvent,
+                    burstLimit, false, false, r);
+            if (p == null) {
+                throw Pins.eventCannotHoldPhoto(photo.path(), eventId);
+            }
+            return p;
+        }
 
         private boolean isPhotoFriendly(Event e) {
             return e.kind() == EventKind.TRIP || e.kind() == EventKind.ACTIVITY || e.kind() == EventKind.MEETUP

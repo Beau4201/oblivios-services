@@ -44,6 +44,7 @@ import org.oblivios.decoy.content.pool.TestPool.AcceptAllJudge;
 import org.oblivios.decoy.content.pool.TestPool.IdentityRewriter;
 import org.oblivios.decoy.content.story.MonthCount;
 import org.oblivios.decoy.content.story.VolumeCounts;
+import org.oblivios.decoy.content.surface.ChosenPhoto;
 import org.oblivios.decoy.content.surface.DeviceCameraProfile;
 import org.oblivios.decoy.content.surface.ServerProbe;
 
@@ -134,8 +135,13 @@ public final class PlanHarness {
 
     /** One plan of {@code profile} as the harness builds it, with the owner's review edits applied. */
     public static ContentPlan plan(PersonaProfile profile, Seed seed, ReviewEdits edits) {
+        return plan(profile, seed, edits, List.of());
+    }
+
+    /** As above, with the photos that the owner chose at setup. */
+    public static ContentPlan plan(PersonaProfile profile, Seed seed, ReviewEdits edits, List<ChosenPhoto> chosen) {
         return ContentPlanner.build(profile,
-                TestSetup.inputs(counts(), List.of(), List.of(), "AndroidWifi", camera(), ServerProbe.HONOURED, NOW), edits,
+                TestSetup.inputs(counts(), chosen, List.of(), "AndroidWifi", camera(), ServerProbe.HONOURED, NOW), edits,
                 seed, TestPool.random(5000, Seed.of(17, 17)), TestBundles.all(), new IdentityRewriter(), new AcceptAllJudge());
     }
 

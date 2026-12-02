@@ -147,7 +147,7 @@ public final class ContentPlanner {
         CalendarPlan calendar = CalendarSurface.generate(world, chronicle, people, pack, bundle, draws);
         TravelPlan travel = new TravelPlan(chronicle.trips());
         MediaPlan media = MediaSurface.generate(world, chronicle, volume, setup.counts(), setup.device(), setup.cam(),
-                setup.chosen(), lang, persona.interests(), draws);
+                ReviewItems.keptPhotos(edits, setup.chosen()), lang, persona.interests(), draws, pins);
 
         List<String> warnings = new ArrayList<>(volume.warnings());
         warnings.addAll(media.warnings());

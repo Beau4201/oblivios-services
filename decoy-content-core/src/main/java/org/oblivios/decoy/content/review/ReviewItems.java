@@ -15,6 +15,7 @@ import org.oblivios.decoy.content.chronicle.EventKind;
 import org.oblivios.decoy.content.plan.ContentPlan;
 import org.oblivios.decoy.content.pool.FilledConversation;
 import org.oblivios.decoy.content.pool.PoolConversation;
+import org.oblivios.decoy.content.surface.ChosenPhoto;
 import org.oblivios.decoy.content.world.World;
 import org.oblivios.decoy.content.world.WorldPlace;
 
@@ -28,6 +29,7 @@ public final class ReviewItems {
     private static final Map<String, String> STREAM = Map.of("given", "given", "label", "label", "addressedAs", "addressed",
             "birthDate", "birth");
     private static final String CHAT = "chat:";
+    private static final String PHOTO = "photo:";
     private static final String PLACE = "place:";
     private static final String HOME_SSID = "choice:homeSsid";
 
@@ -99,13 +101,26 @@ public final class ReviewItems {
     /** The conversations of the pool that the review did not take out; refuses an id that is no conversation. */
     public static List<PoolConversation> kept(ReviewEdits edits, List<PoolConversation> pool) {
         for (String id : edits.removed()) {
+            if (id.startsWith(PHOTO)) {
+                continue; // a chosen photo: checked against the setup by keptPhotos
+            }
             if (!id.startsWith(CHAT) || pool.stream().noneMatch(c -> c.id().equals(id.substring(CHAT.length())))) {
-                throw new ReviewRefusal("remove " + id + ": only a conversation of the pool, as chat:<id>, can be taken out");
+                throw new ReviewRefusal("remove " + id + ": only a conversation of the pool, as chat:<id>, or a chosen photo, as photo:<path>, can be taken out");
             }
         }
         // a chat that is made again is not the one that was picked: the contact's place takes the next that fits
         return pool.stream().filter(c -> !edits.removed().contains(CHAT + c.id())
                 && !edits.redraws().containsKey(CHAT + c.id())).toList();
+    }
+
+    /** The chosen photos that the review did not take out; refuses an id that is no chosen photo of the setup. */
+    public static List<ChosenPhoto> keptPhotos(ReviewEdits edits, List<ChosenPhoto> chosen) {
+        for (String id : edits.removed()) {
+            if (id.startsWith(PHOTO) && chosen.stream().noneMatch(p -> id.equals(PHOTO + p.path()))) {
+                throw new ReviewRefusal("remove " + id + ": the setup has no such chosen photo");
+            }
+        }
+        return chosen.stream().filter(p -> !edits.removed().contains(PHOTO + p.path())).toList();
     }
 
     /**

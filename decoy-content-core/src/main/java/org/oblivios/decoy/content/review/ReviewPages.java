@@ -12,6 +12,8 @@ import org.oblivios.decoy.content.chronicle.Block;
 import org.oblivios.decoy.content.chronicle.Event;
 import org.oblivios.decoy.content.country.SenderKind;
 import org.oblivios.decoy.content.plan.ContentPlan;
+import org.oblivios.decoy.content.surface.MediaItem;
+import org.oblivios.decoy.content.surface.MediaKind;
 import org.oblivios.decoy.content.surface.Relation;
 import org.oblivios.decoy.content.surface.SmsMessage;
 import org.oblivios.decoy.content.world.StandingChoices;
@@ -20,11 +22,14 @@ import org.oblivios.decoy.content.world.WorldPerson;
 /**
  * What the owner reads in the review: the closest people, a week of the routine, the events by month, a sample of
  * each conversation and the standing companies, each with the id that an edit names it by ({@code person:<id>},
- * {@code event:<id>}, {@code chat:<pool id>}). The photo placements wait for the media view (plan Task 17). The pages
- * only read the plan; they change nothing in it.
+ * {@code event:<id>}, {@code chat:<pool id>}, {@code photo:<path>}). The pages only read the plan; they change nothing
+ * in it.
  */
 public record ReviewPages(List<PersonCard> people, WeekView week, List<MonthView> months, List<ChatSample> chats,
-        List<CompanyCard> companies) {
+        List<CompanyCard> companies, List<PhotoPlacement> photos) {
+
+    /** Where a chosen photo lands: its item id ({@code photo:<path>}), its event, the day and the event's place. */
+    public record PhotoPlacement(String id, String eventId, LocalDate day, String placeId) {}
 
     /** A person with the id of the item that an edit names; {@code closeness} 0 is the closest. */
     public record PersonCard(String id, String label, Relation relation, LocalDate birthDate, String addressedAs, int closeness) {}
@@ -58,6 +63,7 @@ public record ReviewPages(List<PersonCard> people, WeekView week, List<MonthView
         months = List.copyOf(months);
         chats = List.copyOf(chats);
         companies = List.copyOf(companies);
+        photos = List.copyOf(photos);
     }
 
     public static ReviewPages of(ContentPlan p) {
@@ -76,7 +82,14 @@ public record ReviewPages(List<PersonCard> people, WeekView week, List<MonthView
                 .sorted(java.util.Comparator.comparing(Event::start)).toList())));
         List<ChatSample> chats = p.conversations().stream()
                 .map(c -> new ChatSample("chat:" + c.poolId(), c.messages())).toList();
-        return new ReviewPages(people, week, months, chats, companies(p.world().choices()));
+        List<PhotoPlacement> photos = new ArrayList<>();
+        for (MediaItem item : p.media().items()) {
+            if (item.kind() == MediaKind.CAMERA_CHOSEN) {
+                Event e = p.chronicle().event(item.origin().id()).orElseThrow();
+                photos.add(new PhotoPlacement("photo:" + item.sourceId(), e.id(), LocalDate.ofInstant(item.taken(), e.zone()), e.placeId()));
+            }
+        }
+        return new ReviewPages(people, week, months, chats, companies(p.world().choices()), photos);
     }
 
     private static List<CompanyCard> companies(StandingChoices c) {
