@@ -76,6 +76,19 @@ class OriginRulesTest {
         assertEquals(0, count(night("2026-11-20T22:00:00Z", "2026-11-21T06:00:00Z", "2026-11-21T07:00:00Z"), "T-ASLEEP"));
     }
 
+    /** Two sleeps at home that overlap (a night worker's day sleep and the night's) are one person asleep twice. */
+    @Test
+    void twoSleepsThatOverlapAreReported() {
+        ContentPlan overlapping = with(bare(), chronicle(
+                event("day", EventKind.SLEEP, Instant.parse("2026-11-20T13:34:00Z"), Instant.parse("2026-11-20T21:04:00Z")),
+                event("night", EventKind.SLEEP, Instant.parse("2026-11-20T19:21:00Z"), Instant.parse("2026-11-21T02:51:00Z"))));
+        assertEquals(1, count(overlapping, "T-OVERLAP"));
+        ContentPlan apart = with(bare(), chronicle(
+                event("day", EventKind.SLEEP, Instant.parse("2026-11-20T13:34:00Z"), Instant.parse("2026-11-20T19:04:00Z")),
+                event("night", EventKind.SLEEP, Instant.parse("2026-11-20T21:21:00Z"), Instant.parse("2026-11-21T02:51:00Z"))));
+        assertEquals(0, count(apart, "T-OVERLAP"));
+    }
+
     /** An office persona, Monday to Friday, whose chronicle holds one event of {@code kind} on {@code day}. */
     private static ContentPlan dayWith(EventKind kind, String day) {
         return with(bare(persona(b -> b.job(JobKind.OFFICE))), chronicle(event("e", kind, Instant.parse(day + "T07:00:00Z"),

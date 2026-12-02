@@ -9,12 +9,14 @@ import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.PlanStory;
 import org.oblivios.decoy.content.check.Violation;
 import org.oblivios.decoy.content.chronicle.Event;
+import org.oblivios.decoy.content.chronicle.EventKind;
 import org.oblivios.decoy.content.world.WorldBuilder;
 
 /**
  * {@code T-OVERLAP}: two events that take the persona's time overlap while the persona is at two places. An event that
  * only marks days (a holiday, a trip, leave) takes no time, and an event that ends when it starts takes none either.
- * Both events are named as the facts of the violation. An origin rule because the events are the chronicle, not a view;
+ * Two sleeps overlap whatever their place: nobody sleeps twice at once, also not at home. Both events are named as the
+ * facts of the violation. An origin rule because the events are the chronicle, not a view;
  * the review reads it to refuse a moved event (plan Task 28).
  */
 public final class TOverlap implements OriginRule {
@@ -32,7 +34,7 @@ public final class TOverlap implements OriginRule {
         for (Event e : busy) {
             open.removeIf(o -> !o.end().isAfter(e.start()));
             for (Event o : open) {
-                if (!place(o).equals(place(e))) {
+                if (!place(o).equals(place(e)) || (o.kind() == EventKind.SLEEP && e.kind() == EventKind.SLEEP)) {
                     out.add(new Violation(id(), o.id() + " (" + o.kind() + " at " + place(o) + ") and " + e.id() + " ("
                             + e.kind() + " at " + place(e) + ") overlap", List.of(o.origin(), e.origin())));
                 }
