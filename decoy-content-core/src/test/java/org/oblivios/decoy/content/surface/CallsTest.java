@@ -11,6 +11,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeAll;
@@ -20,8 +21,10 @@ import org.oblivios.decoy.content.Seed;
 import org.oblivios.decoy.content.check.Checks;
 import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.chronicle.Availability;
+import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.chronicle.Event;
 import org.oblivios.decoy.content.chronicle.EventKind;
+import org.oblivios.decoy.content.chronicle.Trace;
 import org.oblivios.decoy.content.data.PhoneNumbers;
 import org.oblivios.decoy.content.data.Spreads;
 import org.oblivios.decoy.content.harness.PlanHarness;
@@ -81,6 +84,30 @@ class CallsTest {
                 before = c.at().plusSeconds(c.durationSeconds());
             }
         }
+    }
+
+    /**
+     * C-CLOSENESS, seed 970 of the 1000-seed run: the call to a close friend was pushed by a long call into busy time and
+     * left out of the log, though the chronicle (and the placer of the closest calls) counted it.
+     */
+    @Test
+    void aCallThatALongerOnePushesIntoBusyTimeMovesOnAndDoesNotVanish() {
+        ContentPlan p = BUILT.get(0);
+        var people = p.world().people().stream().filter(x -> x.phone() != null).toList();
+        Chronicle c = p.chronicle();
+        Instant first = c.now().minus(Duration.ofDays(10)).truncatedTo(ChronoUnit.DAYS).plus(Duration.ofHours(12));
+        Event a = new Event("a", EventKind.CALL, first, first, c.zone(), "", List.of(people.get(0).id()), Event.Layer.SMALL,
+                Set.of(Trace.CALL), Map.of(), Origin.world(people.get(0).id()));
+        Event b = new Event("b", EventKind.CALL, first.plusSeconds(20), first.plusSeconds(20), c.zone(), "",
+                List.of(people.get(1).id()), Event.Layer.SMALL, Set.of(Trace.CALL), Map.of(), Origin.world(people.get(1).id()));
+        // busy from 10 seconds after the first call: the second call, due 20 seconds after it, is pushed behind it into this
+        Event block = new Event("block", EventKind.WORK, first.plusSeconds(10), first.plus(Duration.ofHours(6)), c.zone(), "",
+                List.of(), Event.Layer.ROUTINE, Set.of(), Map.of(), Origin.world("test"));
+        Chronicle only = new Chronicle(List.of(a, b, block), c.routine(), List.of(), c.phoneStart(), c.now(), c.zone());
+        List<Call> calls = CallLog.of(p.world(), only, PhoneNumbers.of("NL"), Draws.of(Seed.of(1, 2))).calls();
+        Call second = calls.stream().filter(x -> x.origin().id().equals("b")).findFirst()
+                .orElseThrow(() -> new AssertionError("the call of event b vanished from " + calls));
+        assertTrue(only.availability().free(second.at()), "the moved call lies in busy time: " + second);
     }
 
     @Test

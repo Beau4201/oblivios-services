@@ -67,7 +67,13 @@ record CallLog(List<Call> calls, List<Voicemail> voicemails, List<String> blocke
             Due due = queue.poll();
             Event e = due.event();
             RandomGenerator r = draws.stream((due.returning() ? "calls.back." : "calls.entry.") + e.id());
-            Instant at = due.at().isBefore(busyUntil) ? busyUntil.plusMillis(r.nextLong(4_000, 60_000)) : due.at();
+            boolean pushed = due.at().isBefore(busyUntil);
+            Instant at = pushed ? busyUntil.plusMillis(r.nextLong(4_000, 60_000)) : due.at();
+            // A call that the line's own busy time pushed into other busy time moves on to free time, as a returned call does:
+            // leaving it out takes a call from the log that the chronicle, and the closest calls placed from it, count (C-CLOSENESS).
+            while (pushed && !free.free(at) && at.isBefore(due.at().plus(LATEST_RETURN))) {
+                at = at.plus(Duration.ofMinutes(15));
+            }
             if (!at.isBefore(chronicle.now()) || at.isBefore(chronicle.phoneStart()) || !free.free(at)) {
                 continue;
             }
