@@ -112,6 +112,22 @@ class NetworkTest {
         assertTrue(hotels > 3, "hotel networks over 40 personas: " + hotels);
     }
 
+    /** T-AWAY, seed 54 of the 1000-seed run: the home network was first saved on a trip that began within the first two days. */
+    @Test
+    void theHomeNetworkIsFirstSavedAtHomeNeverInsideATrip() {
+        for (long n = 0; n < 40; n++) {
+            Setup s = setup(n);
+            Chronicle c = s.chronicle();
+            Trip away = new Trip("event.trip.test", List.of(), PersonaProfile.TravelMode.CAR,
+                    c.phoneStart().plus(Duration.ofHours(6)), c.phoneStart().plus(Duration.ofDays(10)), ZONE, Origin.world("test"));
+            Chronicle withTrip = new Chronicle(c.events(), c.routine(), List.of(away), c.phoneStart(), c.now(), c.zone());
+            WifiNetwork home = home(new Setup(s.persona(), s.world(), withTrip,
+                    NetworkSurface.generate(s.world(), withTrip, DATA, Draws.of(Seed.of(n, 5)))));
+            assertFalse(!home.savedAt().isBefore(away.from()) && !home.savedAt().isAfter(away.to()),
+                    "the home network is saved on a trip: " + home.savedAt() + " in " + away.from() + " to " + away.to());
+        }
+    }
+
     @Test
     void aHotelWithoutAFormGetsNoNetwork() {
         for (long n = 0; n < 40; n++) {

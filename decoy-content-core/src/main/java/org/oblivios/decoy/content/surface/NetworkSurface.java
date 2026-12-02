@@ -78,6 +78,14 @@ public final class NetworkSurface {
         }
         RandomGenerator r = draws.stream("network.home");
         Instant saved = awake(between(chronicle.phoneStart(), chronicle.phoneStart().plus(FIRST_DAYS), r), chronicle, r);
+        // The home network is saved at home: a trip that holds that moment moves it to the first days back (T-AWAY).
+        // shortcut: a trip that runs to now leaves the moment where it is, upgrade when a persona's phone can start on a trip
+        for (Trip t : chronicle.trips().stream().sorted(Comparator.comparing(Trip::from)).toList()) {
+            if (!saved.isBefore(t.from()) && !saved.isAfter(t.to()) && t.to().isBefore(chronicle.now())) {
+                Instant end = t.to().plus(FIRST_DAYS);
+                saved = awake(between(t.to(), end.isAfter(chronicle.now()) ? chronicle.now() : end, r), chronicle, r);
+            }
+        }
         Instant last = lastAtHome(chronicle, r);
         // shortcut: a router's default security is WPA2 (the Odido sticker reads WPA2); a renamed one may differ, upgrade when read
         return Optional.of(new WifiNetwork(ssid, home.get().id(), WifiNetwork.Security.WPA2, false, saved,
