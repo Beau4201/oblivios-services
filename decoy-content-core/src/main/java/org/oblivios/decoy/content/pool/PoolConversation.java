@@ -16,7 +16,7 @@ public record PoolConversation(String id, String situation, String language, Gro
     public PoolConversation {
         sides = List.copyOf(sides);
         topics = List.copyOf(topics);
-        requires = Set.copyOf(requires);
+        requires = EnumSets.copy(requires, Fact.class);
         messages = List.copyOf(messages);
         annotations = List.copyOf(annotations);
     }

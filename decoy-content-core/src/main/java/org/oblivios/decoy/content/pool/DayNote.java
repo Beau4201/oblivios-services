@@ -9,8 +9,8 @@ import org.oblivios.decoy.content.chronicle.DayKind;
 /** The kind of day the conversation needs, and the weekdays and months it may fall in (empty: any). */
 public record DayNote(int message, Set<DayKind> kinds, Set<DayOfWeek> weekdays, Set<Month> months) implements Annotation {
     public DayNote {
-        kinds = Set.copyOf(kinds);
-        weekdays = Set.copyOf(weekdays);
-        months = Set.copyOf(months);
+        kinds = EnumSets.copy(kinds, DayKind.class);
+        weekdays = EnumSets.copy(weekdays, DayOfWeek.class);
+        months = EnumSets.copy(months, Month.class);
     }
 }

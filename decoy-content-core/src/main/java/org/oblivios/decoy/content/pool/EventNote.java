@@ -16,6 +16,6 @@ public record EventNote(int message, String id, EventKind kind, List<String> who
         LocalTime until, Set<Trace> leaves) implements Annotation {
     public EventNote {
         who = List.copyOf(who);
-        leaves = Set.copyOf(leaves);
+        leaves = EnumSets.copy(leaves, Trace.class);
     }
 }
