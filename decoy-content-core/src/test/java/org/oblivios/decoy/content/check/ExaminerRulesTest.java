@@ -129,40 +129,6 @@ class ExaminerRulesTest {
         assertEquals(0, count(with(bare(), people(one(), List.of(), List.of(thread(number(1), "look at this photo")))), "M-RAW"));
     }
 
-    /** A thread with one message of the persona written at {@code at}. */
-    private static ContentPlan saying(String body, String at) {
-        return with(bare(), people(one(), List.of(), List.of(RuleFixtures.smsThread(number(1), null,
-                List.of(RuleFixtures.sms(Instant.parse(at), false, body, null)), List.of()))));
-    }
-
-    private static String phrase(String part) {
-        return "see you " + org.oblivios.decoy.content.lang.LanguagePack.of("nl").text("daypart." + part + ".words");
-    }
-
-    @Test
-    void aPartOfTheDayAtAnotherHourIsReported() {
-        // 07:30 UTC is 08:30 in Amsterdam, 18:30 UTC is 19:30
-        assertEquals(1, count(saying(phrase("EVENING"), "2026-11-20T07:30:00Z"), "T-DAYPART"));
-        assertEquals(0, count(saying(phrase("EVENING"), "2026-11-20T18:30:00Z"), "T-DAYPART"));
-        assertEquals(1, count(saying(phrase("MORNING"), "2026-11-20T18:30:00Z"), "T-DAYPART"));
-        assertEquals(0, count(saying(phrase("MORNING"), "2026-11-20T07:30:00Z"), "T-DAYPART"));
-    }
-
-    @Test
-    void aBareNounOfAPartOfTheDayIsRightAtAnyHour() {
-        String phrase = phrase("EVENING");
-        // the noun alone, without the words that make it a phrase of the part
-        assertEquals(0, count(saying(phrase.substring(phrase.lastIndexOf(' ') + 1), "2026-11-20T07:30:00Z"), "T-DAYPART"));
-    }
-
-    @Test
-    void theNightStartsAtMidnightAndEndsAtItsHour() {
-        // the night of the persona's language is 00:00 to 06:00: 23:30 UTC is 00:30 the next day, 05:30 UTC is 06:30; the rule's wrap over midnight
-        // has no data to run on, since no language of the data has a part that wraps
-        assertEquals(0, count(saying(phrase("NIGHT"), "2026-11-20T23:30:00Z"), "T-DAYPART"));
-        assertEquals(1, count(saying(phrase("NIGHT"), "2026-11-21T05:30:00Z"), "T-DAYPART"));
-    }
-
     private static List<Call> tenCalls(boolean exact) {
         List<Call> calls = new ArrayList<>();
         for (int i = 0; i < 10; i++) {

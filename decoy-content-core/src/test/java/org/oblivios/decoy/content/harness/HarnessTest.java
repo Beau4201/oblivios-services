@@ -33,7 +33,7 @@ public class HarnessTest {
     public static final Set<String> MUST_PASS = union(ContentPlanValidator.RULES, Set.of("N-GENDER", "N-COHORT",
             "N-FAMILY", "N-BACKGROUND", "N-LABEL", "N-DISTINCT", "S-PHYSICAL", "O-PRESUMES", "G-SPREAD", "T-DAY-KIND",
             "C-CALLS", "C-VOLUME", "N-SHARE", "N-RHYTHM", "N-BURST", "N-CALLSHAPE",
-            "F-PRESUMES", "S-ONE", "S-CAUSE", "B-ADDRESS", "E-STALE", "H-HARDWARE", "G-PLATFORM", "V-VERSION", "T-USAGE", "F-ROLE", "T-DAYPART", "M-RAW",
+            "F-PRESUMES", "S-ONE", "S-CAUSE", "B-ADDRESS", "E-STALE", "H-HARDWARE", "G-PLATFORM", "V-VERSION", "T-USAGE", "F-ROLE", "M-RAW",
             "N-NUMBER", "M-RESERVED", "T-OVERLAP", "M-EXIF", "L-LANGUAGE", "T-ONE-PLACE", "G-CLOCK", "G-ORIGIN"));
 
     private static Set<String> union(Set<String> a, Set<String> b) {

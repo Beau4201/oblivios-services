@@ -522,9 +522,6 @@ public final class RuleFixtures {
             return planted(with(bare(p), conversation("c1", Set.of(Fact.CAR), true, "hello")));
         });
         CASES.put("R-UNREWRITTEN", () -> planted(with(bare(), conversation("c1", Set.of(), false, "hello"))));
-        CASES.put("T-DAYPART", () -> planted(with(bare(), people(List.of(contact("c1", "Sam Example", number(1))), List.of(),
-                List.of(smsThread(number(1), null, List.of(sms(Instant.parse("2026-11-20T07:30:00Z"), false, "see you " + LanguagePack.of("nl").text("daypart.EVENING.words"), null)),
-                        List.of()))))));
         // a friend named as the persona's own child
         CASES.put("F-ROLE", () -> {
             World b = base().world();

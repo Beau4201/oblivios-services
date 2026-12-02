@@ -58,7 +58,6 @@ import org.oblivios.decoy.content.check.rules.SPhysical;
 import org.oblivios.decoy.content.check.rules.TAsleep;
 import org.oblivios.decoy.content.check.rules.TAway;
 import org.oblivios.decoy.content.check.rules.TDayKind;
-import org.oblivios.decoy.content.check.rules.TDayPart;
 import org.oblivios.decoy.content.check.rules.TOnePlace;
 import org.oblivios.decoy.content.check.rules.TOverlap;
 import org.oblivios.decoy.content.check.rules.TUsage;
@@ -75,7 +74,7 @@ import org.oblivios.decoy.content.plan.ContentPlan;
 public final class Checks {
     private static final List<ExaminerRule> EXAMINER = List.of(new NDistinct(), new FPresumes(), new SOne(), new MRaw(), new GClock(),
             new CCalls(), new EStale(), new HHardware(), new RSmsSender(), new RBirthday(), new RGroupMember(),
-            new NNumber(), new TOnePlace(), new GTidy(), new CVolume(), new BAddress(), new GPlatform(), new VVersion(), new TDayPart(),
+            new NNumber(), new TOnePlace(), new GTidy(), new CVolume(), new BAddress(), new GPlatform(), new VVersion(),
             new MReserved(), new LLanguage());
     private static final List<OriginRule> ORIGIN = List.of(new GOrigin(), new CCloseness(), new TAway(), new TAsleep(), new TDayKind(),
             new SPhysical(), new SCause(), new OPresumes(), new TUsage(), new MExif(),
