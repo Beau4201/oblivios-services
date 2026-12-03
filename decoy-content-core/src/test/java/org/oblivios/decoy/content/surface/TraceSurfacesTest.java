@@ -82,13 +82,14 @@ class TraceSurfacesTest {
         for (long n = 0; n < 15; n++) {
             Chronicle c = told(n).chronicle();
             Set<String> stays = new HashSet<>();
-            UsageSurface.generate(c, PICKED).sessions().forEach(s -> stays.add(s.origin().id() + "/" + s.pkg()));
+            UsageSurface.generate(c, PICKED, List.of(), List.of()).sessions().forEach(s -> stays.add(s.origin().id() + "/" + s.pkg()));
             for (Event e : c.events()) {
                 if (!UsageSurface.leavesStay(e, c)) {
                     continue;
                 }
                 for (Trace t : e.traces()) {
-                    String pkg = SystemApps.opens(t).orElse(null);
+                    // a call and a page have their stay from the call log and the history, not from the event
+                    String pkg = t == Trace.CALL || t == Trace.VISIT ? null : SystemApps.opens(t).orElse(null);
                     if (pkg != null) {
                         actions++;
                         assertTrue(stays.contains(e.id() + "/" + pkg), e.kind() + " " + t + " of " + e.id() + " has no stay in " + pkg);
@@ -103,7 +104,7 @@ class TraceSurfacesTest {
     void everyStayNamesItsEvent() {
         for (long n = 0; n < 15; n++) {
             Chronicle c = told(n).chronicle();
-            for (UsageSession s : UsageSurface.generate(c, PICKED).sessions()) {
+            for (UsageSession s : UsageSurface.generate(c, PICKED, List.of(), List.of()).sessions()) {
                 assertEquals(Origin.Kind.EVENT, s.origin().kind());
                 Event e = c.event(s.origin().id()).orElseThrow(() -> new AssertionError("no event " + s.origin().id()));
                 // the app opens a moment before the action is logged: never at the very millisecond of the call or the visit
@@ -119,25 +120,110 @@ class TraceSurfacesTest {
     @Test
     void noStayInASleep() {
         Event night = RuleFixtures.event("night", EventKind.SLEEP, RuleFixtures.ago(3, 0), RuleFixtures.ago(3, -8));
-        Event rung = RuleFixtures.caused("rung", EventKind.DELIVERY, RuleFixtures.ago(3, -4), "Carrier", Origin.world("self"), Trace.CALL);
-        Event awake = RuleFixtures.caused("awake", EventKind.DELIVERY, RuleFixtures.ago(2, -4), "Carrier", Origin.world("self"), Trace.CALL);
-        List<UsageSession> sessions = UsageSurface.generate(RuleFixtures.chronicle(night, rung, awake), List.of()).sessions();
+        Event rung = RuleFixtures.caused("rung", EventKind.DELIVERY, RuleFixtures.ago(3, -4), "Carrier", Origin.world("self"), Trace.MESSAGE);
+        Event awake = RuleFixtures.caused("awake", EventKind.DELIVERY, RuleFixtures.ago(2, -4), "Carrier", Origin.world("self"), Trace.MESSAGE);
+        Chronicle story = RuleFixtures.chronicle(night, rung, awake);
+        List<UsageSession> sessions = UsageSurface.generate(story, List.of(), List.of(), List.of()).sessions();
         assertEquals(List.of("awake"), sessions.stream().map(s -> s.origin().id()).toList());
+        // and neither a call made nor a page opened in the sleep
+        Instant inTheNight = RuleFixtures.ago(3, -4);
+        List<Call> calls = List.of(RuleFixtures.call(RuleFixtures.number(1), inTheNight, 30, CallType.OUTGOING));
+        List<Visit> visits = List.of(RuleFixtures.visit("nu.nl", "https://www.nu.nl/", inTheNight));
+        assertEquals(List.of(), UsageSurface.generate(story, List.of(), calls, visits).sessions().stream()
+                .filter(s -> s.pkg().equals(SystemApps.DIALER) || s.pkg().equals(SystemApps.BROWSER)).toList());
     }
 
     @Test
     void usageStaysInTheRetainedWindow() {
         for (long n = 0; n < 15; n++) {
             Chronicle c = told(n).chronicle();
-            UsagePlan plan = UsageSurface.generate(c, PICKED);
+            UsagePlan plan = UsageSurface.generate(c, PICKED, told(n).people().calls(), List.of());
             for (UsageSession s : plan.sessions()) {
                 assertFalse(s.start().isAfter(c.now()));
                 assertFalse(s.start().isBefore(c.now().minus(Duration.ofDays(UsageSurface.WINDOW_DAYS))), "older than the window");
                 assertFalse(s.start().isBefore(c.phoneStart()));
-                assertTrue(s.seconds() >= UsageSurface.MIN_SECONDS && s.seconds() <= UsageSurface.MAX_SECONDS, "" + s.seconds());
+                // a stay is cut where the next one begins, so it can be as short as a second; a call can last the longest
+                assertTrue(s.seconds() >= 1 && s.seconds() <= UsageSurface.MAX_ITEM_SECONDS, "" + s.seconds());
             }
             plan.lastUsed().forEach((pkg, last) -> assertFalse(last.isAfter(c.now()), pkg));
         }
+    }
+
+    private static Call call(int days, CallType type, int seconds) {
+        return RuleFixtures.call(RuleFixtures.number(1), RuleFixtures.ago(days, 0), seconds, type);
+    }
+
+    /** Hostile reading 2026-12-03: the dialer opened 4 to 6 seconds before incoming, missed and blocked calls. */
+    @Test
+    void theDialerOpensBeforeACallMadeAndAfterACallAnswered() {
+        Call made = call(3, CallType.OUTGOING, 60);
+        Call answered = call(2, CallType.INCOMING, 90);
+        List<UsageSession> sessions = UsageSurface.generate(RuleFixtures.chronicle(), List.of(), List.of(made, answered), List.of()).sessions();
+        assertEquals(2, sessions.size());
+        UsageSession first = sessions.get(0);
+        assertTrue(first.start().isBefore(made.at()) && !first.start().isBefore(made.at().minus(UsageSurface.OPENS_LEAD)),
+                "the dialer opens " + first.start() + " for a call made at " + made.at());
+        assertTrue(first.seconds() >= 60, "the stay covers the call: " + first.seconds());
+        UsageSession second = sessions.get(1);
+        assertFalse(second.start().isBefore(answered.at()) || second.start().isAfter(answered.at().plus(UsageSurface.ANSWER_LAG)),
+                "the dialer opens " + second.start() + " for a call answered at " + answered.at());
+        sessions.forEach(s -> assertEquals(SystemApps.DIALER, s.pkg()));
+    }
+
+    @Test
+    void aCallMissedRejectedBlockedOrNeverAnsweredOpensNothing() {
+        List<Call> calls = List.of(call(5, CallType.MISSED, 0), call(4, CallType.REJECTED, 0), call(3, CallType.BLOCKED, 0),
+                call(2, CallType.INCOMING, 0));
+        assertEquals(List.of(), UsageSurface.generate(RuleFixtures.chronicle(), List.of(), calls, List.of()).sessions());
+    }
+
+    /** A call made that nobody answers is a dialer in front for the ring. */
+    @Test
+    void aCallMadeAndNotAnsweredKeepsTheDialerInFrontForTheRing() {
+        UsageSession s = UsageSurface.generate(RuleFixtures.chronicle(), List.of(), List.of(call(3, CallType.OUTGOING, 0)), List.of())
+                .sessions().get(0);
+        assertTrue(s.seconds() >= UsageSurface.RING_SECONDS, "" + s.seconds());
+    }
+
+    /** Hostile reading 2026-12-03: browser visits on days with no browser session in the usage. */
+    @Test
+    void everyVisitOpensTheBrowserBeforeIt() {
+        List<Visit> visits = List.of(RuleFixtures.visit("nu.nl", "https://www.nu.nl/", RuleFixtures.ago(4, 0)),
+                RuleFixtures.visit("nu.nl", "https://www.nu.nl/", RuleFixtures.ago(4, 0).plusSeconds(120)),
+                RuleFixtures.visit("tweakers.net", "https://tweakers.net/", RuleFixtures.ago(2, 3)));
+        List<UsageSession> sessions = UsageSurface.generate(RuleFixtures.chronicle(), List.of(), List.of(), visits).sessions();
+        assertEquals(3, sessions.size());
+        for (int i = 0; i < 3; i++) {
+            Instant at = visits.get(i).at();
+            assertEquals(SystemApps.BROWSER, sessions.get(i).pkg());
+            assertTrue(sessions.get(i).start().isBefore(at) && !sessions.get(i).start().isBefore(at.minus(UsageSurface.OPENS_LEAD)),
+                    "the browser opens " + sessions.get(i).start() + " for a visit at " + at);
+        }
+    }
+
+    /** Hostile reading 2026-12-03: camera and calendar both in front for 900 seconds from the same moment. */
+    @Test
+    void oneAppIsInFrontAtATime() {
+        // a call of ten minutes, and a page opened one minute into it
+        Call call = call(3, CallType.OUTGOING, 600);
+        Visit visit = RuleFixtures.visit("nu.nl", "https://www.nu.nl/", call.at().plusSeconds(60));
+        List<UsageSession> sessions = UsageSurface.generate(RuleFixtures.chronicle(), List.of(), List.of(call), List.of(visit)).sessions();
+        assertEquals(List.of(SystemApps.DIALER, SystemApps.BROWSER), sessions.stream().map(UsageSession::pkg).toList());
+        assertFalse(sessions.get(0).start().plusSeconds(sessions.get(0).seconds()).isAfter(sessions.get(1).start()),
+                "the dialer is in front until " + sessions.get(0).start().plusSeconds(sessions.get(0).seconds()) + ", the browser from "
+                        + sessions.get(1).start());
+        assertTrue(sessions.get(0).seconds() < 600, "the call's stay is cut where the page opens");
+    }
+
+    /** Hostile reading 2026-12-03: every stay of every phone lasted exactly 10 seconds. */
+    @Test
+    void stayLengthsVary() {
+        Set<Integer> lengths = new HashSet<>();
+        for (long n = 0; n < 15; n++) {
+            Chronicle c = told(n).chronicle();
+            UsageSurface.generate(c, PICKED, told(n).people().calls(), List.of()).sessions().forEach(s -> lengths.add(s.seconds()));
+        }
+        assertTrue(lengths.size() >= 20, "stay lengths over 15 chronicles: " + lengths);
     }
 
     @Test
@@ -169,7 +255,8 @@ class TraceSurfacesTest {
     void sameSeedSamePlans() {
         TestSetup.Told a = told(6);
         TestSetup.Told b = told(6);
-        assertEquals(UsageSurface.generate(a.chronicle(), PICKED), UsageSurface.generate(b.chronicle(), PICKED));
+        assertEquals(UsageSurface.generate(a.chronicle(), PICKED, a.people().calls(), List.of()),
+                UsageSurface.generate(b.chronicle(), PICKED, b.people().calls(), List.of()));
         assertEquals(AppsSurface.generate(a.world(), PICKED, FACTS), AppsSurface.generate(b.world(), PICKED, FACTS));
         assertEquals(TracesSurface.generate(a.chronicle(), FACTS, Draws.of(Seed.of(6, 5))),
                 TracesSurface.generate(b.chronicle(), FACTS, Draws.of(Seed.of(6, 5))));

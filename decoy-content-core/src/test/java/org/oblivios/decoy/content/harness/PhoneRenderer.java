@@ -227,7 +227,8 @@ public final class PhoneRenderer {
             return out;
         }
         for (RecordComponent c : record.getClass().getRecordComponents()) {
-            if (c.getType() == Origin.class || skip.contains(c.getName())) {
+            // the facts a record presumes are a note of the checker, written to no store of the phone
+            if (c.getType() == Origin.class || skip.contains(c.getName()) || c.getName().equals("presumes")) {
                 continue;
             }
             Object value = get(record, c);

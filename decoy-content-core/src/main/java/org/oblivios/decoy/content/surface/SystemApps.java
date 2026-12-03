@@ -11,12 +11,13 @@ import org.oblivios.decoy.content.chronicle.Trace;
  * has no entry: no platform writer is known for it.
  */
 public final class SystemApps {
-    private static final String MESSAGING = "com.android.messaging";
-    private static final String CAMERA = "app.grapheneos.camera";
-    private static final String BROWSER = "app.vanadium.browser";
-    private static final String CALENDAR = "com.android.calendar";
+    public static final String DIALER = "com.android.dialer";
+    public static final String MESSAGING = "com.android.messaging";
+    public static final String CAMERA = "app.grapheneos.camera";
+    public static final String BROWSER = "app.vanadium.browser";
+    public static final String CALENDAR = "com.android.calendar";
 
-    private static final Map<Trace, String> OPENS = Map.of(Trace.CALL, "com.android.dialer", Trace.MESSAGE, MESSAGING,
+    private static final Map<Trace, String> OPENS = Map.of(Trace.CALL, DIALER, Trace.MESSAGE, MESSAGING,
             Trace.MMS, MESSAGING, Trace.PHOTO, CAMERA, Trace.VIDEO, CAMERA, Trace.CALENDAR, CALENDAR, Trace.VISIT, BROWSER,
             Trace.SEARCH, BROWSER, Trace.DOWNLOAD, BROWSER);
     /** Only what always arrives from outside: a message of a person may be one the persona sent. */

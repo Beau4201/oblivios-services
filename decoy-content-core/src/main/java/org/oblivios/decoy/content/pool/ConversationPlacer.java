@@ -827,9 +827,11 @@ public final class ConversationPlacer {
                 int n = i + 1;
                 LocalDate day = start.plusDays(m.day());
                 Instant minute = day.atTime(LocalTime.of(m.minute() / 60, m.minute() % 60)).atZone(zone).toInstant();
-                long floor = previous != null && previous.plusMillis(MIN_GAP_MILLIS).isAfter(minute) && previous.isBefore(minute.plusSeconds(60))
+                long floor = previous != null && previous.plusMillis(MIN_GAP_MILLIS).isAfter(minute)
                         ? previous.toEpochMilli() - minute.toEpochMilli() + MIN_GAP_MILLIS : 0;
-                Instant at = minute.plusMillis(floor >= 60_000 ? 59_999 : inMinute.nextLong(floor, 60_000));
+                // a written minute the message before has used up to its end holds no more: the message follows it by 2 to 4 seconds,
+                // a few seconds into the next minute (a clamp to the last millisecond of the minute was a tell, hostile reading 2026-12-03)
+                Instant at = minute.plusMillis(floor >= 60_000 ? floor + inMinute.nextLong(MIN_GAP_MILLIS) : inMinute.nextLong(floor, 60_000));
                 previous = at;
                 boolean incoming = m.side() != 'A';
                 WorldPerson speaker = incoming ? members.get(m.side() - 'B') : null;

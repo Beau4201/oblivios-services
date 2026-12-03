@@ -3,6 +3,7 @@ package org.oblivios.decoy.content.pool;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.DayOfWeek;
@@ -252,10 +253,11 @@ class ConversationPlacerTest {
                 Instant before = c.messages().get(i - 1).at();
                 Instant at = c.messages().get(i).at();
                 pairs++;
-                // a written minute that is already full to its last seconds cannot hold the gap: the placer clamps there
-                boolean full = before.getEpochSecond() % 60 >= 57;
-                assertTrue(full || !at.isBefore(before.plusMillis(ConversationPlacer.MIN_GAP_MILLIS)),
+                // a written minute that is already full to its last seconds spills into the next one: the gap holds always
+                assertTrue(!at.isBefore(before.plusMillis(ConversationPlacer.MIN_GAP_MILLIS)),
                         c.poolId() + ": messages " + before + " and " + at + " are under " + ConversationPlacer.MIN_GAP_MILLIS + " ms apart");
+                // and no message is clamped to the last millisecond of its minute (hostile reading 2026-12-03: .999 twice in one thread)
+                assertNotEquals(59_999, Math.floorMod(at.toEpochMilli(), 60_000), c.poolId() + ": " + at + " is on the last millisecond of its minute");
             }
         }
         assertTrue(pairs >= 8, "too few pairs to judge: " + pairs);
