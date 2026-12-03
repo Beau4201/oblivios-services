@@ -444,6 +444,21 @@ class MediaSurfaceTest {
         }
     }
 
+    /** Audit: a gallery that starts after and stops before the phone does. The counts end a month before now. */
+    @Test
+    void theGalleryRunsFromTheStartOfThePhoneToNow() {
+        Duration edge = Duration.ofDays(14);
+        for (long n = 0; n < 10; n++) {
+            Setup s = setup(n);
+            List<Instant> taken = s.plan().items().stream().filter(i -> i.kind() != MediaKind.DOWNLOAD)
+                    .map(MediaItem::taken).sorted().toList();
+            Instant start = s.chronicle().phoneStart();
+            assertTrue(taken.get(0).isBefore(start.plus(edge)), "seed " + n + ": first " + taken.get(0) + ", phone " + start);
+            assertTrue(taken.get(taken.size() - 1).isAfter(NOW.minus(edge)),
+                    "seed " + n + ": last " + taken.get(taken.size() - 1) + ", now " + NOW);
+        }
+    }
+
     @Test
     void galleryStaysUnderTwoGigabytes() {
         // 18 months * (60 + 10 + 8 = 78 items), 1,560,000,000 bytes/month => 20,000,000 bytes/item => cap = 100 items

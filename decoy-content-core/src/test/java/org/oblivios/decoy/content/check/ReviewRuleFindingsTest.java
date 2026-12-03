@@ -423,7 +423,8 @@ class ReviewRuleFindingsTest {
                 .filter(s -> !s.id().isEmpty() && !s.id().equalsIgnoreCase(s.name())).findFirst().orElseThrow();
         List<SmsMessage> texts = new ArrayList<>();
         for (int i = 0; i < 20; i++) {
-            texts.add(RuleFixtures.sms(ago(3 + i, 0), true, "x", null));
+            // with a code: an operator's text without one is its welcome abroad, which needs no cause on the phone
+            texts.add(RuleFixtures.sms(ago(3 + i, 0), true, "x 123456", null));
         }
         People people = new People(List.of(), List.of(),
                 List.of(RuleFixtures.smsThread(sender.id(), sender.kind(), texts, List.of())), List.of(), List.of());

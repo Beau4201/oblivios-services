@@ -38,7 +38,7 @@ public final class SCause implements OriginRule {
     private static final Duration PARCEL = Duration.ofDays(2);
     private static final Duration CODE_AFTER = Duration.ofMinutes(10);
     private static final Duration RECEIPT_AFTER = Duration.ofDays(1);
-    private static final Pattern CODE = Pattern.compile("(?<!\\d)\\d{6}(?!\\d)");
+    static final Pattern CODE = Pattern.compile("(?<!\\d)\\d{6}(?!\\d)");
 
     @Override
     public String id() {

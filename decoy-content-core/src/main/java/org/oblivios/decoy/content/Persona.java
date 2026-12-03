@@ -409,7 +409,7 @@ public record Persona(PersonaInputs inputs, Gender gender, LocalDate birthDate, 
         return out;
     }
 
-    /** One weekly activity for each friend group that meets for one; days and hours are {@code [assumption]}. */
+    /** One weekly activity for each friend group that meets for one; days, hours and lengths are {@code [assumption]}. */
     private static List<ActivityAnswer> drawActivities(Draws d, Set<FriendGroup> groups) {
         List<ActivityAnswer> out = new ArrayList<>();
         for (FriendGroup g : FriendGroup.values()) {
@@ -424,8 +424,14 @@ public record Persona(PersonaInputs inputs, Gender gender, LocalDate birthDate, 
                 continue;
             }
             RandomGenerator r = d.stream("persona.activities." + g);
-            out.add(kind == ActivityKind.FAITH ? new ActivityAnswer(kind, DayOfWeek.SUNDAY, LocalTime.of(10, 0), 90, g)
-                    : new ActivityAnswer(kind, DayOfWeek.of(1 + r.nextInt(4)), LocalTime.of(19 + r.nextInt(2), 0), 90, g));
+            DayOfWeek day = kind == ActivityKind.FAITH ? DayOfWeek.SUNDAY : DayOfWeek.of(1 + r.nextInt(4));
+            LocalTime start = LocalTime.of(kind == ActivityKind.FAITH ? 10 : 19 + r.nextInt(2), 0);
+            int[] lengths = switch (kind) {
+                case TEAM_SPORT -> new int[] {60, 75, 90, 105, 120};
+                case FAITH -> new int[] {60, 75, 90};
+                default -> new int[] {60, 90, 120, 150}; // music and gaming
+            };
+            out.add(new ActivityAnswer(kind, day, start, lengths[r.nextInt(lengths.length)], g));
         }
         return out;
     }

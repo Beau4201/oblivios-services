@@ -10,6 +10,7 @@ import java.io.StringReader;
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -51,10 +52,12 @@ import org.oblivios.decoy.content.persona.PersonaProfile.Transport;
 import org.oblivios.decoy.content.persona.Profiles;
 import org.oblivios.decoy.content.persona.WorkPattern;
 import org.oblivios.decoy.content.story.MonthCount;
+import org.oblivios.decoy.content.story.PlaceKind;
 import org.oblivios.decoy.content.story.VolumeCounts;
 import org.oblivios.decoy.content.story.VolumeModel;
 import org.oblivios.decoy.content.world.World;
 import org.oblivios.decoy.content.world.WorldBuilder;
+import org.oblivios.decoy.content.world.WorldPerson;
 
 /** Task 16: the calendar, the alarms and the notes as views of the chronicle and of the persona's writer bundle. */
 class CalendarTest {
@@ -436,12 +439,34 @@ class CalendarTest {
         }
     }
 
+    /** Audit: one gift list for everyone. A line of the bundle is the gift note of one person only. */
+    @Test
+    void aGiftLineIsWrittenOnce() {
+        // a line that names whoever it is for, as most gift lines of the written bundles that name anyone do
+        Bundle words = BundleReader.read(new StringReader("#format 1\n#bundle id=gg lang=nl gender=FEMALE age=16-99 requires=-\n"
+                + "NOTE_GIFT ggnotegift {PERSON}\n")).bundles().get(0);
+        int gifts = 0;
+        for (long n = 0; n < 80; n++) {
+            Setup s = setup(n, open(), 30, words);
+            List<String> mine = s.plan().notes().stream().map(Note::text).filter(t -> t.startsWith("ggnotegift")).toList();
+            assertTrue(mine.size() <= 1, "one line, several people: " + mine);
+            gifts += mine.size();
+        }
+        assertTrue(gifts > 5, "gift notes " + gifts);
+    }
+
     @Test
     void notesFollowThePersonasActivity() {
         record Row(double activity, int notes, int candidates) {}
         List<Row> rows = new ArrayList<>();
+        // a line is written once, so a short bundle would cap the busy personas and hide the relation
+        StringBuilder lines = new StringBuilder("#format 1\n#bundle id=aa lang=nl gender=FEMALE age=16-99 requires=-\n");
+        for (int i = 0; i < 100; i++) {
+            lines.append("NOTE_GIFT aagift").append(i).append(" {PERSON}\nNOTE_SHOPPING aalist").append(i).append('\n');
+        }
+        Bundle words = BundleReader.read(new StringReader(lines.toString())).bundles().get(0);
         for (long n = 0; n < 90; n++) {
-            Setup s = setup(n);
+            Setup s = setup(n, open(), 30, words);
             int candidates = (int) s.chronicle().events().stream().filter(e -> e.kind() == EventKind.BIRTHDAY
                     || e.kind() == EventKind.TRIP || e.kind() == EventKind.SHOP_VISIT).count();
             if (!s.world().habits().notes()) {
@@ -486,6 +511,102 @@ class CalendarTest {
             }
         }
         assertTrue(items > 1_000, "items " + items);
+    }
+
+    // ---- the children, the lengths and the reminders ------------------------------------------------------------
+
+    /** Audit: nothing shows the persona's children. A child's doctor or dentist appointment is an event of the story (ADR-404). */
+    @Test
+    void theChildrensAppointmentsShow() {
+        PersonaProfile parent = profile(b -> b.children(TestSetup.aged(4, 9)));
+        Bundle words = bundleOf("aa", k -> true);
+        int doctor = 0;
+        int dentist = 0;
+        for (long n = 0; n < 20; n++) {
+            Setup s = setup(n, parent, 30, words);
+            List<String> children = s.world().people().stream().filter(p -> p.relation() == Relation.CHILD).map(WorldPerson::given)
+                    .toList();
+            for (CalEvent c : s.plan().events()) {
+                boolean teeth = c.title().startsWith("aacalendardentist");
+                if (!teeth && !c.title().startsWith("aacalendardoctor")) {
+                    continue;
+                }
+                Event e = event(s, c.origin());
+                assertEquals(EventKind.APPOINTMENT, e.kind());
+                LocalDate day = c.start().atZone(s.chronicle().zone()).toLocalDate();
+                assertTrue(day.getDayOfWeek().getValue() <= DayOfWeek.FRIDAY.getValue(), "in the weekend: " + c);
+                assertFalse(nl().publicHolidays(day.getYear()).contains(day), "on a public holiday: " + c);
+                assertTrue(children.stream().anyMatch(c.title()::contains), "names no child: " + c);
+                assertEquals(teeth ? PlaceKind.DENTIST : PlaceKind.DOCTOR, s.world().place(e.placeId()).orElseThrow().kind());
+                dentist += teeth ? 1 : 0;
+                doctor += teeth ? 0 : 1;
+            }
+            // the persona takes the child: nothing else takes that time
+            for (Event e : s.chronicle().events()) {
+                if (e.kind() != EventKind.APPOINTMENT) {
+                    continue;
+                }
+                assertTrue(s.chronicle().events().stream().noneMatch(x -> x != e && !x.kind().marksDays() && x.end().isAfter(x.start())
+                        && x.start().isBefore(e.end()) && e.start().isBefore(x.end())), "overlapped: " + e);
+                assertTrue(s.chronicle().trips().stream().noneMatch(t -> e.start().isAfter(t.from()) && e.start().isBefore(t.to())),
+                        "while away: " + e);
+            }
+        }
+        assertTrue(dentist > 20 && doctor > 10, "dentist " + dentist + ", doctor " + doctor);
+    }
+
+    /** No child, or only grown ones: no appointment of a child. */
+    @Test
+    void noAppointmentWithoutAYoungChild() {
+        Bundle words = bundleOf("aa", k -> true);
+        for (PersonaProfile p : List.of(profile(b -> b), profile(b -> b.birthYear(1970).children(TestSetup.aged(20))))) {
+            for (long n = 0; n < 5; n++) {
+                Setup s = setup(n, p, 30, words);
+                assertTrue(s.chronicle().events().stream().noneMatch(e -> e.kind() == EventKind.APPOINTMENT));
+            }
+        }
+    }
+
+    /** Audit: every timed entry 90 minutes long with the same 60-minute reminder. */
+    @Test
+    void drawnActivitiesDifferInLength() {
+        Set<Long> lengths = new TreeSet<>();
+        for (long n = 0; n < 40; n++) {
+            Setup s = setup(n);
+            for (CalEvent c : s.plan().events()) {
+                if (!c.allDay() && c.origin().kind() == Origin.Kind.EVENT && event(s, c.origin()).kind() == EventKind.ACTIVITY) {
+                    lengths.add(Duration.between(c.start(), c.end()).toMinutes());
+                }
+            }
+        }
+        assertTrue(lengths.size() >= 3, "lengths of the drawn activities " + lengths);
+    }
+
+    /** The same audit row: one reminder for a series, and not one for the whole calendar. */
+    @Test
+    void remindersDifferByEntry() {
+        Set<List<Integer>> reminders = new HashSet<>();
+        int mixed = 0;
+        for (long n = 0; n < 40; n++) {
+            Setup s = setup(n, travelling(), 30, null);
+            Set<List<Integer>> own = new HashSet<>();
+            java.util.Map<DayOfWeek, Set<List<Integer>>> series = new java.util.EnumMap<>(DayOfWeek.class);
+            for (CalEvent c : s.plan().events()) {
+                if (c.allDay() || c.origin().kind() != Origin.Kind.EVENT) {
+                    continue;
+                }
+                own.add(c.remindersMinutes());
+                if (event(s, c.origin()).kind() == EventKind.ACTIVITY && c.start().isBefore(s.chronicle().now())) {
+                    series.computeIfAbsent(c.start().atZone(s.chronicle().zone()).getDayOfWeek(), d -> new HashSet<>())
+                            .add(c.remindersMinutes());
+                }
+            }
+            series.values().forEach(of -> assertEquals(1, of.size(), "one series, one reminder: " + of));
+            reminders.addAll(own);
+            mixed += own.size() > 1 ? 1 : 0;
+        }
+        assertTrue(reminders.contains(List.<Integer>of()), "every entry has a reminder: " + reminders);
+        assertTrue(mixed > 20, "plans with more than one reminder: " + mixed);
     }
 
     @Test

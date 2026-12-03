@@ -148,6 +148,7 @@ public final class ChronicleBuilder {
         for (Trips.Planned t : trips) {
             travelled.add(events.trip(t, drawn.routine(), self));
         }
+        LifeEvents.childVisits(events, p, w, year, day -> !sick.contains(day) && onTrip(trips, day).isEmpty(), from, to, zone, d);
         for (int i = 0; i < trips.size(); i++) {
             Instant at = Trips.bookingTime(trips.get(i), new Availability(events.sorted()), phoneStart, zone);
             ZoneId there = travelled.stream().filter(t -> !at.isBefore(t.from()) && at.isBefore(t.to())).map(Trip::zone)

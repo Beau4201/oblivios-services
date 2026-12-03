@@ -43,6 +43,7 @@ import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.persona.ActivityAnswer;
 import org.oblivios.decoy.content.persona.PersonaProfile.Fact;
+import org.oblivios.decoy.content.story.PlaceKind;
 import org.oblivios.decoy.content.world.World;
 import org.oblivios.decoy.content.world.WorldBuilder;
 import org.oblivios.decoy.content.world.WorldPerson;
@@ -52,7 +53,8 @@ import org.oblivios.decoy.content.world.WorldPlace;
 /**
  * The calendar, the alarms and the notes of the story, each a view of the chronicle worded by the persona's writer
  * bundle. The calendar holds what the habit records ({@code Habits.calendarShare}) of the activities and the trips,
- * every birthday of a contact as one yearly rule, and the public holidays; the activities that go on show for the
+ * every birthday of a contact as one yearly rule, and the public holidays; the visits of the children to the doctor
+ * and the dentist show as the habit records them; the activities that go on show for the
  * coming weeks. Entries reach {@link #HORIZON_DAYS} days past now (a calendar with nothing ahead is a tell); nothing
  * else of the story lies after now (the validator rule R-FUTURE). The alarms follow the sleep of the chronicle, so a
  * shift worker's alarm follows the shift; where the shifts rotate, each shift has an alarm of its own and no weekday one.
@@ -79,13 +81,16 @@ public final class CalendarSurface {
     private static final double OFF_DAY_ALARM = 0.2;
     private static final double OFF_DAY_ENABLED = 0.5;
     private static final Duration BEFORE_TRAVEL = Duration.ofMinutes(90);
-    private static final int[] REMINDERS = {10, 30, 60};
+    /** The reminder of an entry in minutes, 0 for none: by what the entry is for [assumption]. */
+    private static final int[] ACTIVITY_REMINDERS = {0, 0, 15, 30, 60};
+    private static final int[] TRAVEL_REMINDERS = {0, 60, 120, 180, 1440};
+    private static final int[] VISIT_REMINDERS = {0, 30, 60, 120, 1440};
     private static final Pattern SLOT = Pattern.compile("\\{([A-Z]+)}");
 
     private CalendarSurface() {}
 
     /** A written text with the facts its line and its kind presume. */
-    private record Written(String text, Set<Fact> presumes) {}
+    private record Written(String text, String line, Set<Fact> presumes) {}
 
     public static CalendarPlan generate(World world, Chronicle chronicle, People people, CountryPack country,
             Bundle words, Draws draws) {
@@ -95,6 +100,7 @@ public final class CalendarSurface {
         v.holidays(events);
         v.activities(events);
         v.trips(events);
+        v.childVisits(events);
         events.sort(Comparator.comparing(CalEvent::start).thenComparing(CalEvent::title));
         List<Alarm> alarms = v.alarms();
         List<Note> notes = v.notes();
@@ -114,7 +120,6 @@ public final class CalendarSurface {
         private final LanguagePack lang;
         private final DateTimeFormatter clock;
         private final Map<String, String> saved = new HashMap<>();
-        private final List<Integer> reminders;
 
         View(World world, Chronicle chronicle, People people, CountryPack country, Bundle words, Draws draws) {
             this.world = world;
@@ -129,20 +134,32 @@ public final class CalendarSurface {
             this.lang = LanguagePack.of(world.choices().language());
             this.clock = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(Locale.forLanguageTag(lang.tag()));
             people.contacts().forEach(c -> saved.put(c.id(), c.label()));
-            this.reminders = List.of(REMINDERS[draws.stream("calendar.reminder").nextInt(REMINDERS.length)]);
+        }
+
+        private static List<Integer> reminder(int[] choices, RandomGenerator r) {
+            int minutes = choices[r.nextInt(choices.length)];
+            return minutes == 0 ? List.of() : List.of(minutes);
         }
 
         // ---- the words ----------------------------------------------------------------------------------
 
         /** The text of a line of {@code kind} that every slot of fills with a value, none of {@code not}; empty when none does. */
         private Optional<Written> write(BundleKind kind, Map<Slot, String> values, RandomGenerator r, Set<String> not) {
+            return write(kind, values, r, not, "");
+        }
+
+        /** As above, of the lines that hold {@code needs}. */
+        private Optional<Written> write(BundleKind kind, Map<Slot, String> values, RandomGenerator r, Set<String> not, String needs) {
             List<Written> usable = new ArrayList<>();
             for (BundleLine line : words.lines(kind, facts)) {
+                if (not.contains(line.text()) || !line.text().contains(needs)) {
+                    continue;
+                }
                 fill(line.text(), values).filter(t -> !not.contains(t)).ifPresent(t -> {
                     Set<Fact> tag = EnumSet.noneOf(Fact.class);
                     tag.addAll(kind.requires());
                     tag.addAll(line.presumes());
-                    usable.add(new Written(t, tag));
+                    usable.add(new Written(t, line.text(), tag));
                 });
             }
             return usable.isEmpty() ? Optional.empty() : Optional.of(usable.get(r.nextInt(usable.size())));
@@ -265,8 +282,34 @@ public final class CalendarSurface {
                         .min(Comparator.comparingInt(WorldPerson::closeness)).ifPresent(p -> put(values, Slot.PERSON, nameOf(p.id())));
             }
             BundleKind kind = BundleKind.valueOf("CALENDAR_" + a.kind().name());
+            // one reminder for the whole series, as a repeating entry has
+            List<Integer> reminders = reminder(ACTIVITY_REMINDERS,
+                    draws.stream("calendar.reminder." + a.kind() + "." + a.day() + "." + a.start()));
             return write(kind, values, r, Set.of()).map(w -> new CalEvent(w.text(), start, start.plus(Duration.ofMinutes(a.minutes())),
                     false, place, "", reminders, "", null, w.presumes(), Origin.event(e.id())));
+        }
+
+        /**
+         * The visits of the children that the habit records (ADR-404), each worded only by a line that names the child: a
+         * line without a name is the persona's own visit.
+         */
+        void childVisits(List<CalEvent> out) {
+            for (Event e : chronicle.events()) {
+                if (e.kind() != EventKind.APPOINTMENT || e.layer() != Event.Layer.LIFE || !e.traces().contains(Trace.CALENDAR)) {
+                    continue;
+                }
+                boolean teeth = world.place(e.placeId()).map(p -> p.kind() == PlaceKind.DENTIST).orElse(false);
+                String place = placeName(e.placeId());
+                Instant start = round5(e.start(), e.zone());
+                Map<Slot, String> values = new EnumMap<>(Slot.class);
+                world.person(e.people().get(0)).ifPresent(c -> put(values, Slot.CHILD, c.given()));
+                put(values, Slot.PLACE, place);
+                put(values, Slot.TIME, time(start, e.zone()));
+                RandomGenerator r = draws.stream("calendar.visit." + e.id());
+                write(teeth ? BundleKind.CALENDAR_DENTIST : BundleKind.CALENDAR_DOCTOR, values, r, Set.of(), "{" + Slot.CHILD + "}")
+                        .ifPresent(w -> out.add(new CalEvent(w.text(), start, e.end(), false, place, "", reminder(VISIT_REMINDERS, r),
+                                "", null, w.presumes(), Origin.event(e.id()))));
+            }
         }
 
         void activities(List<CalEvent> out) {
@@ -327,7 +370,8 @@ public final class CalendarSurface {
                     var written = write(way, at, draws.stream("calendar.leg." + leg.id()), Set.of());
                     whole &= written.isPresent();
                     written.ifPresent(w -> legs.add(new CalEvent(w.text(), start, leg.end().isBefore(start) ? start : leg.end(), false,
-                            place, "", reminders, "", null, w.presumes(), origin)));
+                            place, "", reminder(TRAVEL_REMINDERS, draws.stream("calendar.reminder." + leg.id())), "", null,
+                            w.presumes(), origin)));
                 }
                 if (whole) {
                     out.addAll(legs);
@@ -543,7 +587,8 @@ public final class CalendarSurface {
             Instant edited = later.isAfter(now) || later.isAfter(e.start()) || chronicle.availability().asleepWithin(later,
                     Availability.SLEEP_EDGE) ? created : later;
             return write(kind, values, r, used).map(w -> {
-                used.add(w.text());
+                // a gift line is for one person: the same ideas under another name are one gift list for everyone
+                used.add(kind == BundleKind.NOTE_GIFT ? w.line() : w.text());
                 return new Note(w.text(), created, edited, task, w.presumes(), Origin.event(e.id()));
             });
         }

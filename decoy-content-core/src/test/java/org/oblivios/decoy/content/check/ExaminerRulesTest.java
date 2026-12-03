@@ -293,12 +293,31 @@ class ExaminerRulesTest {
         assertEquals(1, count(with(bare(), people, shopMail(shop, ago(1, 0))), "G-TIDY"), "ordered after");
     }
 
+    @Test
     void aCompanyShowsByTheDomainOfItsSite() {
         MailPlan mail = mailsFrom("VodafoneZiggo");
         assertEquals(1, count(with(bare(), mail), "G-TIDY"));
         BrowserPlan seen = new BrowserPlan(List.of(RuleFixtures.visit("vodafone.nl", "https://www.vodafone.nl/", ago(4, 0))),
                 List.of(), List.of(), List.of());
         assertEquals(0, count(with(bare(), mail, seen), "G-TIDY"));
+    }
+
+    /**
+     * The operator's welcome abroad is caused by crossing the border: no page, login or order goes before it (the harness
+     * plan with three summers abroad, 3 of 23). A code of the operator still has its cause in a login.
+     */
+    @Test
+    void anOperatorsWelcomeAbroadNeedsNoCauseOnThePhone() {
+        String operator = RuleFixtures.sender(SenderKind.OPERATOR);
+        for (String body : List.of("x", "x 123456")) {
+            List<SmsMessage> texts = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                texts.add(RuleFixtures.sms(ago(3 + i, 0), true, body, null));
+            }
+            People people = new People(List.of(), List.of(),
+                    List.of(RuleFixtures.smsThread(operator, SenderKind.OPERATOR, texts, List.of())), List.of(), List.of());
+            assertEquals(body.equals("x") ? 0 : 1, count(with(bare(), people), "G-TIDY"), body);
+        }
     }
 
     /** A shop's mail has its cause in an order, which S-CAUSE judges; an old newsletter shows in no 90 days of history. */

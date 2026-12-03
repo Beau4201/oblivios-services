@@ -23,6 +23,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
 import org.oblivios.decoy.content.DeviceFacts;
@@ -169,15 +170,20 @@ public final class MediaSurface {
                     warnings.add(String.format(java.util.Locale.ROOT, "month %s lies outside the story: no media for it", m));
                 }
             }
-            Map<YearMonth, Integer> shotCap = new TreeMap<>();
             int cameraTarget = 0;
             for (YearMonth m : windows.keySet()) {
                 cameraTarget += volume.targetCamera(m);
-                shotCap.put(m, volume.targetScreenshots(m));
+            }
+            Map<YearMonth, Integer> shotCap = new TreeMap<>();
+            Map<YearMonth, Integer> savedTarget = new TreeMap<>();
+            uncounted();
+            for (YearMonth m : windows.keySet()) {
+                shotCap.put(m, target(m, volume::targetScreenshots));
+                savedTarget.put(m, target(m, volume::targetSaved));
             }
 
             placeChosen(chosen, cameraTarget, pinned);
-            saved();
+            saved(savedTarget);
             screenshots(shotCap);
             downloads();
             markTrashed();
@@ -185,6 +191,41 @@ public final class MediaSurface {
 
             items.sort(Comparator.comparing(MediaItem::taken).thenComparing(MediaItem::name));
             return new MediaPlan(items, warnings);
+        }
+
+        /**
+         * The months of the phone before the first counted month and after the last get a window too: a gallery that
+         * starts after the phone and stops before it is a tell.
+         */
+        private void uncounted() {
+            YearMonth first = volume.months().get(0);
+            YearMonth last = volume.months().get(volume.months().size() - 1);
+            for (YearMonth m = YearMonth.from(phoneStart.atZone(zone)); !m.isAfter(YearMonth.from(now.atZone(zone)));
+                    m = m.plusMonths(1)) {
+                if (m.isBefore(first) || m.isAfter(last)) {
+                    Instant start = maxInstant(m.atDay(1).atStartOfDay(zone).toInstant(), phoneStart);
+                    Instant end = minInstant(m.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant(), now);
+                    if (start.isBefore(end)) {
+                        windows.put(m, new Instant[] {start, end});
+                    }
+                }
+            }
+        }
+
+        /**
+         * The count of a month of the phone: a counted month's own, and for an uncounted one that of the nearest counted
+         * month, for the part of the month that the phone has [assumption].
+         */
+        private int target(YearMonth m, ToIntFunction<YearMonth> counted) {
+            YearMonth first = volume.months().get(0);
+            YearMonth last = volume.months().get(volume.months().size() - 1);
+            YearMonth nearest = m.isBefore(first) ? first : m.isAfter(last) ? last : m;
+            if (nearest.equals(m)) {
+                return counted.applyAsInt(m);
+            }
+            Instant[] w = windows.get(m);
+            double share = (double) Duration.between(w[0], w[1]).toMinutes() / (m.lengthOfMonth() * 24 * 60);
+            return (int) Math.ceil(counted.applyAsInt(nearest) * Math.min(1, share));
         }
 
         // ---- chosen camera photos (ADR-379) -------------------------------------------------------------
@@ -453,7 +494,7 @@ public final class MediaSurface {
 
         // ---- saved images (ADR-380: Open Images selection keys, 16-hex filenames) -----------------------
 
-        private void saved() {
+        private void saved(Map<YearMonth, Integer> targets) {
             RandomGenerator r = draws.stream("media.saved");
             List<String> subjects = subjectPool();
             Map<YearMonth, List<Event>> eventsByMonth = new TreeMap<>();
@@ -469,7 +510,7 @@ public final class MediaSurface {
             for (Map.Entry<YearMonth, Instant[]> entry : windows.entrySet()) {
                 YearMonth m = entry.getKey();
                 Instant[] w = entry.getValue();
-                int target = volume.targetSaved(m);
+                int target = targets.get(m);
                 List<Event> monthEvents = eventsByMonth.getOrDefault(m, List.of());
                 int placed = 0;
 

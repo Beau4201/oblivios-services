@@ -33,7 +33,7 @@ import org.oblivios.decoy.content.surface.SmsThread;
  * as too loose (ADR-337). Two shares, each judged from 20 items on ({@code [assumption]}): contacts with a number
  * that no call, voicemail or thread reaches; and service texts and mails whose cause shows nowhere: the sender, by name or
  * by the domain of its site, in no visit, saved login, calendar entry or note, and for a parcel carrier no mail of a shop
- * shortly before; a shop's own mail is left to {@code S-CAUSE} (owner, 2026-12-03). A third, calendar entries with every trace, is removed (ADR-384): an examiner cannot know a
+ * shortly before; a shop's own mail is left to {@code S-CAUSE} (owner, 2026-12-03), and an operator's welcome abroad needs none. A third, calendar entries with every trace, is removed (ADR-384): an examiner cannot know a
  * person's habits and nothing in the generator wrote the traces it asked for.
  */
 public final class GTidy implements ExaminerRule {
@@ -78,7 +78,11 @@ public final class GTidy implements ExaminerRule {
         for (SmsThread t : v.people().threads()) {
             if (t.senderKind() != null) {
                 String company = companies.getOrDefault(t.address(), t.address());
-                t.messages().stream().filter(SmsMessage::incoming).forEach(m -> sent.add(new Sent(company, m.at())));
+                // an operator's text without a code is its welcome abroad, which crossing the border causes: no page,
+                // login or order goes before it
+                t.messages().stream().filter(SmsMessage::incoming)
+                        .filter(m -> t.senderKind() != SenderKind.OPERATOR || SCause.CODE.matcher(m.body()).find())
+                        .forEach(m -> sent.add(new Sent(company, m.at())));
             }
         }
         v.mail().messages().forEach(m -> sent.add(new Sent(m.from(), m.date())));
