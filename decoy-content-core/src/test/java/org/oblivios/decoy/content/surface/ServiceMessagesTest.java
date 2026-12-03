@@ -308,8 +308,13 @@ class ServiceMessagesTest {
         CountryPack noCarrierId = pack(bank(), operator());
         assertTrue(view(plan.world(), chronicle(parcel("d1", "o1", 40, "PostNL")), noCarrierId, texts(noCarrierId)).isEmpty(),
                 "a sender without a read id sends nothing");
-        // no text file is shipped before the owner's run, so a real plan holds no service thread
-        assertTrue(plan.people().threads().stream().allMatch(t -> t.senderKind() == null));
+    }
+
+    /** The file the owner's run writes (generate.py apply-templates) is read as a phone reads it; none is no fault. */
+    @Test
+    void theShippedServiceTextsRead() {
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+                () -> ServiceTexts.of(org.oblivios.decoy.content.data.DataSet.of("NL").pack(), "nl"));
     }
 
     @Test

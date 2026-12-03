@@ -330,9 +330,14 @@ class MailTest {
         assertTrue(view(plan.world(), everything(), MailTexts.read(pack(), new Properties()), ServerProbe.HONOURED, 6).messages().isEmpty());
         assertTrue(mail(chronicle(order("o1", "Mallory Shop", 60))).isEmpty(), "a company the pack does not hold sends nothing");
         assertTrue(mail(chronicle(delivery("d1", "o1", "DHL", 50, Trace.MAIL))).isEmpty(), "a carrier without a text sends nothing");
-        // no text file is shipped before the owner's run, so a real plan holds no mail
-        assertTrue(plan.mail().messages().isEmpty());
         assertTrue(plan.mail().refusedNotice().isEmpty());
+    }
+
+    /** The file the owner's run writes (generate.py apply-templates) is read as a phone reads it; none is no fault. */
+    @Test
+    void theShippedMailTextsRead() {
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(
+                () -> MailTexts.of(org.oblivios.decoy.content.data.DataSet.of("NL").pack(), "nl"));
     }
 
     @Test
