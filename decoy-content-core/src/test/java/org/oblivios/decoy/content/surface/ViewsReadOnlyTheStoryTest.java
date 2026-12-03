@@ -14,18 +14,40 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * A view reads the world and the chronicle: no {@code *Surface} names another view, another view's plan, the persona or
- * the persona. What a view still reads of these stands in {@link #NOT_YET}, which is empty now; the list is exact, so
- * that nothing is added to it and nothing that is gone stays in it.
+ * A view reads the world and the chronicle: no {@code *Surface} names another view, another view's plan, another view's
+ * record or the persona. What a view still reads of these stands in {@link #NOT_YET}; the list is exact, so that nothing
+ * is added to it without being seen and nothing that is gone stays in it.
  */
 class ViewsReadOnlyTheStoryTest {
-    private static final Pattern NAME = Pattern.compile("\\b([A-Z]\\w*(?:Surface|Plan)|Persona)\\b");
+    /** The records each view writes, by the class that makes them. */
+    private static final Map<String, Set<String>> RECORDS = Map.ofEntries(
+            Map.entry("PeopleSurface", Set.of("People", "Contact", "ContactNumber", "Call", "Voicemail", "SmsThread", "SmsMessage")),
+            Map.entry("CalendarSurface", Set.of("CalEvent", "Alarm", "Note")),
+            Map.entry("MediaSurface", Set.of("MediaItem")),
+            Map.entry("MailSurface", Set.of("MailMessage")),
+            Map.entry("BrowserSurface", Set.of("Visit", "Cookie", "Bookmark")),
+            Map.entry("VaultSurface", Set.of("VaultEntry")),
+            Map.entry("NetworkSurface", Set.of("WifiNetwork", "BluetoothPair")),
+            Map.entry("AppsSurface", Set.of("AppEntry")),
+            Map.entry("UsageSurface", Set.of("UsageSession")),
+            Map.entry("TracesSurface", Set.of("NotificationRecord")));
 
-    private static final Map<String, Set<String>> NOT_YET = Map.of();
+    private static final Pattern NAME = Pattern.compile("\\b([A-Z]\\w*(?:Surface|Plan)|Persona|"
+            + RECORDS.values().stream().flatMap(Set::stream).sorted().collect(Collectors.joining("|")) + ")\\b");
+
+    /**
+     * The views that take what another view made, each an input of its {@code generate}, and accepted as such: the
+     * birthdays come from the saved contacts, the device settings from the people, and the trail of apps from the calls,
+     * the messages, the pages and the photos, which hold the moment of each action.
+     */
+    private static final Map<String, Set<String>> NOT_YET = Map.of("CalendarSurface", Set.of("Contact", "People"),
+            "DeviceSurface", Set.of("People", "SmsMessage", "SmsThread"),
+            "UsageSurface", Set.of("Call", "MediaItem", "SmsMessage", "SmsThread", "Visit"));
 
     @Test
     void surfacesImportNoOtherView() throws IOException {
@@ -42,7 +64,7 @@ class ViewsReadOnlyTheStoryTest {
             String code = Files.readString(file).replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\n]*", "");
             Matcher m = NAME.matcher(code);
             while (m.find()) {
-                if (!m.group(1).equals(own) && !m.group(1).equals(plan)) {
+                if (!m.group(1).equals(own) && !m.group(1).equals(plan) && !RECORDS.getOrDefault(own, Set.of()).contains(m.group(1))) {
                     found.computeIfAbsent(own, k -> new TreeSet<>()).add(m.group(1));
                 }
             }

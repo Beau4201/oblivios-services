@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import org.oblivios.decoy.content.Persona;
+import org.oblivios.decoy.content.check.Checks;
 import org.oblivios.decoy.content.check.ExaminerRule;
 import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.Violation;
@@ -34,7 +35,7 @@ public final class RBirthday implements ExaminerRule {
     }
 
     private static boolean birthdayOf(CalEvent e, Contact c) {
-        return e.yearly() && c.birthday() != null && e.title().contains(c.label())
+        return e.yearly() && c.birthday() != null && Checks.hasPhrase(e.title(), c.label())
                 && e.start().atZone(ZoneOffset.UTC).getMonth() == c.birthday().getMonth()
                 && e.start().atZone(ZoneOffset.UTC).getDayOfMonth() == c.birthday().getDayOfMonth();
     }

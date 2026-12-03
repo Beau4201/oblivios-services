@@ -91,7 +91,8 @@ public record Routine(List<Map<DayOfWeek, List<Block>>> weeks, LocalTime wakeWor
 
     /**
      * The sleep that follows a day, as minutes from that day's midnight: by day after a shift that ends in the morning,
-     * else the night to the next day. {@code today} and {@code next} are the blocks that hold on those two days.
+     * else the night to the next day. {@code today} and {@code next} are the blocks that hold on those two days. Null where
+     * the night holds less than the shortest sleep.
      */
     int[] sleepAfter(List<Block> today, List<Block> next, Own own) {
         int lastEnd = today.stream().mapToInt(Block::to).max().orElse(0) + wayHomeAfterMidnight(today);
@@ -126,7 +127,8 @@ public record Routine(List<Map<DayOfWeek, List<Block>>> weeks, LocalTime wakeWor
             bed = wake - SLEEP;
         }
         bed = Math.max(bed, lastEnd + 15);
-        return new int[] {bed, wake > bed ? wake : bed + SHORTEST_SLEEP};
+        // too short to sleep in: no sleep, which would else run into what ends it
+        return wake - bed < SHORTEST_SLEEP ? null : new int[] {bed, wake};
     }
 
     /** The persona's own times on a working day, and how long they take to get ready. */
@@ -180,6 +182,9 @@ public record Routine(List<Map<DayOfWeek, List<Block>>> weeks, LocalTime wakeWor
             }
             boolean night = first.get().to() > DAY && first.get().to() <= DAY + NOON;
             int[] sleep = night ? sleepAfter(blocks, on(day.plusDays(1)), own) : sleepAfter(on(day.minusDays(1)), blocks, own);
+            if (sleep == null) {
+                continue; // no night's sleep before this working day: the next one gives the times
+            }
             return new Routine(weeks, time(sleep[1]), wakeFree, time(sleep[0]), sleepFree, origin);
         }
         return this;

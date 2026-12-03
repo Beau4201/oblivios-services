@@ -353,6 +353,27 @@ class RoutineTest {
         assertTrue(found.isEmpty(), found.size() + " overlaps or odd sleeps, the first: " + found.stream().limit(12).toList());
     }
 
+    /** A day that starts before the persona could have slept: no sleep is better than one that runs into the shift. */
+    @Test
+    void aSleepNeverRunsIntoTheNextDay() {
+        Routine routine = new Routine(List.of(java.util.Map.of()), LocalTime.of(7, 0), LocalTime.of(9, 0), LocalTime.of(23, 0),
+                LocalTime.of(23, 30), org.oblivios.decoy.content.origin.Origin.world("self"));
+        List<Block> next = List.of(block(EventKind.COMMUTE, 2, 30, 3, 0), block(EventKind.WORK, 3, 0, 11, 0),
+                block(EventKind.COMMUTE, 11, 0, 11, 30));
+        int[] sleep = routine.sleepAfter(List.of(), next, new Routine.Own(LocalTime.of(7, 0), LocalTime.of(23, 0), 45));
+        if (sleep != null) {
+            for (Block b : next) {
+                assertFalse(24 * 60 + b.from() < sleep[1] && sleep[0] < 24 * 60 + b.to(),
+                        "asleep from " + sleep[0] + " to " + sleep[1] + " through " + b);
+            }
+        }
+    }
+
+    private static Block block(EventKind kind, int fromHour, int fromMinute, int toHour, int toMinute) {
+        return new Block(kind, LocalTime.of(fromHour, fromMinute), LocalTime.of(toHour, toMinute), "", List.of(),
+                org.oblivios.decoy.content.origin.Origin.world("self"));
+    }
+
     @Test
     void eventIdsAreUniqueAndFound() {
         Chronicle c = build("utrecht", 18, 9, p -> p.job(JobKind.OFFICE).work(hours(9, 17, false))

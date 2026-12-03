@@ -43,6 +43,7 @@ import org.oblivios.decoy.content.pool.PoolConversation;
 import org.oblivios.decoy.content.pool.Rewriter;
 import org.oblivios.decoy.content.style.Typos;
 import org.oblivios.decoy.content.world.WorldPerson;
+import org.oblivios.decoy.content.world.WorldPet;
 import org.oblivios.decoy.content.world.WorldPlace;
 import org.oblivios.decoy.content.style.StyleBook;
 import org.oblivios.decoy.content.story.VolumeModel;
@@ -142,10 +143,10 @@ public final class ContentPlanner {
         // the slips come last, after the rewrite and the judge, so that no decoy has the slips of the pool
         Set<String> keep = names(world);
         List<FilledConversation> conversations = placed.conversations().stream()
-                .map(c -> Typos.apply(c, styles, lang, keep, draws.stream("typos." + c.poolId()))).toList();
+                .map(c -> Typos.apply(c, styles, lang, keep, now, draws.stream("typos." + c.poolId()))).toList();
         List<FilledConversation> reserve = placed.reserve().stream()
-                .map(c -> Typos.apply(c, styles, lang, keep, draws.stream("typos." + c.poolId()))).toList();
-        People people = PeopleSurface.withConversations(generated, conversations);
+                .map(c -> Typos.apply(c, styles, lang, keep, now, draws.stream("typos." + c.poolId()))).toList();
+        People people = PeopleSurface.withConversations(generated, conversations, chronicle, draws);
 
         CalendarPlan calendar = CalendarSurface.generate(world, chronicle, people, pack, bundle, draws);
         TravelPlan travel = new TravelPlan(chronicle.trips());
@@ -154,11 +155,19 @@ public final class ContentPlanner {
 
         // the trail of apps follows the call log and the history, which hold the moment of each call and each page
         BrowserPlan browser = BrowserSurface.generate(world, chronicle, data.sites(), bundle, draws);
-        UsagePlan usage = UsageSurface.generate(chronicle, setup.apps(), people.calls(), browser.history());
+        UsagePlan usage = UsageSurface.generate(chronicle, setup.apps(), people.calls(), browser.history(), people.threads(), media.items());
 
         List<String> warnings = new ArrayList<>(volume.warnings());
         warnings.addAll(media.warnings());
         warnings.addAll(placed.unfilled());
+        // an answered trip with no room after the phone was set up is not on it: say so. The first place of a trip names
+        // the answer it is of.
+        for (int i = 0; i < persona.trips().size(); i++) {
+            String first = "trip.answer." + i + ".";
+            if (chronicle.trips().stream().noneMatch(t -> t.places().get(0).id().startsWith(first))) {
+                warnings.add("trips: the trip of " + persona.trips().get(i).month() + " is not on the phone, which holds no day for it");
+            }
+        }
         if (pool.stream().noneMatch(c -> c.format() == 2 && c.language().equals(persona.language()))) {
             warnings.add("pool: no conversation of format 2 in " + persona.language() + ", so no conversation is placed");
         }
@@ -175,8 +184,14 @@ public final class ContentPlanner {
     }
 
     /** The names and places the placer fills into a conversation: a slip never lands in one. */
-    private static Set<String> names(World world) {
+    static Set<String> names(World world) {
         Set<String> out = new HashSet<>();
+        out.add(world.self().given().trim().split("\\s+")[0]);
+        for (WorldPet pet : world.pets()) {
+            if (pet.name() != null && !pet.name().isBlank()) {
+                out.add(pet.name().trim());
+            }
+        }
         for (WorldPerson p : world.people()) {
             out.add(p.given().trim().split("\\s+")[0]);
             for (String called : new String[] {p.addressedAs(), p.addressesPersonaAs()}) {
@@ -195,11 +210,11 @@ public final class ContentPlanner {
         return out;
     }
 
-    /** A pool and a bundle have no version of their own, so what they hold names them. */
-    private static String digest(List<?> held) {
+    /** A pool and a bundle have no version of their own, so what they hold names them, whatever its order. */
+    static String digest(List<?> held) {
         try {
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
-            held.forEach(c -> sha.update(c.toString().getBytes(StandardCharsets.UTF_8)));
+            held.stream().map(Object::toString).sorted().forEach(c -> sha.update(c.getBytes(StandardCharsets.UTF_8)));
             return String.format(java.util.Locale.ROOT, "sha256:%016x", ByteBuffer.wrap(sha.digest()).getLong());
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is missing", e);

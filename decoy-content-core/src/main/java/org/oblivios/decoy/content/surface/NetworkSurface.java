@@ -25,8 +25,8 @@ import org.oblivios.decoy.content.world.WorldPlace;
  * holds ({@code World.choices().homeSsid}, saved in the first two days of the phone, its router form read at the
  * operator's page and at WiGLE); a venue's network is saved at the persona's first visit when the venue has a form
  * and the persona leaves one ({@code venueSavedPercent}). The network the phone is on at {@code now} is the home one,
- * unless a trip spans {@code now}. No network of a trip's hotel, of work or of a station is made: no source gave a
- * form (ADR-336). An accessory needs a product of the data, so a country without them has no pairing.
+ * unless a trip spans {@code now}. A trip with a night in the home country saves its hotel's network for a share of
+ * the personas. No network of work or of a station is made: no source gave a form (ADR-336). An accessory needs a product of the data, so a country without them has no pairing.
  */
 public final class NetworkSurface {
     private static final Duration FIRST_DAYS = Duration.ofDays(2);
@@ -144,7 +144,11 @@ public final class NetworkSurface {
                 }
                 Instant saved = awake(between(earliest, latest, r), chronicle, r);
                 if (saved.isAfter(latest)) {
-                    saved = latest;
+                    // the sleep runs past the last moment: the persona saved it before it slept, or never
+                    saved = chronicle.availability().awakeBefore(latest, r);
+                    if (saved.isBefore(trip.from())) {
+                        continue;
+                    }
                 }
                 Instant end = over ? trip.to().minus(LEAVES_BEFORE_HOME) : chronicle.now();
                 Instant last = over ? between(saved, end, r) : end.minusSeconds((long) (r.nextDouble() * LAST_SEEN_WITHIN.getSeconds()));

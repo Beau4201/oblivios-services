@@ -38,6 +38,19 @@ class AvailabilityTest {
         assertTrue(a.free(at(100), at(100)), "an empty span holds nothing");
     }
 
+    /** Asleep within the edge of one sleep, as the sleeps that {@code awake} steps over: two sleeps never add up. */
+    @Test
+    void asleepWithinReadsOneSleep() {
+        java.time.Duration edge = Availability.SLEEP_EDGE;
+        Availability a = new Availability(List.of(event("a", EventKind.SLEEP, at(0), at(240)), event("b", EventKind.SLEEP, at(260), at(500))));
+        assertTrue(a.asleepWithin(at(120), edge));
+        assertFalse(a.asleepWithin(at(250), edge), "awake between two sleeps");
+        assertFalse(a.asleepWithin(at(30), edge), "on the edge of its start");
+        assertFalse(a.asleepWithin(at(210), edge), "on the edge of its end");
+        assertTrue(a.asleepWithin(at(31), edge));
+        assertEquals(at(250), a.awake(at(250), new Random(1)));
+    }
+
     @Test
     void freeBetweenTwoMomentsEqualsAScanOfEveryEvent() {
         Random r = new Random(11);

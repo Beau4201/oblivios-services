@@ -24,7 +24,7 @@ public final class Styles {
             Relation.IN_LAW, Relation.RELATIVE, Relation.COLLEAGUE, Relation.MANAGER, Relation.REPORT, Relation.CLIENT, Relation.TEACHER,
             Relation.CHILDMINDER, Relation.LANDLORD, Relation.TENANT, Relation.TRADESPERSON, Relation.MARKETPLACE);
     private static final Set<Relation> FRIENDS = EnumSet.of(Relation.FRIEND, Relation.BEST_FRIEND, Relation.OLD_FRIEND);
-    /** The chance that the persona takes over the way a contact ends a message. */
+    /** The chance that the persona takes over the way a contact ends a message, [assumption]. */
     private static final double TAKES_OVER = 0.3;
 
     private Styles() {}

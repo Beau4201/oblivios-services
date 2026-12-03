@@ -17,10 +17,12 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.harness.PlanHarness.Config;
 import org.oblivios.decoy.content.origin.Origin;
@@ -40,7 +42,7 @@ public final class PhoneRenderer {
     /** The stores, in the order the rendering lists them. */
     public static final List<String> STORES = List.of("Contacts", "Call log", "Voicemail", "Messages", "Calendar", "Alarms", "Notes",
             "Gallery", "Mail", "Browser history", "Cookies", "Bookmarks", "Vault", "Wi-Fi networks", "Bluetooth pairings", "Device",
-            "Apps", "App usage", "Notifications");
+            "Apps", "App usage", "Notifications", "Blocked numbers", "Open tabs", "Last used");
 
     /** A store of this many items or more names the values that are the same on all of them once. */
     static final int SAME_FROM = 3;
@@ -89,6 +91,11 @@ public final class PhoneRenderer {
         store(out, "Apps", v.apps().apps(), above, zone);
         store(out, "App usage", v.usage().sessions(), above, zone);
         store(out, "Notifications", v.traces().notifications(), above, zone);
+        // the stores that hold plain values, one line each
+        store(out, "Blocked numbers", v.people().blocked().stream().map(n -> "- " + text(n)).toList(), above, zone);
+        store(out, "Open tabs", v.browser().openTabs().stream().map(u -> "- " + text(u)).toList(), above, zone);
+        store(out, "Last used", v.usage().lastUsed().entrySet().stream().map(e -> "- " + e.getKey() + " " + e.getValue()).sorted()
+                .toList(), above, zone);
         return out.toString();
     }
 
@@ -115,7 +122,7 @@ public final class PhoneRenderer {
             } catch (IllegalArgumentException refused) {
                 continue; // a class the plan refuses has no phone
             }
-            Files.writeString(dir.resolve(String.format("phone-%04d.txt", n)), render(PhoneViews.of(plan), answers, above), StandardCharsets.UTF_8);
+            Files.writeString(dir.resolve(String.format(Locale.ROOT, "phone-%04d.txt", n)), render(PhoneViews.of(plan), answers, above), StandardCharsets.UTF_8);
             written++;
         }
         System.out.println("pool: " + read.conversations().size() + " conversations, " + read.errors().size() + " errors; phones: " + written
@@ -208,7 +215,7 @@ public final class PhoneRenderer {
         }
         List<String> perHour = new ArrayList<>();
         for (int h = 0; h < 24; h++) {
-            perHour.add(String.format("%02d=%d", h, hours[h]));
+            perHour.add(String.format(Locale.ROOT, "%02d=%d", h, hours[h]));
         }
         return List.of("Per month (" + at.getName() + "): " + months.entrySet().stream().map(e -> e.getKey() + "=" + e.getValue())
                 .collect(Collectors.joining(" ")), "Per hour of the day in " + zone + " (" + at.getName() + "): " + String.join(" ", perHour));
@@ -257,7 +264,9 @@ public final class PhoneRenderer {
             return "\"" + s.replace("\\", "\\\\").replace("\r", "\\r").replace("\n", "\\n") + "\"";
         }
         if (value instanceof Collection<?> c) {
-            return c.stream().map(PhoneRenderer::text).collect(Collectors.joining(", ", "[", "]"));
+            // an immutable set is walked in an order that differs from one run of the machine to the next
+            Stream<String> parts = c.stream().map(PhoneRenderer::text);
+            return (value instanceof Set<?> ? parts.sorted() : parts).collect(Collectors.joining(", ", "[", "]"));
         }
         if (value instanceof Map<?, ?> m) {
             return m.entrySet().stream().map(e -> text(e.getKey()) + "=" + text(e.getValue())).sorted()

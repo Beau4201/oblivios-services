@@ -28,7 +28,7 @@ public record Leanings(Texting texting, Set<String> interests, Set<Fact> facts, 
         return new Leanings(p.texting(), interests, p.facts(), p.mixLanguage());
     }
 
-    /** How many more or fewer conversations the persona's texting habit gives every contact. */
+    /** How many more or fewer conversations the persona's texting habit gives every contact; the factors are [assumption]. */
     double volume() {
         return texting == Texting.LOW ? 0.5 : texting == Texting.HIGH ? 1.6 : 1.0;
     }

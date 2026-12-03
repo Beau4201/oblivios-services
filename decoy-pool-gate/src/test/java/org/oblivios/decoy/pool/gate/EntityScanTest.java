@@ -41,6 +41,15 @@ class EntityScanTest {
     }
 
     @Test
+    void aNameInCapitalsOrWithEveryPartCapitalisedIsFound() throws IOException {
+        assertEquals(List.of("message 1: the name SANNE"), findings("kom je SANNE"));
+        assertEquals(List.of(), findings("dat duurt LANG"), "one family name in capitals may be a shouted word");
+        assertEquals(List.of("message 1: the name DE JONG"), findings("die van DE JONG is er ook"));
+        EntityScan.Names parts = EntityScan.Names.of("nl", Set.of(), Set.of("van der Berg"));
+        assertEquals(List.of("message 1: the name Van Der Berg"), findingsWith(parts, "die van Van Der Berg"));
+    }
+
+    @Test
     void theListFileIsRead() throws IOException {
         Path file = Files.writeString(dir.resolve("scan-names-nl.txt"), "# written by a tool\ngiven\tSanne\nfamily\tde Jong\n");
         EntityScan.Names names = EntityScan.Names.read(file);

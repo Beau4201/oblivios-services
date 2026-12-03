@@ -17,7 +17,7 @@ CALENDAR_TRIP zztrip {PLACE}
 CALENDAR_TRAVEL zzreis {PLACE} {TIME}
 ALARM_WORK zzwerk {PET}
 ALARM_SCHOOL zzschool
-ALARM_CHILD zzkind {CHILD} {PET}
+ALARM_CHILD zzkind {CHILD}
 ALARM_TRAVEL zzvlucht {PLACE}
 NOTE_SHOPPING zzlijst\nzzeen\nzztwee
 NOTE_SHOPPING zzlijst\nzzdrie\nzzvier
@@ -51,7 +51,7 @@ CALENDAR_TRIP zztrip {PLACE}
 CALENDAR_TRAVEL zzreis {PLACE} {TIME}
 ALARM_WORK zzwerk {PET}
 ALARM_SCHOOL zzschool
-ALARM_CHILD zzkind {CHILD} {PET}
+ALARM_CHILD zzkind {CHILD}
 ALARM_TRAVEL zzvlucht {PLACE}
 NOTE_SHOPPING zzlijst\nzzeen\nzztwee
 NOTE_SHOPPING zzlijst\nzzdrie\nzzvier

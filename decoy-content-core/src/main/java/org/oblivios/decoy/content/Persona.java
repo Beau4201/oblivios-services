@@ -63,6 +63,10 @@ public record Persona(PersonaInputs inputs, Gender gender, LocalDate birthDate, 
 
     private static final int MIN_AGE = 16;
     private static final int MAX_AGE = 100;
+    /** Schooling is compulsory below this age, [assumption]: such a persona is a pupil unless the answer says another job. */
+    private static final int SCHOOL_BELOW = 18;
+    /** The oldest persona with a living parent: a parent is 25 years older or more and at most 100, as the circle draws one. */
+    private static final int OLDEST_WITH_PARENTS = 75;
     private static final int MAX_DRAWN_AGE = 70;
 
     public Persona {
@@ -131,7 +135,7 @@ public record Persona(PersonaInputs inputs, Gender gender, LocalDate birthDate, 
                 : drawBirthYear(d.stream("persona.birthYear"), p, today.getYear(), spreads);
         LocalDate birthDate = drawBirthDate(d.stream("persona.birthDate"), p, birthYear, today);
         int age = Period.between(birthDate, today).getYears();
-        JobKind job = p.job() != null ? p.job()
+        JobKind job = p.job() != null ? p.job() : age < SCHOOL_BELOW ? JobKind.PUPIL
                 : pick(d.stream("persona.job"), spreads.jobWeights(age, gender), JobKind.values());
         if (p.job() == null && p.work() != null && !works(job)) {
             job = JobKind.OFFICE; // a given work pattern says that the persona works or studies
@@ -149,8 +153,13 @@ public record Persona(PersonaInputs inputs, Gender gender, LocalDate birthDate, 
         List<ChildAnswer> children = children(d, p, age, spreads.childPercent(age, gender));
         Housing housing = p.housing() != null ? p.housing()
                 : drawHousing(d.stream("persona.housing"), spreads.housingWeights(age, gender), job, p);
-        List<ParentAnswer> parents = parents(d, p, age, housing);
+        // the circle counts a contact's age as a difference of years, and so does this bound
+        boolean parentCanLive = today.getYear() - birthDate.getYear() <= OLDEST_WITH_PARENTS;
+        List<ParentAnswer> parents = parents(d, p, age, housing, parentCanLive);
         boolean anyParent = parents.stream().anyMatch(ParentAnswer::alive);
+        if (anyParent && !parentCanLive) {
+            throw new IllegalArgumentException("parents: a persona born in " + birthDate.getYear() + " has no parent who is alive");
+        }
         boolean bothParents = parents.size() == 2 && parents.stream().allMatch(ParentAnswer::alive);
         boolean parentsTogether = p.parentsTogether() != null ? p.parentsTogether()
                 : bothParents && d.stream("persona.parentsTogether").nextInt(100) < 70;
@@ -223,8 +232,8 @@ public record Persona(PersonaInputs inputs, Gender gender, LocalDate birthDate, 
                 }
             }
         }
-        if (p.siblings() != null && p.siblings().stream().anyMatch(s -> s.age() != null && s.age() < 0)) {
-            throw new IllegalArgumentException("siblings: a sibling age is negative");
+        if (p.siblings() != null && p.siblings().stream().anyMatch(s -> s.age() != null && (s.age() < 0 || s.age() > MAX_AGE))) {
+            throw new IllegalArgumentException("siblings: a sibling age is outside 0 to " + MAX_AGE);
         }
         if (p.household() != null && p.household() < 1) {
             throw new IllegalArgumentException("household: at least the persona lives in it");
@@ -367,11 +376,11 @@ public record Persona(PersonaInputs inputs, Gender gender, LocalDate birthDate, 
     }
 
     /** An open list is a mother and a father; whether they live is one draw, as old as the persona. */
-    private static List<ParentAnswer> parents(Draws d, PersonaProfile p, int age, Housing housing) {
+    private static List<ParentAnswer> parents(Draws d, PersonaProfile p, int age, Housing housing, boolean parentCanLive) {
         List<ParentAnswer> given = p.parents() != null ? p.parents()
                 : List.of(new ParentAnswer(Gender.FEMALE, null, null), new ParentAnswer(Gender.MALE, null, null));
         boolean alive = housing == Housing.WITH_PARENTS || Boolean.TRUE.equals(p.parentsTogether())
-                || drawParentsAlive(d.stream("persona.parentsAlive"), age);
+                || parentCanLive && drawParentsAlive(d.stream("persona.parentsAlive"), age);
         List<ParentAnswer> out = new ArrayList<>();
         for (int i = 0; i < given.size(); i++) {
             ParentAnswer a = given.get(i);

@@ -15,6 +15,7 @@ import org.oblivios.decoy.content.pool.PoolMessage;
  * the kept conversations that hold it means a conversation is compared only with those that share one.
  */
 public final class NearDuplicates {
+    /** The words of one gram, [assumption]. */
     private static final int GRAM = 4;
 
     private NearDuplicates() {}
@@ -47,6 +48,10 @@ public final class NearDuplicates {
         Set<String> out = new HashSet<>();
         for (int i = 0; i + GRAM <= words.size(); i++) {
             out.add(String.join(" ", words.subList(i, i + GRAM)));
+        }
+        // fewer words than a gram: they are one, so only the same words in the same order are alike
+        if (out.isEmpty() && !words.isEmpty()) {
+            out.add(String.join(" ", words));
         }
         return out;
     }

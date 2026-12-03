@@ -94,6 +94,31 @@ class TyposTest {
         assertEquals(bodies(c), bodies(none), "a rate of 0 changed the text");
     }
 
+    /** The correction comes before the message that follows and before now, or not at all. */
+    @Test
+    void aCorrectionNeverPassesTheNextMessageOrNow() {
+        List<SmsMessage> close = new ArrayList<>();
+        for (int i = 0; i < 200; i++) {
+            Instant at = T0.plusSeconds(8L * i);
+            close.add(new SmsMessage(at, at, false, PLAIN, true, null, SmsMessage.MessageStatus.SENT, null, Origin.world("c1")));
+        }
+        FilledConversation c = new FilledConversation("p1", "s", null, List.of("c1"), Set.of(), close, true);
+        Instant now = close.get(close.size() - 1).at().plusSeconds(2);
+        int found = 0;
+        for (long seed = 0; seed < 10; seed++) {
+            List<SmsMessage> m = Typos.apply(c, book(1, 1), NL, Set.of(), now, new Random(seed)).messages();
+            for (int i = 0; i < m.size(); i++) {
+                found += m.get(i).body().startsWith("*") ? 1 : 0;
+                assertTrue(!m.get(i).at().isAfter(now), "after now: " + m.get(i).at());
+                if (i > 0) {
+                    assertTrue(!m.get(i).at().isBefore(m.get(i - 1).at().plusSeconds(2)),
+                            "under two seconds from the message before: " + m.get(i - 1).at() + " and " + m.get(i).at());
+                }
+            }
+        }
+        assertTrue(found > 0, "no correction was made, so nothing was checked");
+    }
+
     @Test
     void aCorrectionFollowsItsMessageFromTheSameWriter() {
         FilledConversation c = conversation(200, PLAIN);

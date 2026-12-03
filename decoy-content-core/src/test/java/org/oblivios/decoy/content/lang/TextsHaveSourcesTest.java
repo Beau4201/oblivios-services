@@ -12,7 +12,6 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,9 +34,10 @@ class TextsHaveSourcesTest {
 
     private static Set<String> handWritten() {
         Set<String> out = new TreeSet<>();
-        List<String> language = new ArrayList<>(List.of("place.cafe", "place.home", "place.supermarket", "place.work"));
+        // the slips and the layout are the project's own lists: the head of their file says so, and no source holds them
         for (String tag : List.of("en", "nl")) {
-            language.forEach(k -> out.add("lang/" + tag + ".properties#" + k));
+            out.add("text/" + tag + "/typos.properties#typo.keyboard");
+            out.add("text/" + tag + "/typos.properties#typo.slips");
         }
         for (String k : List.of("senders.BANK", "senders.PARCEL", "senders.OPERATOR", "senders.SHOP",
                 "senders.SHOP.online", "supermarkets", "amount", "mms.groups")) {
@@ -88,6 +88,8 @@ class TextsHaveSourcesTest {
                 return;
             }
             boolean whole = hasHead(lines) && !file.startsWith("text/");
+            // a key of a list the project made is hand-written, whatever its comment says
+            boolean own = lines.size() > 1 && lines.get(1).contains("listed by the project");
             boolean sourced = false;
             boolean continued = false;
             boolean inComment = false;
@@ -105,7 +107,7 @@ class TextsHaveSourcesTest {
                 inComment = false;
                 if (!line.isBlank()) {
                     String key = line.substring(0, Math.max(line.indexOf('='), 0)).trim();
-                    if (!whole && !sourced && !structural(file, key)) {
+                    if (!whole && (!sourced || own) && !structural(file, key)) {
                         out.add(file + "#" + key);
                     }
                     continued = line.endsWith("\\");

@@ -133,9 +133,18 @@ class MediaSurfaceTest {
     }
 
     private static Setup setup(long n, YearMonth last, int chosenCount, long bytesPerMonth) {
+        return setup(n, profile(), last, chosenCount, bytesPerMonth);
+    }
+
+    private static Setup setup(long n, PersonaProfile profile, YearMonth last, int chosenCount, long bytesPerMonth) {
+        return setup(n, profile, last, chosenCount, bytesPerMonth, CAM);
+    }
+
+    private static Setup setup(long n, PersonaProfile profile, YearMonth last, int chosenCount, long bytesPerMonth,
+            DeviceCameraProfile cam) {
         CountryPack pack = nl();
         DataSet data = DataSet.of(pack.code());
-        Persona p = TestSetup.derive(Seed.of(n, 1), profile(), 2026, data);
+        Persona p = TestSetup.derive(Seed.of(n, 1), profile, 2026, data);
         VolumeCounts vc = counts(last, 60, 10, 8, bytesPerMonth);
         VolumeModel v = VolumeModel.fromCounts(vc, Draws.of(Seed.of(n, 2)));
         Draws story = Draws.of(Seed.of(n, 3));
@@ -145,7 +154,7 @@ class MediaSurfaceTest {
         DeviceFacts device = TestSetup.device();
         List<ChosenPhoto> chosen = chosen(chosenCount);
         LanguagePack lang = LanguagePack.of(p.language());
-        MediaPlan plan = MediaSurface.generate(world, chronicle, v, vc, device, CAM, chosen, lang, p.interests(),
+        MediaPlan plan = MediaSurface.generate(world, chronicle, v, vc, device, cam, chosen, lang, p.interests(),
                 Draws.of(Seed.of(n, 7)));
         return new Setup(p, world, chronicle, v, vc, device, chosen, plan);
     }
@@ -257,14 +266,14 @@ class MediaSurfaceTest {
         assertTrue(totalDownloads > 0, "expected downloads from orders/bookings");
     }
 
+    /** The gallery was not added in one night: each item is added a few seconds after it was taken or saved. */
     @Test
     void addedHasMilliseconds() {
-        LocalDate restoreDay = LocalDate.ofInstant(NOW, ZONE);
         for (long n = 0; n < 10; n++) {
             Setup s = setup(n);
             long withMillis = 0;
             for (MediaItem i : s.plan().items()) {
-                assertEquals(restoreDay, LocalDate.ofInstant(i.added(), ZONE), i.name());
+                assertFalse(i.added().isAfter(i.taken().plusSeconds(10)), "added long after: " + i);
                 assertFalse(i.added().isBefore(i.taken()), "added before taken: " + i.name());
                 assertFalse(i.added().isAfter(NOW), "added after now: " + i.name());
                 if (i.added().getNano() != 0) {
@@ -272,6 +281,96 @@ class MediaSurfaceTest {
                 }
             }
             assertTrue(withMillis > s.plan().items().size() * 0.9, "most added instants must have milliseconds");
+        }
+    }
+
+    /** B-08: a photo of the camera names the profile that renders it. */
+    @Test
+    void aCameraPhotoNamesItsProfile() {
+        for (MediaItem i : setup(1).plan().items()) {
+            assertEquals(i.kind() == MediaKind.CAMERA_CHOSEN ? CAM.id() : null, i.profileId(), i.toString());
+        }
+    }
+
+    /** B-09: the file name of an item taken abroad holds the wall clock of the place. */
+    @Test
+    void namesAreInTheZoneOfTheEvent() {
+        PersonaProfile away = PersonaProfile.builder(profile().inputs())
+                .trips(List.of(new TripAnswer(YearMonth.of(2026, 7), 12, "PT", TravelMode.PLANE),
+                        new TripAnswer(YearMonth.of(2026, 3), 9, "GB", TravelMode.PLANE)))
+                .build();
+        int abroad = 0;
+        for (long n = 0; n < 12; n++) {
+            Setup s = setup(n, away, YearMonth.of(2026, 10), 40, 1_000_000L);
+            DateTimeFormatter shot = DateTimeFormatter.ofPattern(LanguagePack.of(s.persona().language()).text("file.screenshot.pattern"),
+                    Locale.ROOT);
+            for (MediaItem i : s.plan().items()) {
+                Event e = s.chronicle().event(i.origin().id()).orElse(null);
+                if (e == null || e.zone().getRules().getOffset(i.taken()).equals(ZONE.getRules().getOffset(i.taken()))) {
+                    continue;
+                }
+                if (i.kind() == MediaKind.CAMERA_CHOSEN) {
+                    abroad++;
+                    assertEquals(CAM.fileName(i.taken(), e.zone()), i.name());
+                } else if (i.sourceId().startsWith("confirmation:")) {
+                    abroad++;
+                    assertEquals(shot.withZone(e.zone()).format(i.taken()), i.name());
+                }
+            }
+        }
+        assertTrue(abroad > 0, "no item abroad: the test holds nothing");
+    }
+
+    /** B-10: a name that is taken moves an item inside its event and awake, or the item is left out. */
+    @Test
+    void aTakenNameNeverMovesAPhotoOutOfItsEvent() {
+        // one name a day: every second photo of a day collides
+        DeviceCameraProfile daily = new DeviceCameraProfile(4080, 3072, List.of(table(8)), "PXL_\\d{8}\\.jpg",
+                "'PXL_'yyyyMMdd'.jpg'", true);
+        for (long n = 0; n < 6; n++) {
+            Setup s = setup(n, profile(), YearMonth.of(2026, 10), 40, 1_000_000L, daily);
+            for (MediaItem i : s.plan().items()) {
+                if (i.kind() != MediaKind.CAMERA_CHOSEN) {
+                    continue;
+                }
+                Event e = s.chronicle().event(i.origin().id()).orElseThrow();
+                assertFalse(i.taken().isBefore(e.start()) || i.taken().isAfter(e.end()) || i.taken().isAfter(NOW), i + " of " + e);
+                assertFalse(s.chronicle().availability().asleep(i.taken()), "taken in a sleep: " + i);
+            }
+        }
+    }
+
+    /** B-10: nothing is saved by the persona's own hand while it sleeps, and a boarding pass has its milliseconds. */
+    @Test
+    void screenshotsAndDownloadsAreTakenAwakeToTheMillisecond() {
+        int passes = 0;
+        int whole = 0;
+        for (long n = 0; n < 40; n++) {
+            Setup s = setup(n);
+            for (MediaItem i : s.plan().items()) {
+                if (i.kind() == MediaKind.SCREENSHOT || i.kind() == MediaKind.DOWNLOAD) {
+                    assertFalse(s.chronicle().availability().asleep(i.taken()), "in a sleep: " + i);
+                }
+                if (i.sourceId().startsWith("boardingpass:")) {
+                    passes++;
+                    whole += i.taken().getNano() == 0 ? 1 : 0;
+                }
+            }
+        }
+        assertTrue(passes > 3, "boarding passes " + passes);
+        assertTrue(whole * 10 < passes, whole + " of " + passes + " boarding passes on a whole second");
+    }
+
+    /** T5: nobody saves a picture of the doctor or the dentist [assumption]. */
+    @Test
+    void noSavedImageOfADoctorOrADentist() {
+        for (long n = 0; n < 30; n++) {
+            for (MediaItem i : setup(n).plan().items()) {
+                if (i.kind() == MediaKind.SAVED) {
+                    String subject = i.sourceId().split(":")[3];
+                    assertFalse(subject.equals("doctor") || subject.equals("dentist"), i.sourceId());
+                }
+            }
         }
     }
 

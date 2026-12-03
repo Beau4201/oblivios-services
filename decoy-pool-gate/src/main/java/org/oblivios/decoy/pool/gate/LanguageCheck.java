@@ -10,6 +10,7 @@ import org.oblivios.decoy.content.pool.PoolMessage;
 
 /** Whether a conversation is written in a language, by the share of its words that are stop words of that language. */
 public final class LanguageCheck {
+    /** The least share of stop words of a text in the language, [assumption]. */
     private static final double LEAST_SHARE = 0.15;
 
     private LanguageCheck() {}
@@ -25,8 +26,9 @@ public final class LanguageCheck {
                 && LanguagePack.available().stream().filter(other -> !other.equals(tag)).allMatch(other -> own > share(words, other));
     }
 
-    private static double share(List<String> words, String tag) {
-        Set<String> stop = new HashSet<>(LanguagePack.of(tag).list("stopwords"));
+    static double share(List<String> words, String tag) {
+        // the words are folded, so the stop words are too: an apostrophe would meet none
+        Set<String> stop = new HashSet<>(Words.folded(LanguagePack.of(tag).list("stopwords")));
         return (double) words.stream().filter(stop::contains).count() / words.size();
     }
 }

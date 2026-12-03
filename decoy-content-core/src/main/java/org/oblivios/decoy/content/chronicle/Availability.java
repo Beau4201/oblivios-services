@@ -38,18 +38,18 @@ public final class Availability {
     }
 
     /**
-     * Whether {@code t} lies in a sleep and further than {@code edge} from both its ends: a look at the phone just before
+     * Whether {@code t} lies in one sleep and further than {@code edge} from both its ends: a look at the phone just before
      * sleeping or just after waking is no sleep. The rule {@code T-ASLEEP} judges by the same edge.
      */
     public boolean asleepWithin(Instant t, Duration edge) {
-        return asleep(t.minus(edge)) && asleep(t.plus(edge));
+        return sleepAround(t, edge).isPresent();
     }
 
     public Instant awake(Instant t, RandomGenerator r) {
         // sleeps may overlap (a night worker's day sleep and the night's), so the end of one can lie in the next
         Instant at = t;
         for (int i = 0; i < MOST_SLEEPS_IN_A_ROW; i++) {
-            Optional<Event> sleep = sleepAround(at);
+            Optional<Event> sleep = sleepAround(at, SLEEP_EDGE);
             if (sleep.isEmpty()) {
                 return at;
             }
@@ -61,7 +61,7 @@ public final class Availability {
     public Instant awakeBefore(Instant t, RandomGenerator r) {
         Instant at = t;
         for (int i = 0; i < MOST_SLEEPS_IN_A_ROW; i++) {
-            Optional<Event> sleep = sleepAround(at);
+            Optional<Event> sleep = sleepAround(at, SLEEP_EDGE);
             if (sleep.isEmpty()) {
                 return at;
             }
@@ -71,8 +71,8 @@ public final class Availability {
     }
 
     /** The sleep {@code T-ASLEEP} judges by: one that holds {@code t} further than the edge from both its ends. */
-    private Optional<Event> sleepAround(Instant t) {
-        return event(t, e -> e.kind() == EventKind.SLEEP && t.isAfter(e.start().plus(SLEEP_EDGE)) && t.isBefore(e.end().minus(SLEEP_EDGE)));
+    private Optional<Event> sleepAround(Instant t, Duration edge) {
+        return event(t, e -> e.kind() == EventKind.SLEEP && t.isAfter(e.start().plus(edge)) && t.isBefore(e.end().minus(edge)));
     }
 
     public boolean free(Instant t) {

@@ -61,14 +61,15 @@ class PopulationRulesTest {
     /** 2026-04-27 is King's Day: every real phone with the calendar of the country shows its name on that day. */
     @Test
     void aPublicHolidayNameOnItsDayIsNoSignature() {
-        String kingsDay = "2026-04-26T22:00:00Z";
+        // an all-day entry is stored at midnight UTC of its day, as the calendar store keeps it
+        String kingsDay = "2026-04-27T00:00:00Z";
         assertEquals(List.of(), planted(List.of(allDay("Koningsdag", kingsDay), allDay("Koningsdag", kingsDay),
                 allDay("Koningsdag", kingsDay))).only("G-SIGNATURE"));
     }
 
     @Test
     void aHolidayNameOnAnOrdinaryDayIsReported() {
-        String nextDay = "2026-04-27T22:00:00Z";
+        String nextDay = "2026-04-28T00:00:00Z";
         List<Violation> found = planted(List.of(allDay("Koningsdag", nextDay), allDay("Koningsdag", nextDay),
                 allDay("Koningsdag", nextDay))).only("G-SIGNATURE");
         assertTrue(found.stream().anyMatch(v -> v.detail().startsWith("titles 'Koningsdag' in 3 of 3 plans")), "found " + found);

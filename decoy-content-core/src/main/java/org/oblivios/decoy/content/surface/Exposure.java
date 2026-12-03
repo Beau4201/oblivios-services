@@ -15,7 +15,7 @@ public record Exposure(double seconds, int iso, double focalMm) {
     public enum Light { DAYLIGHT, DIM, DARK }
 
     public Exposure {
-        if (seconds <= 0 || iso <= 0 || focalMm <= 0) {
+        if (!Double.isFinite(seconds) || !Double.isFinite(focalMm) || seconds <= 0 || iso <= 0 || focalMm <= 0) {
             throw new IllegalArgumentException(String.format(java.util.Locale.ROOT, "exposure %s s, ISO %d, %s mm", seconds, iso, focalMm));
         }
     }

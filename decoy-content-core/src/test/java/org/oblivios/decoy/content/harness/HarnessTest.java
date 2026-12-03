@@ -174,7 +174,9 @@ public class HarnessTest {
             at = next;
         }
         // one line per item, and a reader's line is never split by a value that holds a line break
-        assertEquals(v.items().size(), text.lines().filter(l -> l.stripLeading().startsWith("- ")).count());
+        // the sourced items, and one line each for the stores that hold plain values
+        assertEquals(v.items().size() + v.people().blocked().size() + v.browser().openTabs().size() + v.usage().lastUsed().size(),
+                text.lines().filter(l -> l.stripLeading().startsWith("- ")).count());
         assertTrue(text.contains(v.people().contacts().get(0).label()), "a contact is missing");
         assertEquals(text, PhoneRenderer.render(v, answers), "the same views are rendered the same");
     }

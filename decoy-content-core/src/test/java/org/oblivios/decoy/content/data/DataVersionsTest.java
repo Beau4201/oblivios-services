@@ -30,6 +30,14 @@ class DataVersionsTest {
         assertEquals(p.dataVersions(), PlanHarness.plan(profile().background("NL").build(), Seed.of(3, 4)).dataVersions());
     }
 
+    /** The version of the places names every file a place can come from, the squares where people live among them. */
+    @Test
+    void theVersionOfThePlacesNamesTheSquares() {
+        String cities = Tables.read("places/NL/cities.tsv", Tables.open("places/NL/cities.tsv"), 6, c -> { });
+        String points = Tables.read("places/NL/points.tsv.gz", Tables.open("places/NL/points.tsv.gz"), 4, c -> { });
+        assertTrue(PlaceData.load("NL").version().startsWith(cities + "; " + points + "; "), PlaceData.load("NL").version());
+    }
+
     @Test
     void aBackgroundWithoutNameDataIsRefusedByItsField() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,

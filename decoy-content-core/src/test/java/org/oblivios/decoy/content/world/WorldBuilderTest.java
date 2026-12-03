@@ -53,6 +53,33 @@ class WorldBuilderTest {
         return world(persona(n, b -> b), n);
     }
 
+    /** A country can hold fewer mobile numbers than a circle has people: the draw ends with a reason. */
+    @Test
+    void aNumberSpaceThatIsFullEndsTheDraw() {
+        org.oblivios.decoy.content.data.PhoneNumbers small = org.oblivios.decoy.content.data.PhoneNumbers.of("TK");
+        java.util.Random r = new java.util.Random(1);
+        Set<String> taken = new HashSet<>();
+        for (int i = 0; i < 20_000; i++) {
+            taken.add(small.mobile(r).e164());
+        }
+        IllegalArgumentException e = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10),
+                () -> org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                        () -> WorldBuilder.unused(small, r, taken)));
+        assertTrue(e.getMessage().startsWith("country: "), e.getMessage());
+    }
+
+    /** Each of the three label habits as often as the spreads say: one draw out of a hundred, not one after another. */
+    @Test
+    void aLabelHabitHasTheShareOfItsSpread() {
+        Spreads spreads = DataSet.of("NL").spreads();
+        int context = 0;
+        for (long n = 0; n < MANY; n++) {
+            context += world(n).habits().labels() == Habits.LabelHabit.CONTEXT ? 1 : 0;
+        }
+        double share = 100.0 * context / MANY;
+        assertEquals(spreads.value("habit.labels.CONTEXT.percent"), share, 2.5, "CONTEXT in percent");
+    }
+
     @Test
     void namesFitGenderAndCohort() {
         NameData names = NameData.load("NL");

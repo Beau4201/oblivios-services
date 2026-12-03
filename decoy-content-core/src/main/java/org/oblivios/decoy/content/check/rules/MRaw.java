@@ -12,15 +12,18 @@ import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.Violation;
 import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.surface.CalEvent;
+import org.oblivios.decoy.content.surface.Contact;
 import org.oblivios.decoy.content.surface.MailMessage;
 import org.oblivios.decoy.content.surface.MediaItem;
 import org.oblivios.decoy.content.surface.Note;
 import org.oblivios.decoy.content.surface.SmsThread;
 
 /**
- * {@code M-RAW}: a message body, a thread or calendar title, a note, a mail or a file name holds a media marker of the
- * pool ({@code [photo]}, {@code [video]}, {@code [link]}, {@code [sticker]}, {@code [voice ...]}) or a slot brace.
- * One violation per text.
+ * {@code M-RAW}: a text a store shows, a message body, a calendar title, place or description, an alarm label, a note,
+ * a mail, a file name, a contact's label, company, title, note or group, a page or bookmark title, a network or an
+ * accessory name, holds a media marker of the pool ({@code [photo]}, {@code [video]}, {@code [link]},
+ * {@code [sticker]}, {@code [voice ...]}) or a slot brace. The strings of the image (notification titles, ringtone,
+ * device name) are not judged: the platform words them. One violation per text.
  */
 public final class MRaw implements ExaminerRule {
     private static final Pattern RAW = Pattern.compile("\\[(?:photo|video|link|sticker|voice[^\\]]*)]|[{}]");
@@ -36,8 +39,24 @@ public final class MRaw implements ExaminerRule {
         for (SmsThread t : v.people().threads()) {
             t.messages().forEach(m -> texts.add(m.body()));
         }
-        v.calendar().events().stream().map(CalEvent::title).forEach(texts::add);
+        for (CalEvent e : v.calendar().events()) {
+            texts.add(e.title());
+            texts.add(e.place());
+            texts.add(e.description());
+        }
+        v.calendar().alarms().forEach(a -> texts.add(a.label()));
         v.calendar().notes().stream().map(Note::text).forEach(texts::add);
+        for (Contact c : v.people().contacts()) {
+            texts.add(c.label());
+            texts.add(c.company());
+            texts.add(c.title());
+            texts.add(c.note());
+            texts.add(c.group());
+        }
+        v.browser().history().forEach(h -> texts.add(h.title()));
+        v.browser().bookmarks().forEach(b -> texts.add(b.title()));
+        v.network().wifi().forEach(w -> texts.add(w.ssid()));
+        v.network().bluetooth().forEach(b -> texts.add(b.name()));
         for (MailMessage m : v.mail().messages()) {
             texts.add(m.subject());
             texts.add(m.body());

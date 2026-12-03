@@ -112,6 +112,13 @@ class QuestionEffectTest {
         for (Map.Entry<Question, Set<String>> row : DRIVES.entrySet()) {
             ContentPlan before = PlanHarness.plan(Profiles.full(), Seed.of(9, 9));
             ContentPlan after = PlanHarness.plan(Profiles.alternative(row.getKey()), Seed.of(9, 9));
+            if (row.getKey() == Question.PETS) {
+                // the calendar names a pet in the alarm of a working day, in a run and in a note; with children the alarm
+                // is for bringing them, which no pet is part of, so the pet is changed in a profile without children
+                before = PlanHarness.plan(Profiles.fullBuilder(Profiles.inputs()).children(java.util.List.of()).build(), Seed.of(9, 9));
+                after = PlanHarness.plan(Profiles.fullBuilder(Profiles.inputs()).children(java.util.List.of())
+                        .pets(java.util.List.of(new PetAnswer(PersonaProfile.Pet.CAT, "Pip"))).build(), Seed.of(9, 9));
+            }
             for (String view : row.getValue()) {
                 assertNotEquals(component(PhoneViews.of(before), view), component(PhoneViews.of(after), view),
                         row.getKey() + " does not drive " + view);

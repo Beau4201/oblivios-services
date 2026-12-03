@@ -39,7 +39,8 @@ public final class CCloseness implements OriginRule {
     @Override
     public void check(PhoneViews v, PlanStory story, List<Violation> out) {
         Map<String, Integer> calls = new HashMap<>();
-        v.people().calls().forEach(c -> calls.merge(c.number(), 1, Integer::sum));
+        // a hidden number is stored as nothing: all hidden calls together are no number
+        v.people().calls().stream().filter(c -> !c.number().isEmpty()).forEach(c -> calls.merge(c.number(), 1, Integer::sum));
         record Known(String label, String number, Person person) {}
         List<Known> known = new ArrayList<>();
         Set<String> seen = new HashSet<>(); // a person saved twice counts once

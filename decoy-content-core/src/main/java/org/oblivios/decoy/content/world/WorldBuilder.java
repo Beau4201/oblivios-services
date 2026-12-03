@@ -62,6 +62,7 @@ public final class WorldBuilder {
     /** A parent is at least this much older than a child, as in-law ages are read, [assumption]. */
     private static final int GENERATION = 20;
     private static final int NAME_TRIES = 200;
+    private static final int NUMBER_TRIES = 10_000;
     private static final int NEAREST = 5;
     /** Who is closer, [assumption]; a relation not listed keeps the order of the circle behind these. */
     private static final List<Relation> CLOSEST = List.of(Relation.PARTNER, Relation.CHILD, Relation.PARENT,
@@ -436,9 +437,7 @@ public final class WorldBuilder {
         PhoneNumber phone = null;
         if (age(d.birthDate) >= PHONE_AGE) {
             RandomGenerator r = stream(d, "phone");
-            do {
-                phone = numbers.mobile(r);
-            } while (!phones.add(phone.e164()));
+            phone = unused(numbers, r, phones);
         }
         String at = d.atHome ? HOME : d.relation() == Relation.PARENT && has(places, FAMILY) ? FAMILY : null;
         boolean colleague = d.relation() == Relation.COLLEAGUE || d.relation() == Relation.MANAGER
@@ -636,8 +635,11 @@ public final class WorldBuilder {
 
     private Habits habits() {
         Spreads s = data.spreads();
-        LabelHabit labels = chance(s, "habit.labels.FULL") ? LabelHabit.FULL
-                : chance(s, "habit.labels.CONTEXT") ? LabelHabit.CONTEXT : LabelHabit.GIVEN;
+        // one roll out of a hundred, so that each share is the share of all personas
+        int label = habit("habit.labels").nextInt(100);
+        double full = s.value("habit.labels.FULL.percent");
+        LabelHabit labels = label < full ? LabelHabit.FULL
+                : label < full + s.value("habit.labels.CONTEXT.percent") ? LabelHabit.CONTEXT : LabelHabit.GIVEN;
         int roll = habit("habit.fontScale").nextInt(100);
         double small = s.value("habit.fontScale.small.percent");
         double large = small + s.value("habit.fontScale.large.percent");
@@ -660,6 +662,20 @@ public final class WorldBuilder {
 
     private RandomGenerator habit(String key) {
         return draws.stream("world." + key);
+    }
+
+    /**
+     * A mobile number that no one of {@code taken} has, which it joins. A country can have fewer numbers than a circle has
+     * people, so the draw ends: {@link IllegalArgumentException}, the refusal of the country.
+     */
+    static PhoneNumber unused(PhoneNumbers numbers, RandomGenerator r, Set<String> taken) {
+        for (int i = 0; i < NUMBER_TRIES; i++) {
+            PhoneNumber phone = numbers.mobile(r);
+            if (taken.add(phone.e164())) {
+                return phone;
+            }
+        }
+        throw new IllegalArgumentException("country: too few mobile numbers for the people of the circle");
     }
 
     private boolean chance(Spreads s, String key) {

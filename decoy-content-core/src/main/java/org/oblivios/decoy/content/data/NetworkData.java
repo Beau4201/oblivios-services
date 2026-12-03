@@ -24,7 +24,7 @@ import org.oblivios.decoy.content.story.PlaceKind;
  * {@code ssid.operator.weight.<name>} (how many such networks were counted), {@code ssid.venue.<KIND>} (forms with a
  * weight, {@code form:weight}), {@code ssid.venue.saved.percent}, {@code ssid.renamed.forms} and
  * {@code ssid.renamed.percent} (the names a household gives its own router), {@code accessory.<KIND>} (products,
- * {@code name:prefix:class}). A country without the file has none of them.
+ * {@code name:prefix:class:released}). A country without the file has none of them.
  */
 public final class NetworkData {
     private static final String SOURCE = "# source: ";

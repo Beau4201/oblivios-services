@@ -33,6 +33,7 @@ import org.oblivios.decoy.content.bundle.Bundle;
 import org.oblivios.decoy.content.bundle.BundleKind;
 import org.oblivios.decoy.content.bundle.BundleKind.Slot;
 import org.oblivios.decoy.content.bundle.BundleLine;
+import org.oblivios.decoy.content.chronicle.Availability;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.chronicle.Event;
 import org.oblivios.decoy.content.chronicle.EventKind;
@@ -54,9 +55,10 @@ import org.oblivios.decoy.content.world.WorldPlace;
  * every birthday of a contact as one yearly rule, and the public holidays; the activities that go on show for the
  * coming weeks. Entries reach {@link #HORIZON_DAYS} days past now (a calendar with nothing ahead is a tell); nothing
  * else of the story lies after now (the validator rule R-FUTURE). The alarms follow the sleep of the chronicle, so a
- * shift worker's alarm follows the shift. A note is written before the event it serves, and only by a persona whose
- * habit keeps notes. A kind the bundle holds no usable line for gives no entry; a line with a slot that the event
- * cannot fill is not used for it. {@code [assumption]} where a share below has no source.
+ * shift worker's alarm follows the shift; where the shifts rotate, each shift has an alarm of its own and no weekday one.
+ * A note is written before the event it serves, awake, and only by a persona whose habit keeps notes. A kind the
+ * bundle holds no usable line for gives no entry; a line with a slot that the event cannot fill is not used for it.
+ * {@code [assumption]} where a share below has no source.
  */
 public final class CalendarSurface {
     /** How far ahead of now a calendar entry may lie; the checker allows exactly this. */
@@ -214,21 +216,34 @@ public final class CalendarSurface {
             }
         }
 
-        /** The public holidays of the country in its language from the start of the phone to the horizon. */
+        /**
+         * The public holidays of the country in its language from the start of the phone to the horizon. Days after one
+         * another under one name are one entry.
+         */
         void holidays(List<CalEvent> out) {
             LanguagePack names = LanguagePack.forService(country, lang.tag());
             LocalDate from = LocalDate.ofInstant(chronicle.phoneStart(), zone);
             LocalDate to = LocalDate.ofInstant(now, ZoneOffset.UTC).plusDays(HORIZON_DAYS);
             Origin self = Origin.world(world.self().id());
+            TreeMap<LocalDate, String> days = new TreeMap<>();
             for (int year = from.getYear(); year <= to.getYear(); year++) {
                 for (LocalDate h : country.publicHolidays(year)) {
                     String key = country.holidayKey(h).orElseThrow();
                     if (!h.isBefore(from) && !h.isAfter(to) && names.has(key)) {
-                        out.add(new CalEvent(names.text(key), midnight(h), midnight(h.plusDays(1)), true, "", "", List.of(), "",
-                                null, Set.of(), self));
+                        days.put(h, names.text(key));
                     }
                 }
             }
+            days.forEach((day, name) -> {
+                if (name.equals(days.get(day.minusDays(1)))) {
+                    return; // part of the entry that starts before
+                }
+                LocalDate end = day.plusDays(1);
+                while (name.equals(days.get(end))) {
+                    end = end.plusDays(1);
+                }
+                out.add(new CalEvent(name, midnight(day), midnight(end), true, "", "", List.of(), "", null, Set.of(), self));
+            });
         }
 
         /** The answer of the persona that an activity event of the chronicle is the occurrence of. */
@@ -367,11 +382,16 @@ public final class CalendarSurface {
                 }
             }
             List<Alarm> out = new ArrayList<>();
+            // the rotation of the routine is longer than a week where the shifts rotate
+            boolean rotating = chronicle.routine().weeks().size() > 1;
             for (Map.Entry<Integer, EnumSet<DayOfWeek>> group : routine.entrySet()) {
                 Map<EventKind, Integer> kinds = asked.getOrDefault(group.getKey(), Map.of());
                 EventKind main = kinds.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(EventKind.WORK);
                 BundleKind kind = main == EventKind.SCHOOL ? BundleKind.ALARM_SCHOOL
                         : main == EventKind.BRING_CHILD ? BundleKind.ALARM_CHILD : BundleKind.ALARM_WORK;
+                if (rotating && kind == BundleKind.ALARM_WORK) {
+                    continue; // no weekday has a start of its own: the alarms of the shifts stand in
+                }
                 out.add(alarm(group.getKey(), group.getValue(), true, kind, routineSleep.get(group.getKey()),
                         draws.stream("calendar.alarm." + group.getKey())));
             }
@@ -382,9 +402,37 @@ public final class CalendarSurface {
                             offSleep.get(group.getKey()), d));
                 }
             }
+            if (rotating) {
+                shiftAlarms(out, sleeps.values().stream().flatMap(List::stream).sorted(Comparator.comparing(Event::end)).toList(), lead);
+            }
             tripAlarms(out);
             out.sort(Comparator.comparing(Alarm::time).thenComparing(a -> a.days().toString()));
             return out;
+        }
+
+        /**
+         * One alarm without days for each time a shift starts, at the wake of the sleeps before that shift, and only one
+         * left on: the shift of the latest work before now stands for the next one after now, since the chronicle holds
+         * no work after now {@code [assumption]}.
+         */
+        private void shiftAlarms(List<Alarm> out, List<Event> homeSleeps, int lead) {
+            TreeMap<Instant, Event> work = new TreeMap<>();
+            chronicle.events().stream().filter(e -> e.kind() == EventKind.WORK && e.start().isBefore(now))
+                    .forEach(e -> work.put(e.start(), e));
+            Map<LocalTime, List<Event>> before = new TreeMap<>();
+            LocalTime current = null;
+            for (Event sleep : homeSleeps) {
+                Map.Entry<Instant, Event> next = work.ceilingEntry(sleep.end());
+                if (next != null && Duration.between(sleep.end(), next.getKey()).compareTo(OBLIGATION_WINDOW) <= 0) {
+                    current = next.getKey().atZone(zone).toLocalTime();
+                    before.computeIfAbsent(current, k -> new ArrayList<>()).add(sleep);
+                }
+            }
+            for (Map.Entry<LocalTime, List<Event>> shift : before.entrySet()) {
+                int wake = median(shift.getValue().stream().map(e -> e.end().atZone(zone).toLocalTime().toSecondOfDay() / 60).toList());
+                out.add(alarm(Math.max(0, wake - wake % 5 - lead), Set.of(), shift.getKey().equals(current), BundleKind.ALARM_WORK,
+                        shift.getValue().get(shift.getValue().size() - 1), draws.stream("calendar.alarm.shift." + shift.getKey())));
+            }
         }
 
         private Alarm alarm(int minute, Set<DayOfWeek> days, boolean enabled, BundleKind kind, Event sleep, RandomGenerator r) {
@@ -473,16 +521,21 @@ public final class CalendarSurface {
             if (!from.isBefore(e.start())) {
                 return Optional.empty();
             }
-            Instant created = Events.randomInstant(r, from, e.start(), zone, LocalTime.of(7, 0), LocalTime.of(22, 0))
+            // the window of hours is the common one; the sleeps of the chronicle hold for a persona who sleeps by day
+            Instant drawn = Events.randomInstant(r, from, e.start(), zone, LocalTime.of(7, 0), LocalTime.of(22, 0))
                     .plusMillis(r.nextInt(60_000));
-            if (!created.isBefore(e.start()) || created.isBefore(chronicle.phoneStart())) {
+            Instant created = chronicle.availability().awakeBefore(drawn, r);
+            if (!created.isBefore(e.start()) || !created.isBefore(now) || created.isBefore(chronicle.phoneStart())) {
                 return Optional.empty();
             }
             boolean task = kind != BundleKind.NOTE_GIFT;
-            Instant edited = created.plusSeconds(task ? r.nextLong(0, 3 * 3600) : 0);
+            Instant later = created.plusSeconds(task ? r.nextLong(0, 3 * 3600) : 0);
+            // edited before the event it serves and awake, else as it was written
+            Instant edited = later.isAfter(now) || later.isAfter(e.start()) || chronicle.availability().asleepWithin(later,
+                    Availability.SLEEP_EDGE) ? created : later;
             return write(kind, values, r, used).map(w -> {
                 used.add(w.text());
-                return new Note(w.text(), created, edited.isAfter(now) ? created : edited, task, w.presumes(), Origin.event(e.id()));
+                return new Note(w.text(), created, edited, task, w.presumes(), Origin.event(e.id()));
             });
         }
     }

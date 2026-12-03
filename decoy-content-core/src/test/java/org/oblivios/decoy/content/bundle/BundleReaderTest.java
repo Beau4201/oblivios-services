@@ -48,6 +48,16 @@ class BundleReaderTest {
     }
 
     @Test
+    void aBlankTextAndACharacterThatHidesAreRefused() {
+        for (String line : List.of("NOTE_TODO    ", "NOTE_TODO \\n\\n", "NOTE_TODO zz\u0000yy", "NOTE_TODO zz‮yy",
+                "NOTE_TODO zz\tyy")) {
+            BundleRead r = read(HEAD + line + "\n");
+            assertEquals(List.of(), r.bundles(), line);
+            assertEquals(1, r.errors().size(), line + r.errors());
+        }
+    }
+
+    @Test
     void badBundleIsSkippedAndTheRestRead() {
         String good = "#bundle id=good lang=nl gender=MALE age=20-40 requires=-\nNOTE_TODO x\n";
         for (String bad : List.of("#bundle id=A! lang=nl gender=MALE age=20-40 requires=-\nNOTE_TODO x\n",

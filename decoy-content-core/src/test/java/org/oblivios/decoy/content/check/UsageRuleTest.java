@@ -84,18 +84,20 @@ class UsageRuleTest {
         assertEquals(1, found.size(), "" + found);
         assertTrue(found.get(0).contains("a page visit"), found.get(0));
         // a stay that opens after the visit, or 30 seconds before it, is not the visit's
-        assertEquals(1, reported(List.of(), List.of(visit()), stay(SystemApps.BROWSER, AT.plusSeconds(2), 14)).size());
-        assertEquals(1, reported(List.of(), List.of(visit()), stay(SystemApps.BROWSER, AT.minusSeconds(30), 14)).size());
+        // the visit is reported, and so is the stay that has nothing behind it
+        assertEquals(2, reported(List.of(), List.of(visit()), stay(SystemApps.BROWSER, AT.plusSeconds(2), 14)).size());
+        assertEquals(2, reported(List.of(), List.of(visit()), stay(SystemApps.BROWSER, AT.minusSeconds(30), 14)).size());
     }
 
     /** Hostile reading 2026-12-03: camera and calendar both in front for 900 seconds. */
     @Test
     void twoAppsInFrontAtOnceAreReported() {
-        List<String> found = reported(List.of(), List.of(), stay(SystemApps.CAMERA, AT, 900), stay(SystemApps.CALENDAR, AT.plusSeconds(3), 900));
+        // two apps that need no action behind them in this rule (a camera needs a photo of its event)
+        List<String> found = reported(List.of(), List.of(), stay("org.example.chat", AT, 900), stay(SystemApps.CALENDAR, AT.plusSeconds(3), 900));
         assertEquals(1, found.size(), "" + found);
         assertTrue(found.get(0).contains("in front"), found.get(0));
         // one second of overlap is the cut in whole seconds
-        assertEquals(List.of(), reported(List.of(), List.of(), stay(SystemApps.CAMERA, AT, 11), stay(SystemApps.CALENDAR, AT.plusSeconds(10), 10)));
+        assertEquals(List.of(), reported(List.of(), List.of(), stay("org.example.chat", AT, 11), stay(SystemApps.CALENDAR, AT.plusSeconds(10), 10)));
     }
 
     @Test

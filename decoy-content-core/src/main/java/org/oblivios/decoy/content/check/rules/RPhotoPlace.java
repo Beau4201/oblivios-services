@@ -15,7 +15,8 @@ import org.oblivios.decoy.content.world.WorldPlace;
 
 /**
  * {@code R-PHOTO-PLACE}: a photo's GPS tag lies more than {@value #PLACE_RADIUS_METRES} m from every place of its day:
- * the places of a span away on the days of the span, the places at home otherwise. The generator jitters by about 22 m.
+ * the places of a span away on the days of the span, the places at home otherwise. No photo of a plan carries a position
+ * since ADR-379, so on a generated plan this rule inspects nothing: it holds a position that leaks into the gallery.
  */
 public final class RPhotoPlace implements OriginRule {
     static final double PLACE_RADIUS_METRES = 250;

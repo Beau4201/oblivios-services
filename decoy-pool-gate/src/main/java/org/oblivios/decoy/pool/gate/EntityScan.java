@@ -27,8 +27,8 @@ import org.oblivios.decoy.content.pool.PoolSchema;
  * there alone ("Lang geleden") is no finding either, unless the sentence names it again; a given name there still is.
  */
 public final class EntityScan {
-    // shortcut: a name written in lower case, or a family name alone at the start of a sentence, passes this scan; the
-    // judge reads for names outside slots. A word list per language would let the scan ignore case.
+    // shortcut: a name written in lower case, or a one-word family name in capitals or alone at the start of a sentence,
+    // passes this scan; the judge reads for names outside slots. A word list per language would let the scan ignore case.
     private static final Pattern SENTENCE_END = Pattern.compile("(?<=[.!?…])\\s+");
     private static final Pattern FILE_NAME = Pattern.compile("scan-names-([a-z]{2,3})\\.txt");
 
@@ -47,8 +47,13 @@ public final class EntityScan {
                     .filter(name -> !stop.contains(name.toLowerCase(Locale.ROOT)))
                     .forEach(name -> {
                         all.add(name);
-                        // "de Jong" starts a sentence as "De Jong"
+                        // "de Jong" starts a sentence as "De Jong"; a name is also written with every part capitalised or in capitals
                         all.add(capital(name));
+                        all.add(Stream.of(name.split(" ")).map(EntityScan::capital).collect(java.util.stream.Collectors.joining(" ")));
+                        // one family name in capitals may be a shouted word ("VRIJ" over a day off), as at the start of a sentence
+                        if (given.contains(name) || name.contains(" ")) {
+                            all.add(name.toUpperCase(Locale.ROOT));
+                        }
                     });
             familyForms.removeIf(name -> name.contains(" ") || givenForms.contains(name));
             return new Names(language, all, familyForms, Words.longest(all));

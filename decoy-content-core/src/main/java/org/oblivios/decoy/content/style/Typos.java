@@ -2,6 +2,7 @@
 package org.oblivios.decoy.content.style;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -25,15 +26,18 @@ import org.oblivios.decoy.content.surface.SmsMessage;
  * numbers, emoji and laughs stay as they are.
  */
 public final class Typos {
-    /** The share of the slips of one word that a message with the right word follows. */
+    /** The share of the slips of one word that a message with the right word follows, [assumption] as the next five. */
     private static final double CORRECTED = 0.08;
-    /** A message of fewer words gets this share of its writer's rate. */
+    /** A message of fewer words gets this share of its writer's rate, [assumption]. */
     private static final int SHORT_WORDS = 4;
-    /** From a slip to its correction. */
+    /** From a slip to its correction, [assumption]. */
     private static final int CORRECTION_SECONDS_FROM = 3;
     private static final int CORRECTION_SECONDS_TO = 15;
+    /** The weights of the kinds of a slip and of a lost space, [assumption]. */
     private static final int[] KIND_WEIGHT = {35, 25, 15, 15};
     private static final int SPACE_WEIGHT = 10;
+    /** Nobody sends two messages closer than this, as the placer holds its own, [assumption]. */
+    private static final int GAP_SECONDS = 2;
     private static final String LETTER_OR_DIGIT = "\\p{L}\\p{N}_'’";
     private static final Pattern WORD = Pattern.compile("(?<![" + LETTER_OR_DIGIT + "])\\p{L}{3,}(?![" + LETTER_OR_DIGIT + "])");
     private static final Pattern GAP = Pattern.compile("(?<=\\p{L}) (?=\\p{L})");
@@ -41,8 +45,17 @@ public final class Typos {
 
     private Typos() {}
 
-    /** The conversation with the slips of its writers; the messages that come back are in the order of the conversation. */
+    /** As {@link #apply(FilledConversation, StyleBook, LanguagePack, Set, Instant, RandomGenerator)}, with no end of time. */
     public static FilledConversation apply(FilledConversation c, StyleBook styles, LanguagePack lang, Set<String> keep, RandomGenerator r) {
+        return apply(c, styles, lang, keep, Instant.MAX, r);
+    }
+
+    /**
+     * The conversation with the slips of its writers; the messages that come back are in the order of the conversation. A
+     * correction comes before the message that follows and not after {@code now}, or not at all.
+     */
+    public static FilledConversation apply(FilledConversation c, StyleBook styles, LanguagePack lang, Set<String> keep, Instant now,
+            RandomGenerator r) {
         List<String[]> slips = lang.list("typo.slips").stream().map(s -> s.split("=", 2)).toList();
         Map<Character, String> keyboard = new HashMap<>();
         for (String entry : lang.list("typo.keyboard")) {
@@ -50,7 +63,8 @@ public final class Typos {
         }
         Pattern protectedSpan = protectedSpans(keep);
         List<SmsMessage> out = new ArrayList<>();
-        for (SmsMessage m : c.messages()) {
+        for (int i = 0; i < c.messages().size(); i++) {
+            SmsMessage m = c.messages().get(i);
             StyleVector writer = m.incoming() ? styles.contacts().get(c.group() == null ? c.contactIds().get(0) : m.from()) : styles.persona();
             double rate = writer == null ? 0 : writer.typoRate();
             double chance = rate / (m.body().trim().split("\\s+").length >= SHORT_WORDS ? 1 : 2);
@@ -63,7 +77,15 @@ public final class Typos {
             }
             out.add(with(m, body, 0));
             if (fix != null && r.nextDouble() < CORRECTED) {
-                out.add(with(m, "*" + fix, CORRECTION_SECONDS_FROM + r.nextInt(CORRECTION_SECONDS_TO - CORRECTION_SECONDS_FROM + 1)));
+                int later = CORRECTION_SECONDS_FROM + r.nextInt(CORRECTION_SECONDS_TO - CORRECTION_SECONDS_FROM + 1);
+                long room = i + 1 < c.messages().size()
+                        ? Duration.between(m.at(), c.messages().get(i + 1).at()).getSeconds() - GAP_SECONDS : later;
+                if (!now.equals(Instant.MAX)) {
+                    room = Math.min(room, Duration.between(m.at(), now).getSeconds());
+                }
+                if (Math.min(later, room) >= CORRECTION_SECONDS_FROM) {
+                    out.add(with(m, "*" + fix, (int) Math.min(later, room)));
+                }
             }
         }
         return c.with(out, c.rewritten());

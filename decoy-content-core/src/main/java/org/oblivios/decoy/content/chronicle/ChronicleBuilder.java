@@ -138,7 +138,9 @@ public final class ChronicleBuilder {
             Optional<Trips.Planned> away = onTrip(trips, day);
             if (away.isEmpty() || away.get().last().equals(day)) {
                 int[] sleep = drawn.routine().sleepAfter(days.get(day), days.get(day.plusDays(1)), drawn.own());
-                events.timed(EventKind.SLEEP, day, sleep[0], sleep[1], false, WorldBuilder.HOME, List.of(), self);
+                if (sleep != null) {
+                    events.timed(EventKind.SLEEP, day, sleep[0], sleep[1], false, WorldBuilder.HOME, List.of(), self);
+                }
             }
         }
         LifeEvents.birthdays(events, w, from, to);

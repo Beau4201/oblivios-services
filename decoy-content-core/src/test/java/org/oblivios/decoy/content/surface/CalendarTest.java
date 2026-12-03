@@ -270,7 +270,9 @@ class CalendarTest {
             Setup s = setup(n);
             alarmsPrecedeTheWake(s);
             if (s.persona().job() == JobKind.OFFICE || s.persona().job() == JobKind.SHIFT) {
-                assertTrue(s.plan().alarms().stream().anyMatch(a -> a.enabled() && !a.days().isEmpty()),
+                // a rotating shift has no weekday alarm: the one left on is of a shift, without days
+                boolean rotating = s.persona().work().rotating();
+                assertTrue(s.plan().alarms().stream().anyMatch(a -> a.enabled() && a.days().isEmpty() == rotating),
                         "no alarm of the routine for a worker, seed " + n);
             }
             alarms += s.plan().alarms().size();
@@ -288,7 +290,68 @@ class CalendarTest {
         assertTrue(afternoon, "no alarm in the afternoon for a night shift");
     }
 
+    /** T7: a rotating shift has no weekday alarm for work, but one alarm a shift, the one of the last shift left on. */
+    @Test
+    void aRotatingShiftHasOneAlarmAShift() {
+        Set<DayOfWeek> week = EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.FRIDAY);
+        PersonaProfile rota = profile(b -> b.job(JobKind.SHIFT).work(new WorkPattern(week, LocalTime.of(7, 0), LocalTime.of(15, 0), true)));
+        Bundle words = bundleOf("gg", k -> true);
+        for (long n = 0; n < 4; n++) {
+            Setup s = setup(n, rota, 18, words);
+            List<Alarm> work = s.plan().alarms().stream().filter(a -> a.label().startsWith("ggalarmwork")).toList();
+            assertTrue(work.size() >= 2, "alarms of the shifts: " + s.plan().alarms());
+            assertTrue(work.stream().allMatch(a -> a.days().isEmpty()), "a repeating work alarm: " + work);
+            assertEquals(1, work.stream().filter(Alarm::enabled).count(), work.toString());
+            Event last = s.chronicle().events().stream()
+                    .filter(e -> e.kind() == EventKind.WORK && e.start().isBefore(s.chronicle().now()))
+                    .max(java.util.Comparator.comparing(Event::start)).orElseThrow();
+            Alarm on = work.stream().filter(Alarm::enabled).findFirst().orElseThrow();
+            Event slept = event(s, on.origin());
+            assertEquals(EventKind.SLEEP, slept.kind());
+            Event after = s.chronicle().events().stream()
+                    .filter(e -> e.kind() == EventKind.WORK && !e.start().isBefore(slept.end()))
+                    .min(java.util.Comparator.comparing(Event::start)).orElseThrow();
+            assertEquals(last.start().atZone(s.chronicle().zone()).toLocalTime(), after.start().atZone(s.chronicle().zone()).toLocalTime(),
+                    on.toString());
+        }
+    }
+
+    /** T6: a holiday of two days is one entry. */
+    @Test
+    void aHolidayOfTwoDaysIsOneEntry() {
+        CalendarPlan plan = setup(1).plan();
+        List<CalEvent> days = plan.events().stream().filter(CalendarTest::holiday).sorted(java.util.Comparator.comparing(CalEvent::start))
+                .toList();
+        for (int i = 1; i < days.size(); i++) {
+            assertFalse(days.get(i - 1).title().equals(days.get(i).title()) && !days.get(i - 1).end().isBefore(days.get(i).start()),
+                    "two entries for one holiday: " + days.get(i - 1) + " " + days.get(i));
+        }
+        assertTrue(days.stream().anyMatch(c -> java.time.Duration.between(c.start(), c.end()).toDays() == 2), "no holiday of two days");
+    }
+
     // ---- notes ----------------------------------------------------------------------------------------------
+
+    /** B-25: a note is written and edited awake, and before the event it serves. */
+    @Test
+    void noNoteIsWrittenAsleepOrEditedAfterItsEvent() {
+        PersonaProfile night = profile(b -> b.job(JobKind.SHIFT).work(new WorkPattern(EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.FRIDAY),
+                LocalTime.of(22, 0), LocalTime.of(6, 0), false)));
+        int notes = 0;
+        for (long n = 0; n < 30; n++) {
+            Setup s = setup(n, n % 2 == 0 ? night : open(), 18, null);
+            for (Note note : s.plan().notes()) {
+                notes++;
+                Event e = event(s, note.origin());
+                assertFalse(note.edited().isAfter(e.start()), "edited after its event " + e.start() + ": " + note);
+                for (java.time.Instant at : List.of(note.created(), note.edited())) {
+                    assertFalse(s.chronicle().events().stream().anyMatch(x -> x.kind() == EventKind.SLEEP
+                            && at.isAfter(x.start().plus(org.oblivios.decoy.content.chronicle.Availability.SLEEP_EDGE))
+                            && at.isBefore(x.end().minus(org.oblivios.decoy.content.chronicle.Availability.SLEEP_EDGE))), "asleep: " + note);
+                }
+            }
+        }
+        assertTrue(notes > 20, "notes " + notes);
+    }
 
     @Test
     void notesServeTheirEvents() {

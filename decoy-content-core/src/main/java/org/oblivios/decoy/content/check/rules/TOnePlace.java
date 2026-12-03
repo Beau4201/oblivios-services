@@ -18,8 +18,11 @@ import org.oblivios.decoy.content.surface.MediaItem;
  * time between them. A flight explains a distance of {@value #SHORTEST_FLIGHT_METRES} m or more when the time holds it
  * at {@value #FLIGHT_KMH} km/h and {@value #AIRPORT_SECONDS} s more to get on and off; the examiner reads no mode of
  * travel, so it grants the flight to whoever could have taken it. These three figures are {@code [assumption]}. A
- * distance under {@value #NEAR_METRES} m is the error of a position. A calendar entry has no place in the view, so it is
- * not judged.
+ * distance under {@value #NEAR_METRES} m is the error of a position. A calendar entry names its place and holds no
+ * position, so it is not judged.
+ *
+ * <p>No photo of a plan carries a position since ADR-379, so on a generated plan this rule inspects nothing: it holds a
+ * position that leaks into the gallery.
  */
 public final class TOnePlace implements ExaminerRule {
     static final int FASTEST_KMH = 150;

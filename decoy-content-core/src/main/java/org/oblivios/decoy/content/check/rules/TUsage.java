@@ -40,13 +40,16 @@ import org.oblivios.decoy.content.surface.Visit;
  * <li>A call made has a stay of the dialer that opens up to {@link UsageSurface#OPENS_LEAD} before it, a call answered one
  * that opens up to {@link UsageSurface#ANSWER_LAG} after it, and no other stay of the dialer exists: the persona cannot have
  * opened the dialer before a call that arrived, or for one that was missed, rejected or blocked.</li>
- * <li>A page visit has a stay of the browser that opens up to {@link UsageSurface#OPENS_LEAD} before it.</li>
- * <li>A message sent and a photo taken that name an event have a stay in the app of that event; an event longer than
+ * <li>A page visit and a message sent have a stay of the browser or of the messaging app that opens up to
+ * {@link UsageSurface#OPENS_LEAD} before them.</li>
+ * <li>No other stay of the messaging app exists, and no other stay of the browser but one of an event that opens it (a
+ * search, a download). A stay of the camera is one of an event of which the gallery holds a photo.</li>
+ * <li>A photo taken that names an event has a stay in the camera of that event; an event longer than
  * {@link UsageSurface#MAX_EVENT} makes no stay.</li>
  * <li>A stay ends where the next begins, within {@link UsageSurface#OVERLAP}.</li>
  * </ul>
- * Only a message or a photo that names an event is judged by its event ({@code G-ORIGIN} holds the others). An alarm has
- * no moment of its own, so it is not judged.
+ * Only a photo that names an event is judged by its event ({@code G-ORIGIN} holds the others). An alarm has no moment of
+ * its own, so it is not judged.
  */
 public final class TUsage implements OriginRule {
     @Override
@@ -62,31 +65,51 @@ public final class TUsage implements OriginRule {
         Set<String> stays = new HashSet<>();
         NavigableSet<Instant> dialer = new TreeSet<>();
         NavigableSet<Instant> browser = new TreeSet<>();
+        NavigableSet<Instant> messaging = new TreeSet<>();
         for (UsageSession s : sessions) {
             stays.add(s.origin().id() + "/" + s.pkg());
             if (s.pkg().equals(SystemApps.DIALER)) {
                 dialer.add(s.start());
             } else if (s.pkg().equals(SystemApps.BROWSER)) {
                 browser.add(s.start());
+            } else if (s.pkg().equals(SystemApps.MESSAGING)) {
+                messaging.add(s.start());
             }
         }
         calls(v, c, availability, dialer, out);
+        NavigableSet<Instant> visited = new TreeSet<>();
         for (Visit visit : v.browser().history()) {
-            if (UsageSurface.leavesStayAt(visit.at(), c, availability)
-                    && browser.subSet(visit.at().minus(UsageSurface.OPENS_LEAD), true, visit.at(), true).isEmpty()) {
+            visited.add(visit.at());
+            if (UsageSurface.leavesStayAt(visit.at(), c, availability) && !opens(browser, visit.at())) {
                 out.add(new Violation(id(), "a page visit at " + visit.at() + " has no stay in " + SystemApps.BROWSER + " that opens before it"));
             }
         }
+        NavigableSet<Instant> sent = new TreeSet<>();
         for (SmsThread t : v.people().threads()) {
             for (SmsMessage m : t.messages()) {
-                if (!m.incoming()) {
-                    judge("message", m, Trace.MESSAGE, c, stays, out);
+                if (m.incoming()) {
+                    continue;
+                }
+                sent.add(m.at());
+                if (UsageSurface.leavesStayAt(m.at(), c, availability) && !opens(messaging, m.at())) {
+                    out.add(new Violation(id(), "a message sent at " + m.at() + " has no stay in " + SystemApps.MESSAGING + " that opens before it"));
                 }
             }
         }
+        Set<String> photographed = new HashSet<>();
         for (MediaItem i : v.media().items()) {
             if (i.kind() == MediaKind.CAMERA_CHOSEN) {
+                photographed.add(i.origin().id());
                 judge("photo", i, Trace.PHOTO, c, stays, out);
+            }
+        }
+        for (UsageSession s : sessions) {
+            if (s.pkg().equals(SystemApps.MESSAGING) && !serves(sent, s.start())) {
+                out.add(new Violation(id(), s.pkg() + " opens at " + s.start() + " with no message sent after it"));
+            } else if (s.pkg().equals(SystemApps.BROWSER) && !serves(visited, s.start()) && !openedByEvent(s, c)) {
+                out.add(new Violation(id(), s.pkg() + " opens at " + s.start() + " with no page, search or download behind it"));
+            } else if (s.pkg().equals(SystemApps.CAMERA) && !photographed.contains(s.origin().id())) {
+                out.add(new Violation(id(), s.pkg() + " opens at " + s.start() + " for an event with no photo in the gallery"));
             }
         }
         for (int i = 0; i + 1 < sessions.size(); i++) {
@@ -103,6 +126,22 @@ public final class TUsage implements OriginRule {
                 out.add(new Violation(id(), "a notification of " + n.pkg() + " at " + n.at() + " has no event that notifies"));
             }
         }
+    }
+
+    /** Whether a stay opens at an action at {@code at} or up to the lead before it. */
+    private static boolean opens(NavigableSet<Instant> stays, Instant at) {
+        return !stays.subSet(at.minus(UsageSurface.OPENS_LEAD), true, at, true).isEmpty();
+    }
+
+    /** Whether an action lies at the opening of a stay or up to the lead after it. */
+    private static boolean serves(NavigableSet<Instant> actions, Instant opens) {
+        return !actions.subSet(opens, true, opens.plus(UsageSurface.OPENS_LEAD), true).isEmpty();
+    }
+
+    /** A stay of an event that opens the app by a trace of its own, as a search or a download does. */
+    private static boolean openedByEvent(UsageSession s, Chronicle c) {
+        return s.origin().kind() == Origin.Kind.EVENT
+                && c.event(s.origin().id()).map(e -> UsageSurface.opened(e, List.of()).contains(s.pkg())).orElse(false);
     }
 
     /** The calls the persona made or answered and the stays of the dialer, each with its other. */

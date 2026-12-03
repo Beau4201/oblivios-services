@@ -118,6 +118,13 @@ record CallLog(List<Call> calls, List<Voicemail> voicemails, List<String> blocke
                     shown = Call.Presentation.RESTRICTED;
                 }
             }
+            if (seconds > 0) {
+                // a call that still runs at now is cut there; one that has not run a second yet is not logged
+                seconds = (int) Math.min(seconds, Duration.between(at, chronicle.now()).toSeconds());
+                if (seconds == 0) {
+                    continue;
+                }
+            }
             String number = shown == Call.Presentation.ALLOWED ? due.number() : "";
             Origin origin = Origin.event(e.id());
             calls.add(new Call(number, at, seconds, type, shown, origin));
@@ -131,7 +138,7 @@ record CallLog(List<Call> calls, List<Voicemail> voicemails, List<String> blocke
             if (r.nextDouble() < VOICEMAIL_LEFT) {
                 Instant left = at.plusMillis(r.nextLong(20_000, 55_000));
                 int length = (int) Math.max(3, Math.min(180, Math.round(Math.exp(Math.log(20) + 0.7 * r.nextGaussian()))));
-                if (left.isBefore(chronicle.now())) {
+                if (!left.plusSeconds(length).isAfter(chronicle.now())) {
                     voicemails.add(new Voicemail(number, left, length, origin));
                     busyUntil = left.plusSeconds(length);
                 }

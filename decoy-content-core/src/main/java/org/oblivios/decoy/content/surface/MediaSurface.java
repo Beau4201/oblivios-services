@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
 import org.oblivios.decoy.content.DeviceFacts;
 import org.oblivios.decoy.content.Draws;
@@ -70,6 +71,10 @@ public final class MediaSurface {
     private static final long CLOCK_LIMIT_SECONDS = 3 * 3600L;
     private static final int BURST_MIN_SECONDS = 8;
     private static final int BURST_MAX_SECONDS = 180;
+    /** How far from its moment an item with a taken name looks for a free one [assumption]. */
+    private static final int NAME_SEARCH_SECONDS = 600;
+    private static final int ADDED_AFTER_LEAST_MILLIS = 1_000;
+    private static final int ADDED_AFTER_SPREAD_MILLIS = 4_000;
     private static final int[] DAY_CANDIDATE_HOURS = {12, 14, 10, 16, 15, 11};
     private static final int[] DARK_CANDIDATE_HOURS = {21, 22, 20, 19, 23, 6};
 
@@ -111,10 +116,8 @@ public final class MediaSurface {
         private final List<String> warnings = new ArrayList<>();
         private final Set<String> names = new HashSet<>();
         private final Map<YearMonth, Instant[]> windows = new TreeMap<>();
-        private final Instant restoreStart;
         private final RandomGenerator addedStream;
-        private final Function<Instant, String> cameraName;
-        private final Function<Instant, String> screenshotName;
+        private final DateTimeFormatter shotFormat;
         private final String downloadFallback;
         private final Origin selfOrigin;
 
@@ -142,12 +145,8 @@ public final class MediaSurface {
                 trip.places().forEach(p -> placesById.put(p.id(), p));
             }
             this.addedStream = draws.stream("media.added");
-            this.cameraName = at -> cam.fileName(at, zone);
-            DateTimeFormatter shotFormat = DateTimeFormatter.ofPattern(lang.text("file.screenshot.pattern"), Locale.ROOT)
-                    .withZone(zone);
-            this.screenshotName = shotFormat::format;
+            this.shotFormat = DateTimeFormatter.ofPattern(lang.text("file.screenshot.pattern"), Locale.ROOT);
             this.downloadFallback = lang.text("file.download.fallback");
-            this.restoreStart = LocalDate.ofInstant(now, zone).atStartOfDay(zone).toInstant();
             this.selfOrigin = Origin.world(world.self().id());
         }
 
@@ -231,8 +230,18 @@ public final class MediaSurface {
                     dropped++;
                     continue;
                 }
-                Instant at = withMillis(p.at(), r, minInstant(p.event().end(), now));
-                Named named = timedWithin(at, p.event(), cameraName);
+                Event on = p.event();
+                Instant until = minInstant(on.end(), now);
+                WorldPlace there = placeOf(on);
+                Named named = unused(withMillis(p.at(), r, until), maxInstant(on.start(), phoneStart), until,
+                        t -> awake(t) && fits(photo.exposure(), there, t), t -> cam.fileName(t, on.zone()));
+                if (named == null) {
+                    if (pin != null) {
+                        throw Pins.eventCannotHoldPhoto(photo.path(), pin);
+                    }
+                    dropped++;
+                    continue;
+                }
                 if (seasonOf(LocalDate.ofInstant(named.at(), p.event().zone()), placeOf(p.event()).lat())
                         != seasonOf(LocalDate.ofInstant(photo.taken(), zone), home.lat())) {
                     outOfSeason++;
@@ -247,7 +256,7 @@ public final class MediaSurface {
                 Set<String> strip = new HashSet<>(photo.stripFields());
                 strip.addAll(ALWAYS_STRIP);
                 items.add(new MediaItem(MediaKind.CAMERA_CHOSEN, named.name(), named.at(), addedFor(named.at()),
-                        photo.path(), null, 0, 0, true, null, null, null, strip, albumFor(p.event()),
+                        photo.path(), null, 0, 0, true, cam.id(), null, null, strip, albumFor(p.event()),
                         photo.exposure(), Origin.event(p.event().id())));
                 placed++;
             }
@@ -456,7 +465,7 @@ public final class MediaSurface {
                     }
                     WorldPlace place = placeOf(e);
                     String subject = subjectFor(e, subjects, r);
-                    addSaved(at, place, subject, albumFor(e), Origin.event(e.id()), r);
+                    addSaved(at, e.zone(), place, subject, albumFor(e), Origin.event(e.id()), r);
                     placed++;
                 }
 
@@ -476,7 +485,7 @@ public final class MediaSurface {
                         }
                         if (!at.isBefore(w[0]) && at.isBefore(w[1]) && awake(at)) {
                             String subject = subjects.get(r.nextInt(subjects.size()));
-                            addSaved(at, home, subject, "", selfOrigin, r);
+                            addSaved(at, zone, home, subject, "", selfOrigin, r);
                             placed++;
                         }
                     }
@@ -496,7 +505,10 @@ public final class MediaSurface {
                 }
             }
             for (WorldPlace p : world.places()) {
-                pool.add(p.kind().name().toLowerCase(Locale.ROOT));
+                // nobody saves a picture of the doctor or the dentist [assumption]
+                if (p.kind() != PlaceKind.DOCTOR && p.kind() != PlaceKind.DENTIST) {
+                    pool.add(p.kind().name().toLowerCase(Locale.ROOT));
+                }
             }
             return List.copyOf(pool);
         }
@@ -508,8 +520,9 @@ public final class MediaSurface {
             return e.kind().name().toLowerCase(Locale.ROOT);
         }
 
-        private void addSaved(Instant at, WorldPlace place, String subject, String album, Origin origin, RandomGenerator r) {
-            YearFrame.Season season = seasonOf(LocalDate.ofInstant(at, zone), place.lat());
+        private void addSaved(Instant at, ZoneId in, WorldPlace place, String subject, String album, Origin origin,
+                RandomGenerator r) {
+            YearFrame.Season season = seasonOf(LocalDate.ofInstant(at, in), place.lat());
             double alt = SunPosition.altitude(place.lat(), place.lon(), at);
             Exposure.Light light = alt > Exposure.DAY_ALTITUDE_DEGREES ? Exposure.Light.DAYLIGHT
                     : alt < Exposure.NIGHT_ALTITUDE_DEGREES ? Exposure.Light.DARK : Exposure.Light.DIM;
@@ -547,14 +560,18 @@ public final class MediaSurface {
                     continue;
                 }
                 LocalDate day = LocalDate.ofInstant(trip.from(), zone).minusDays(1);
-                Instant at = day.atTime(19 + r.nextInt(4), r.nextInt(60), r.nextInt(60)).atZone(zone).toInstant();
+                Instant at = day.atTime(19 + r.nextInt(4), r.nextInt(60), r.nextInt(60)).atZone(zone).toInstant()
+                        .plusMillis(r.nextInt(1000));
                 YearMonth month = YearMonth.from(day);
                 if (!windows.containsKey(month) || cap.getOrDefault(month, 0) <= 0
-                        || at.isBefore(phoneStart) || !at.isBefore(now)) {
+                        || at.isBefore(phoneStart) || !at.isBefore(now) || !awake(at)) {
+                    continue;
+                }
+                Named named = screenshot(at, phoneStart, now, zone);
+                if (named == null) {
                     continue;
                 }
                 cap.merge(month, -1, Integer::sum);
-                Named named = timed(at, screenshotName);
                 items.add(shot(named, "boardingpass:" + trip.id(), Origin.event(trip.id())));
             }
             // 2) Order and booking confirmations that carry Trace.SCREENSHOT
@@ -562,16 +579,19 @@ public final class MediaSurface {
                 if (!e.traces().contains(Trace.SCREENSHOT)) {
                     continue;
                 }
-                Instant at = e.start().plusSeconds(5 + r.nextInt(86));
-                if (at.isBefore(phoneStart) || !at.isBefore(now)) {
+                Instant at = e.start().plusSeconds(5 + r.nextInt(86)).plusMillis(r.nextInt(1000));
+                if (at.isBefore(phoneStart) || !at.isBefore(now) || !awake(at)) {
                     continue;
                 }
                 YearMonth month = YearMonth.from(at.atZone(zone));
                 if (cap.getOrDefault(month, 0) <= 0) {
                     continue;
                 }
+                Named named = screenshot(at, maxInstant(e.start(), phoneStart), now, e.zone());
+                if (named == null) {
+                    continue;
+                }
                 cap.merge(month, -1, Integer::sum);
-                Named named = timed(at, screenshotName);
                 items.add(shot(named, "confirmation:" + e.id(), Origin.event(e.id())));
             }
             // 3) Remaining monthly screenshots in free awake time via Bursts
@@ -592,8 +612,8 @@ public final class MediaSurface {
                         if (left <= 0) {
                             break;
                         }
-                        if (!at.isBefore(w[0]) && at.isBefore(w[1]) && awake(at)) {
-                            Named named = timed(at, screenshotName);
+                        Named named = !at.isBefore(w[0]) && at.isBefore(w[1]) && awake(at) ? screenshot(at, w[0], w[1], zone) : null;
+                        if (named != null) {
                             items.add(shot(named, "appstate:" + String.format(java.util.Locale.ROOT, "%016x", r.nextLong()), selfOrigin));
                             left--;
                         }
@@ -618,7 +638,7 @@ public final class MediaSurface {
                     continue;
                 }
                 Instant at = e.start().plusSeconds(10 + r.nextInt(111)).plusMillis(r.nextInt(1000));
-                if (at.isBefore(phoneStart) || !at.isBefore(now)) {
+                if (at.isBefore(phoneStart) || !at.isBefore(now) || !awake(at)) {
                     continue;
                 }
                 String name = unique(downloadFallback, ".pdf");
@@ -737,35 +757,39 @@ public final class MediaSurface {
             return moved.isBefore(limit) ? moved : at;
         }
 
-        private Named timed(Instant at, Function<Instant, String> pattern) {
-            int step = at.plusSeconds(1).isAfter(now) ? -1 : 1;
-            String name;
-            while (!names.add(name = pattern.apply(at))) {
-                at = at.plusSeconds(step);
+        /**
+         * The name {@code pattern} gives at {@code at}, or at the nearest second to either side whose name is free, within
+         * {@code [lo, hi)} and where {@code may} allows; null where there is none, and the item is then left out.
+         */
+        private Named unused(Instant at, Instant lo, Instant hi, Predicate<Instant> may, Function<Instant, String> pattern) {
+            for (long seconds = 0; seconds <= NAME_SEARCH_SECONDS; seconds++) {
+                for (Instant t : seconds == 0 ? List.of(at) : List.of(at.plusSeconds(seconds), at.minusSeconds(seconds))) {
+                    if (!t.isBefore(lo) && t.isBefore(hi) && may.test(t)) {
+                        String name = pattern.apply(t);
+                        if (names.add(name)) {
+                            return new Named(t, name);
+                        }
+                    }
+                }
             }
-            return new Named(at, name);
+            return null;
         }
 
-        private Named timedWithin(Instant at, Event e, Function<Instant, String> pattern) {
-            Instant hi = minInstant(e.end(), now);
-            int step = at.plusSeconds(1).isAfter(hi) ? -1 : 1;
-            String name;
-            while (!names.add(name = pattern.apply(at))) {
-                at = at.plusSeconds(step);
-            }
-            return new Named(at, name);
+        private Named screenshot(Instant at, Instant lo, Instant hi, ZoneId in) {
+            return unused(at, lo, hi, this::awake, shotFormat.withZone(in)::format);
         }
 
-        /** Seeding time on the restore day, with milliseconds (never rounded to an exact minute, G-CLOCK). */
+        /**
+         * A file is added to the gallery a few seconds after it was taken or saved {@code [assumption]}, one older than the
+         * phone after the phone was set up; never after now, and never on an exact minute (G-CLOCK).
+         */
         private Instant addedFor(Instant taken) {
-            Instant lo = taken.isAfter(restoreStart) ? taken : restoreStart;
-            long spanMillis = Math.max(0L, Duration.between(lo, now).toMillis());
-            Instant drawn = spanMillis == 0 ? lo : lo.plusMillis(addedStream.nextLong(spanMillis + 1));
-            if (drawn.getNano() == 0 && drawn.getEpochSecond() % 60 == 0 && spanMillis >= 1000) {
-                Instant nudged = drawn.plusMillis(1 + addedStream.nextInt(999));
-                drawn = nudged.isAfter(now) ? drawn.minusMillis(1 + addedStream.nextInt(999)) : nudged;
+            Instant from = maxInstant(taken, phoneStart);
+            Instant added = from.plusMillis(ADDED_AFTER_LEAST_MILLIS + addedStream.nextInt(ADDED_AFTER_SPREAD_MILLIS));
+            if (added.isAfter(now)) {
+                added = from.plusMillis(addedStream.nextLong(Math.max(1, Duration.between(from, now).toMillis())));
             }
-            return drawn.isBefore(taken) ? taken : drawn;
+            return added.getNano() == 0 && added.getEpochSecond() % 60 == 0 && added.isBefore(now) ? added.plusMillis(1) : added;
         }
 
         /** {@code base.ext}, then {@code base (1).ext}, {@code base (2).ext} as Chromium names repeated downloads. */

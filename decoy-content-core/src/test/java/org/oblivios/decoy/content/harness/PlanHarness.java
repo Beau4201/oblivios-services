@@ -193,10 +193,11 @@ public final class PlanHarness {
             try {
                 p = build(profile, seed, c.pool(), c.bundles(), c.now());
             } catch (IllegalArgumentException e) {
+                String reason = refusal(e);
                 refused++;
                 if (count != null) {
                     count[1]++;
-                    add(examples, classKey(cls), e.getMessage());
+                    add(examples, classKey(cls), reason);
                 }
                 continue;
             }
@@ -222,6 +223,17 @@ public final class PlanHarness {
             add(examples, v.ruleId(), v.detail());
         }
         return new Report(byRule, classes, plans, refused, examples);
+    }
+
+    /**
+     * The reason of a refused persona class, which names the field it refuses. Any other {@link IllegalArgumentException}
+     * is an error of the generator and is thrown on.
+     */
+    static String refusal(IllegalArgumentException e) {
+        if (e.getMessage() == null || !e.getMessage().matches("[a-zA-Z.]+: .+")) {
+            throw e;
+        }
+        return e.getMessage();
     }
 
     /** The seed of plan {@code n}. */
@@ -256,6 +268,13 @@ public final class PlanHarness {
         List<String> timing = new ArrayList<>();
         Report r = run(c, populationViolations::add, timing::add);
         Path out = Path.of(a.get("out"));
+        // before the first write: a missing directory must not cost the whole run
+        for (String key : List.of("out", "timing", "details")) {
+            Path parent = a.containsKey(key) ? Path.of(a.get(key)).getParent() : null;
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+        }
         if (a.containsKey("timing")) {
             List<String> lines = new ArrayList<>(List.of("plan\tms\theapMiB"));
             lines.addAll(timing);
@@ -269,9 +288,6 @@ public final class PlanHarness {
         if (a.containsKey("details")) {
             // every violation of a population rule, one per line: the report keeps three examples a rule
             Files.write(Path.of(a.get("details")), populationViolations.stream().map(v -> v.ruleId() + "\t" + clean(v.detail())).toList());
-        }
-        if (out.getParent() != null) {
-            Files.createDirectories(out.getParent());
         }
         write(r, out);
         System.out.println("pool: " + read.conversations().size() + " conversations, " + read.errors().size() + " errors; plans: " + r.plans()

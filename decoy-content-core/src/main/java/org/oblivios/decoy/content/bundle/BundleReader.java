@@ -14,6 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.oblivios.decoy.content.persona.PersonaProfile.Fact;
 import org.oblivios.decoy.content.persona.PersonaProfile.Gender;
+import org.oblivios.decoy.content.pool.PoolSchema;
 
 /**
  * Reads a bundle file, format version 1 (UTF-8):
@@ -119,12 +120,17 @@ public final class BundleReader {
         if (bad) {
             return;
         }
+        String shown = m.group(3).replace("\\n", "\n");
         if (m.group(3).length() > MAX_CHARS) {
             fault(number, "a text of more than " + MAX_CHARS + " characters");
+        } else if (shown.isBlank()) {
+            fault(number, "a text of blanks only");
+        } else if (PoolSchema.hidden(shown)) {
+            fault(number, "a control character or a mark of text direction");
         } else if (lines.size() == MAX_LINES) {
             fault(number, "more than " + MAX_LINES + " lines");
         } else {
-            lines.add(new BundleLine(kind, m.group(3).replace("\\n", "\n"), presumes));
+            lines.add(new BundleLine(kind, shown, presumes));
         }
     }
 

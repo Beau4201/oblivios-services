@@ -82,6 +82,7 @@ public final class PoolDemand {
             try {
                 p = PlanHarness.build(profile, PlanHarness.seed(n), c.pool(), c.bundles(), c.now());
             } catch (IllegalArgumentException e) {
+                PlanHarness.refusal(e);
                 refused++;
                 continue;
             }

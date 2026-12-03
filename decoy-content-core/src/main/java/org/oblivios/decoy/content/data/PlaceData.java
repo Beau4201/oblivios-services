@@ -53,7 +53,7 @@ public final class PlaceData {
             names.forEach(n -> byName.computeIfAbsent(key(n), k -> new ArrayList<>()).add(city));
         });
         Map<String, List<double[]>> read = new HashMap<>();
-        Tables.read(dir + "points.tsv.gz", Tables.open(dir + "points.tsv.gz"), 4,
+        String pointVersion = Tables.read(dir + "points.tsv.gz", Tables.open(dir + "points.tsv.gz"), 4,
                 c -> read.computeIfAbsent(c[0], k -> new ArrayList<>()).add(
                         new double[] {Double.parseDouble(c[1]), Double.parseDouble(c[2]), Long.parseLong(c[3])}));
         read.forEach((municipality, list) -> {
@@ -76,7 +76,7 @@ public final class PlaceData {
             list.add(new Venue("venue." + c[0] + "." + kind + "." + list.size(), kind, c[2],
                     Double.parseDouble(c[3]), Double.parseDouble(c[4])));
         });
-        version = cityVersion + "; " + venueVersion;
+        version = cityVersion + "; " + pointVersion + "; " + venueVersion;
     }
 
     /** A city a trip abroad can go to, with the time zone it lies in. */

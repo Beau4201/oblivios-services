@@ -23,7 +23,8 @@ import org.junit.jupiter.api.Test;
 /** Language- and country-specific text lives in data files only (ADR-321); the code names no language. */
 class CodeHoldsNoLanguageTest {
     private static final Path SELF = Path.of("src/test/java/org/oblivios/decoy/content/CodeHoldsNoLanguageTest.java");
-    private static final Pattern LITERAL = Pattern.compile("\"(?:[^\"\\\\\\n]|\\\\.)*\"");
+    // a text block first: the literal in quotes would take its first two quotes for an empty one
+    private static final Pattern LITERAL = Pattern.compile("\"\"\"[\\s\\S]*?\"\"\"|\"(?:[^\"\\\\\\n]|\\\\.)*\"");
     private static final Pattern WORD = Pattern.compile("\\p{L}{4,}");
 
     private static List<Path> javaFiles(String root) throws IOException {
@@ -79,6 +80,14 @@ class CodeHoldsNoLanguageTest {
             }
         }
         assertTrue(hits.isEmpty(), "files that name a language: " + hits);
+    }
+
+    /** The scan reads a text block as it reads a literal in quotes. */
+    @Test
+    void aTextBlockIsALiteral() {
+        String block = "x = " + "\"\"\"\n    first line\n    zzword \"quoted\" here\n    \"\"\";";
+        Matcher m = LITERAL.matcher(block);
+        assertTrue(m.find() && words(m.group()).contains("zzword"), "the words of a text block are not read");
     }
 
     @Test

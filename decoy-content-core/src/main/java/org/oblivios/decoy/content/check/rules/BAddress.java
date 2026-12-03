@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.check.rules;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.check.ExaminerRule;
@@ -56,16 +59,32 @@ public final class BAddress implements ExaminerRule {
         }
     }
 
-    /** Whether an address and a title are those of a form: its host and path, its slot any words, its title the form's. */
+    /**
+     * Whether an address and a title are those of a form: its host and path, its title the form's, its slot any words,
+     * and the words of the title those that the address holds. An address escapes its words, so no {@code &} or {@code #}
+     * stands in them there; a title holds them as written.
+     */
     private static boolean matches(Site site, Form form, String url, String title) {
-        return Pattern.matches(pattern("https://" + site.host() + form.path()), url) && Pattern.matches(pattern(form.title()), title);
+        Matcher address = Pattern.compile(pattern("https://" + site.host() + form.path(), "[^&#]+")).matcher(url);
+        Matcher shown = Pattern.compile(pattern(form.title(), ".+")).matcher(title);
+        if (!address.matches() || !shown.matches()) {
+            return false;
+        }
+        if (address.groupCount() == 0 || shown.groupCount() == 0) {
+            return true;
+        }
+        try {
+            return URLDecoder.decode(address.group(1), StandardCharsets.UTF_8).equals(shown.group(1));
+        } catch (IllegalArgumentException e) { // a broken escape is no address of the form
+            return false;
+        }
     }
 
-    private static String pattern(String text) {
+    private static String pattern(String text, String slot) {
         String[] parts = text.split("\\{q}", -1);
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < parts.length; i++) {
-            out.append(i == 0 ? "" : "[^&#]+").append(Pattern.quote(parts[i]));
+            out.append(i == 0 ? "" : "(" + slot + ")").append(Pattern.quote(parts[i]));
         }
         return out.toString();
     }

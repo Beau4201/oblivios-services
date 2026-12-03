@@ -4,7 +4,6 @@ package org.oblivios.decoy.content.bundle;
 import java.time.Month;
 import java.time.format.TextStyle;
 import java.util.ArrayList;
-import java.util.Currency;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
@@ -70,6 +69,11 @@ public final class BundleGate {
                     && (line.text().length() > MAX_CONTACT_CHARS || line.text().contains("\n"))) {
                 out.add(at + "a word of a contact is one line of at most " + MAX_CONTACT_CHARS + " characters");
             }
+            BundleKind.Store store = line.kind().store();
+            if ((store == BundleKind.Store.CALENDAR || store == BundleKind.Store.ALARM || store == BundleKind.Store.SEARCH)
+                    && line.text().contains("\n")) {
+                out.add(at + "the title of an entry, an alarm and a search is one line");
+            }
             PoolSchema.contactData(plain).forEach(found -> out.add(at + found));
             names.apply(plain).forEach(found -> out.add(at + found));
             days.stream().map(p -> p.matcher(plain)).filter(Matcher::find).findFirst()
@@ -78,13 +82,11 @@ public final class BundleGate {
         return out;
     }
 
-    /** A figure beside a currency sign, or before the platform's name of a currency in the language. */
+    /** A figure beside a currency sign or an ISO 4217 code, or before a name of a currency from the language data. */
     private static Pattern sum(LanguagePack lang) {
-        Locale locale = Locale.forLanguageTag(lang.tag());
-        String names = Stream.of("EUR", "GBP", "USD")
-                .map(c -> Pattern.quote(Currency.getInstance(c).getDisplayName(locale)))
-                .collect(Collectors.joining("|"));
-        return Pattern.compile("\\p{Sc}\\s?\\d+|\\b\\d+\\s?(\\p{Sc}|(" + names + ")(?!\\p{L}))",
+        String codes = "EUR|GBP|USD";
+        String names = lang.list("gate.currencies").stream().map(Pattern::quote).collect(Collectors.joining("|"));
+        return Pattern.compile("(\\p{Sc}|(?<!\\p{L})(" + codes + "))\\s?\\d+|\\b\\d+\\s?(\\p{Sc}|(" + codes + "|" + names + ")(?!\\p{L}))",
                 Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     }
 

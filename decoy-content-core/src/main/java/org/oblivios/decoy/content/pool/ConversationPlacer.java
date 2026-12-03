@@ -48,7 +48,7 @@ import org.oblivios.decoy.content.world.WorldPlace;
  * the persona free for every event it plans, and shares no day with an earlier conversation of its thread; its clock
  * times stay as written.
  *
- * <p>State of the task: one-to-one conversations that presume no fact, with every slot but {@code CLUB} filled from the
+ * <p>Placed are conversations that presume only facts the persona has, with every slot but {@code CLUB} filled from the
  * world and the notes, events that name sides or roles, the rewrite (kept only when it holds every fact of the pool
  * text) and the judge, each place trying at most four candidates. Group conversations are placed after the threads, as
  * many as the pack's range, members from the relations the kind allows; the reserve for the roll-forward is the
@@ -62,16 +62,16 @@ public final class ConversationPlacer {
     /** The slots the placer fills; {@code CLUB} is not among them, since no club data exists. */
     private static final Set<String> FILLED = Set.of("NAME_A", "NAME_B", "NAME_C", "NAME_D", "NAME_E", "NAME_F", "NAME_G", "NAME_H",
             "NAME_OTHER", "PLACE_CAFE", "PLACE_SHOP", "SUPERMARKET", "CITY", "DAY", "TIME", "AMOUNT");
-    /** The conversations the roll-forward may keep for itself: one per contact of a close relation, at most this many. */
+    /** The conversations the roll-forward may keep for itself: one per contact of a close relation, at most this many [assumption]. */
     private static final int RESERVE = 8;
     /** Two messages of a thread are at least this far apart where the written minute allows it: nobody types and sends faster [assumption]. */
     static final long MIN_GAP_MILLIS = 2_000;
     private static final Set<PersonaProfile.FriendGroup> HOBBY = EnumSet.of(PersonaProfile.FriendGroup.MUSIC,
             PersonaProfile.FriendGroup.SPORT, PersonaProfile.FriendGroup.GAMING);
     private static final Set<Relation> FRIENDS = EnumSet.of(Relation.FRIEND, Relation.BEST_FRIEND, Relation.OLD_FRIEND);
-    /** The first candidate and at most three replacements per place, the rewrite and the judge being the cost. */
+    /** The first candidate and at most three replacements per place, the rewrite and the judge being the cost [assumption]. */
     private static final int TRIES = 4;
-    /** An event without an end note lasts this long. */
+    /** An event without an end note lasts this long [assumption]. */
     private static final long DEFAULT_EVENT_MINUTES = 60;
     /**
      * The kinds the persona's routine makes itself. A conversation that says the persona is at work, at school or on a
@@ -87,7 +87,7 @@ public final class ConversationPlacer {
 
     private ConversationPlacer() {}
 
-    /** How many conversations a contact of this relation is owed, before chance. */
+    /** How many conversations a contact of this relation is owed, before chance; the figures are [assumption]. */
     public static int weight(Relation r) {
         return switch (r) {
             case PARTNER -> 8;
@@ -119,6 +119,17 @@ public final class ConversationPlacer {
 
     /** A conversation filled and dated, with the events it brings, before the rewrite and the judge have taken it. */
     private record Pending(PoolConversation source, FilledConversation filled, List<Event> events) {}
+
+    /** The end of an event that starts at {@code from}; {@code until} is the end note, null where there is none. */
+    static Instant eventEnd(LocalTime until, Instant from, ZoneId zone) {
+        if (until == null) {
+            return from.plusSeconds(DEFAULT_EVENT_MINUTES * 60);
+        }
+        LocalDate day = LocalDate.ofInstant(from, zone);
+        // an end earlier on the clock than the start is on the next day, as a block of the routine
+        Instant to = (until.isBefore(LocalTime.ofInstant(from, zone)) ? day.plusDays(1) : day).atTime(until).atZone(zone).toInstant();
+        return to.isAfter(from) ? to : from.plusSeconds(DEFAULT_EVENT_MINUTES * 60);
+    }
 
     /** The first word of a given name. */
     static String given(WorldPerson p) {
@@ -183,6 +194,7 @@ public final class ConversationPlacer {
         final Set<LocalDate> workDays;
         final Set<LocalDate> schoolDays;
         final Set<LocalDate> holidays;
+        final Set<LocalDate> publicHolidays;
         final Leanings leanings;
         /** Built once: {@code Chronicle.availability()} sorts every event of the chronicle at each call. */
         final Availability availability;
@@ -206,6 +218,7 @@ public final class ConversationPlacer {
             this.workDays = days(EventKind.WORK);
             this.schoolDays = days(EventKind.SCHOOL, EventKind.BRING_CHILD, EventKind.FETCH_CHILD);
             this.holidays = days(EventKind.PUBLIC_HOLIDAY, EventKind.SCHOOL_HOLIDAY);
+            this.publicHolidays = days(EventKind.PUBLIC_HOLIDAY);
         }
 
         /** Every day of the chronicle on which an event of one of the kinds lies, or part of one. */
@@ -481,7 +494,7 @@ public final class ConversationPlacer {
                 return "gate";
             }
             for (PoolMessage m : c.messages()) {
-                if (noVoice && m.side() == 'A' && m.text().contains("[voice")) {
+                if (noVoice && m.side() == 'A' && m.text().toLowerCase(java.util.Locale.ROOT).contains("[voice")) {
                     return "voice";
                 }
                 Matcher x = SLOT.matcher(m.text());
@@ -546,9 +559,13 @@ public final class ConversationPlacer {
             return null;
         }
 
-        /** The chronicle id of the event of the note, null when the note places no event (it has no clock time). */
+        /**
+         * The chronicle id of the event of the note, null when the note places no event: it has no clock time, or it is a
+         * block of the routine, which is the event ({@link #ROUTINE_KINDS}).
+         */
         static String eventKey(PoolConversation c, String id) {
-            return c.annotations().stream().anyMatch(a -> a instanceof EventNote e && e.id().equals(id) && e.at() != null)
+            return c.annotations().stream().anyMatch(a -> a instanceof EventNote e && e.id().equals(id) && e.at() != null
+                    && !ROUTINE_KINDS.contains(e.kind()))
                     ? "conv:" + c.id() + ":" + id : null;
         }
 
@@ -642,7 +659,8 @@ public final class ConversationPlacer {
         List<PoolConversation> ordered(List<PoolConversation> candidates, RandomGenerator r) {
             Map<PoolConversation, Double> key = new HashMap<>();
             // the order is ascending: a liked topic draws 1 - (1 - u)^(1/3), the way the picker's descending u^(1/3) weighs it
-            candidates.forEach(c -> {
+            // each candidate takes its draw in the order of the ids: the order of the pool file changes nothing
+            candidates.stream().sorted(Comparator.comparing(PoolConversation::id)).forEach(c -> {
                 double u = r.nextDouble();
                 boolean liked = c.topics().stream().anyMatch(t -> leanings.interests().contains(t.toLowerCase(java.util.Locale.ROOT)));
                 key.put(c, liked ? 1 - Math.pow(1 - u, 1.0 / 3.0) : u);
@@ -672,7 +690,13 @@ public final class ConversationPlacer {
             }
             LocalDate start = starts.get(draws.stream("start." + c.id()).nextInt(starts.size()));
             List<Event> events = eventsOf(c, members, cast, start);
-            return new Pending(c, fill(c, members, cast, start, events), events);
+            FilledConversation filled = fill(c, members, cast, start, events);
+            // a minute that is full spills into the next: a burst that ran past now is not on the phone yet, and one that
+            // ran into a sleep was not typed by the persona
+            boolean past = filled.messages().get(filled.messages().size() - 1).at().isBefore(frame.now());
+            boolean awake = filled.messages().stream()
+                    .noneMatch(m -> !m.incoming() && availability.asleepWithin(m.at(), Availability.SLEEP_EDGE));
+            return past && awake ? new Pending(c, filled, events) : null;
         }
 
         /**
@@ -744,27 +768,46 @@ public final class ConversationPlacer {
             };
         }
 
+        /** Whether an event of a conversation placed before takes any part of the time. */
+        boolean taken(Instant from, Instant to) {
+            return events.stream().anyMatch(o -> from.isBefore(o.end()) && o.start().isBefore(to));
+        }
+
         /**
-         * The persona is free for each event of the conversation, which lies in the past of the chronicle, and writes no
-         * message in a sleep (the contact's messages may come at night: the persona's phone shows them, not the persona).
+         * A doctor, a dentist, an office and a tradesperson keep working days [assumption]; a note does not say which of
+         * them an appointment is with, so every appointment of a conversation does.
+         */
+        boolean workingDay(Instant at) {
+            LocalDate day = LocalDate.ofInstant(at, zone);
+            return !isKind(DayKind.WEEKEND, day) && !publicHolidays.contains(day);
+        }
+
+        /**
+         * The persona is free for each event of the conversation, of the routine and of the conversations placed before (the
+         * events of one conversation may overlap: several notes tell of one occasion), which lies in the past of the
+         * chronicle, and writes no message in a sleep (the contact's messages may come at night: the persona's phone shows
+         * them, not the persona).
          */
         boolean free(PoolConversation c, LocalDate start) {
             for (PoolMessage m : c.messages()) {
                 Instant at = start.plusDays(m.day()).atTime(LocalTime.of(m.minute() / 60, m.minute() % 60)).atZone(zone).toInstant();
-                if (m.side() == 'A' && availability.asleepWithin(at, Availability.SLEEP_EDGE)) {
+                // the message gets a second inside the written minute and a correction may follow up to 15 s later
+                if (m.side() == 'A' && (availability.asleepWithin(at, Availability.SLEEP_EDGE)
+                        || availability.asleepWithin(at.plusSeconds(75), Availability.SLEEP_EDGE))) {
                     return false;
                 }
             }
             for (Annotation a : c.annotations()) {
                 if (a instanceof EventNote e && e.at() != null) {
                     Instant from = eventStart(c, e, start);
-                    Instant to = eventEnd(e, from);
-                    if (to.isAfter(frame.now()) || from.isBefore(frame.phoneStart())) {
+                    Instant to = eventEnd(e.until(), from, zone);
+                    if (to.isAfter(frame.now()) || from.isBefore(frame.phoneStart())
+                            || e.kind() == EventKind.APPOINTMENT && !workingDay(from)) {
                         return false;
                     }
                     boolean fits = ROUTINE_KINDS.contains(e.kind())
                             ? e.leaves().isEmpty() && availability.at(from).filter(b -> b.kind() == e.kind()).isPresent()
-                            : availability.free(from, to);
+                            : availability.free(from, to) && !taken(from, to);
                     if (!fits) {
                         return false;
                     }
@@ -778,14 +821,6 @@ public final class ConversationPlacer {
             return day.atTime(e.at()).atZone(zone).toInstant();
         }
 
-        Instant eventEnd(EventNote e, Instant from) {
-            if (e.until() == null) {
-                return from.plusSeconds(DEFAULT_EVENT_MINUTES * 60);
-            }
-            Instant to = LocalDate.ofInstant(from, zone).atTime(e.until()).atZone(zone).toInstant();
-            return to.isAfter(from) ? to : from.plusSeconds(DEFAULT_EVENT_MINUTES * 60);
-        }
-
         List<Event> eventsOf(PoolConversation c, List<WorldPerson> members, Cast cast, LocalDate start) {
             List<Event> out = new ArrayList<>();
             for (Annotation a : c.annotations()) {
@@ -793,7 +828,7 @@ public final class ConversationPlacer {
                     Instant from = eventStart(c, e, start);
                     List<String> people = e.who().stream().filter(s -> !s.equals("A"))
                             .map(s -> s.length() == 1 ? members.get(s.charAt(0) - 'B').id() : cast.holders().get(role(s)).id()).toList();
-                    out.add(new Event("conv:" + c.id() + ":" + e.id(), e.kind(), from, eventEnd(e, from), zone, "", people,
+                    out.add(new Event("conv:" + c.id() + ":" + e.id(), e.kind(), from, eventEnd(e.until(), from, zone), zone, "", people,
                             Event.Layer.CONVERSATION, e.leaves(), Map.of(), Origin.world(members.get(0).id())));
                 }
             }

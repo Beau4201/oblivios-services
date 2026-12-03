@@ -11,34 +11,13 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.time.DayOfWeek;
-import java.time.Instant;
-import java.time.YearMonth;
-import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
-import org.oblivios.decoy.content.persona.PersonaProfile;
-import org.oblivios.decoy.content.Persona;
-import org.oblivios.decoy.content.PersonaInputs;
-import org.oblivios.decoy.content.Seed;
-import org.oblivios.decoy.content.country.CountryPack;
-import org.oblivios.decoy.content.country.Packs;
-import org.oblivios.decoy.content.story.MonthCount;
-import org.oblivios.decoy.content.story.VolumeCounts;
-import org.oblivios.decoy.content.story.VolumeModel;
-import org.oblivios.decoy.content.surface.People;
-import org.oblivios.decoy.content.surface.PeopleSurface;
-import org.oblivios.decoy.content.surface.SmsMessage;
-import org.oblivios.decoy.content.surface.SmsThread;
 
 class LanguagePackTest {
-    private static final Instant NOW = Instant.parse("2026-11-25T12:00:00Z");
     private static final Pattern SLOT = Pattern.compile("\\{([^}]*)}");
     private static final Set<String> SLOTS = Set.of("name", "place", "day", "time", "n", "code", "ref", "customer");
 
@@ -48,37 +27,6 @@ class LanguagePackTest {
             p.load(new InputStreamReader(in, StandardCharsets.UTF_8));
             return p;
         }
-    }
-
-    /** A template as a pattern: its text quoted, each slot any non-empty text. */
-    private static Pattern pattern(String template) {
-        StringBuilder sb = new StringBuilder();
-        Matcher m = SLOT.matcher(template);
-        int at = 0;
-        while (m.find()) {
-            sb.append(Pattern.quote(template.substring(at, m.start()))).append(".+?");
-            at = m.end();
-        }
-        sb.append(Pattern.quote(template.substring(at)));
-        return Pattern.compile(sb.toString());
-    }
-
-    private static boolean matchesAny(String text, List<String> templates) {
-        return templates.stream().anyMatch(t -> pattern(t).matcher(text).matches());
-    }
-
-    private static People people(String personaTag, long n) {
-        Persona p = org.oblivios.decoy.content.TestSetup.derive(Seed.of(n, 1),
-                PersonaProfile.open(new PersonaInputs("Sam", "Example", "Utrecht", "NL", ZoneId.of("Europe/Amsterdam"), Locale.forLanguageTag(personaTag))), 2026);
-        List<MonthCount> months = new ArrayList<>();
-        for (int i = 0; i < 12; i++) {
-            months.add(new MonthCount(YearMonth.of(2026, 10).minusMonths(11 - i), 60, 10, 8, 1_000_000L));
-        }
-        CountryPack nl = Packs.load("NL").orElseThrow();
-        org.oblivios.decoy.content.TestSetup.Told told = org.oblivios.decoy.content.TestSetup.tell(p,
-                VolumeModel.fromCounts(new VolumeCounts(months), org.oblivios.decoy.content.Draws.of(Seed.of(n, 2))), nl, NOW, org.oblivios.decoy.content.Draws.of(Seed.of(n, 3)),
-                org.oblivios.decoy.content.Draws.of(Seed.of(n, 4)));
-        return told.people();
     }
 
     @Test

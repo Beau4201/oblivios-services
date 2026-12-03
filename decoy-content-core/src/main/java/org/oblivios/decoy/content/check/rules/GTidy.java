@@ -4,10 +4,13 @@ package org.oblivios.decoy.content.check.rules;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import org.oblivios.decoy.content.country.SenderKind;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.oblivios.decoy.content.Persona;
@@ -40,7 +43,7 @@ public final class GTidy implements ExaminerRule {
     public void check(PhoneViews v, Persona persona, CountryPack pack, Instant now, List<Violation> out) {
         Spreads spreads = Spreads.load(pack.code());
         unusedContacts(v, spreads, out);
-        unexplainedMessages(v, spreads, out);
+        unexplainedMessages(v, pack, spreads, out);
     }
 
     private void unusedContacts(PhoneViews v, Spreads spreads, List<Violation> out) {
@@ -57,11 +60,16 @@ public final class GTidy implements ExaminerRule {
         judge(unused, callable.size(), "tidiness.unusedContacts", "contacts never used", spreads, out);
     }
 
-    private void unexplainedMessages(PhoneViews v, Spreads spreads, List<Violation> out) {
+    private void unexplainedMessages(PhoneViews v, CountryPack pack, Spreads spreads, List<Violation> out) {
+        Map<String, String> companies = new HashMap<>(); // a thread shows the sender id, the other stores name the company
+        for (SenderKind kind : SenderKind.values()) {
+            pack.senders(kind).stream().filter(s -> !s.id().isEmpty()).forEach(s -> companies.put(s.id(), s.name()));
+        }
         List<String> senders = new ArrayList<>();
         for (SmsThread t : v.people().threads()) {
             if (t.senderKind() != null) {
-                t.messages().stream().filter(SmsMessage::incoming).forEach(m -> senders.add(t.address()));
+                String company = companies.getOrDefault(t.address(), t.address());
+                t.messages().stream().filter(SmsMessage::incoming).forEach(m -> senders.add(company));
             }
         }
         v.mail().messages().forEach(m -> senders.add(m.from()));

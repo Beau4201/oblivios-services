@@ -47,4 +47,17 @@ public record DeviceCameraProfile(int width, int height, List<int[]> dqt, String
     public String id() {
         return "cam-" + Integer.toHexString(Objects.hash(width, height, Arrays.deepHashCode(dqt.toArray())));
     }
+
+    // a record compares arrays by identity: two profiles of the same shape are one profile
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof DeviceCameraProfile p && width == p.width && height == p.height && gps == p.gps
+                && fileNameRegex.equals(p.fileNameRegex) && fileNameTemplate.equals(p.fileNameTemplate)
+                && Arrays.deepEquals(dqt.toArray(), p.dqt.toArray());
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(width, height, gps, fileNameRegex, fileNameTemplate, Arrays.deepHashCode(dqt.toArray()));
+    }
 }

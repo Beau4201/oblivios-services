@@ -22,7 +22,8 @@ import org.oblivios.decoy.content.world.WorldPlace;
  * {@code T-AWAY}: inside a span away from home, a calendar entry that is not all-day and not of the span's event, a
  * photo within {@value #HOME_METRES} m of home, or a home network saved for the first time. An all-day entry (a
  * birthday, a public holiday, the trip's own entry) is no appointment: a phone's calendar shows a holiday while its
- * owner is away. An entry is of the span when its origin is the span's event.
+ * owner is away. An entry is of the span when its origin is the span's event. No photo of a plan carries a position
+ * since ADR-379, so on a generated plan the photo part inspects nothing: it holds a position that leaks into the gallery.
  */
 public final class TAway implements OriginRule {
     static final double HOME_METRES = 1000;

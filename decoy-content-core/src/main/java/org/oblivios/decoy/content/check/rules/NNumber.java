@@ -17,7 +17,7 @@ import org.oblivios.decoy.content.data.PhoneNumbers;
 import org.oblivios.decoy.content.surface.SmsThread;
 
 /**
- * {@code N-NUMBER}: a number of a contact, call, voicemail or thread that no person of the country can have (a wrong
+ * {@code N-NUMBER}: a number of a contact, call, voicemail, thread or blocked entry that no person of the country can have (a wrong
  * form, or a paid, toll-free, short or emergency number). A thread whose address is a sender's name holds no number.
  * shortcut: every number is judged against the persona's country; a contact abroad needs its own (plan Task 9).
  */
@@ -36,6 +36,7 @@ public final class NNumber implements ExaminerRule {
         // a hidden number is stored as nothing
         v.people().calls().stream().filter(c -> !c.number().isEmpty()).forEach(c -> numbers.add(c.number()));
         v.people().voicemails().forEach(m -> numbers.add(m.fromNumber()));
+        numbers.addAll(v.people().blocked());
         for (SmsThread t : v.people().threads()) {
             for (String address : t.address().split(";")) {
                 if (NUMBER.matcher(address).matches()) {

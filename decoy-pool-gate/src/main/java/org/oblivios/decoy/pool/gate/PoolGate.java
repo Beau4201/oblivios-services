@@ -38,6 +38,7 @@ import org.oblivios.decoy.content.pool.PoolReader;
  * twin with it.
  */
 public final class PoolGate {
+    /** The likeness from which two conversations are one, [assumption]. */
     private static final double DUPLICATE = 0.5;
     private static final String USAGE = "PoolGate <in-dir> <out-file> --taxonomy <file> --min <k>"
             + " --names <scan-names-<language>.txt>... [--deny <names-file>] [--reject <ids-file>] [--sample <n> <sample-file>]\n"
@@ -106,6 +107,9 @@ public final class PoolGate {
         }
         if (plain.size() != 2 || taxonomy == null || min == null) {
             throw new IllegalArgumentException("an input folder, an output file, --taxonomy and --min are needed");
+        }
+        if (min < 0 || sample < 0) {
+            throw new IllegalArgumentException("--min and --sample take a count of 0 or more");
         }
         return new Options(Path.of(plain.get(0)), Path.of(plain.get(1)), taxonomy, min, names, deny, reject, sample, sampleFile,
                 null);

@@ -64,6 +64,7 @@ public final class PoolReader {
     public static PoolRead read(Reader in) {
         List<PoolConversation> conversations = new ArrayList<>();
         List<String> errors = new ArrayList<>();
+        Set<String> ids = new java.util.HashSet<>();
         List<Line> block = null;
         int format = 1;
         boolean started = false; // a #format line is the first line that is not blank
@@ -87,7 +88,7 @@ public final class PoolReader {
                 }
                 started |= !text.isBlank();
                 if (text.startsWith("#conv")) {
-                    flush(block, format, conversations, errors);
+                    flush(block, format, conversations, ids, errors);
                     block = new ArrayList<>();
                     block.add(new Line(number, text, raw.over()));
                 } else if (text.isBlank()) {
@@ -101,7 +102,7 @@ public final class PoolReader {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        flush(block, format, conversations, errors);
+        flush(block, format, conversations, ids, errors);
         return new PoolRead(conversations, errors);
     }
 
@@ -149,14 +150,16 @@ public final class PoolReader {
         return any ? new Line(number, sb.toString(), over) : null;
     }
 
-    private static void flush(List<Line> block, int format, List<PoolConversation> out, List<String> errors) {
+    private static void flush(List<Line> block, int format, List<PoolConversation> out, Set<String> ids, List<String> errors) {
         if (block == null) {
             return;
         }
         try {
             PoolConversation c = parse(block, format);
             List<PoolSchema.Problem> problems = PoolSchema.problems(c);
-            if (problems.isEmpty()) {
+            if (problems.isEmpty() && !ids.add(c.id())) {
+                errors.add("line " + block.get(0).number() + ": " + c.id() + ": an id used twice");
+            } else if (problems.isEmpty()) {
                 out.add(c);
             } else {
                 PoolSchema.Problem p = problems.get(0);
@@ -172,6 +175,10 @@ public final class PoolReader {
         for (Line l : block) {
             if (l.over()) {
                 throw new Bad(l.number(), "a line of more than " + MAX_READ + " characters");
+            }
+            // a tab is left to the schema, which names its message
+            if (PoolSchema.hidden(l.text().replace('\t', ' '))) {
+                throw new Bad(l.number(), "a control character or a mark of text direction");
             }
         }
         Line head = block.get(0);

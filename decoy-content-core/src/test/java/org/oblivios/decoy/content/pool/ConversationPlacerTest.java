@@ -1046,6 +1046,164 @@ class ConversationPlacerTest {
         }
     }
 
+    /** The written minute is not the time of the message: it gets a second inside it, and a correction may follow. */
+    @Test
+    void theMinuteAtTheEdgeOfASleepIsNoTimeToWrite() {
+        Fixture f = fixture();
+        // a sleep from 22:30 every night, so the edge T-ASLEEP judges by is 23:00:00 sharp
+        List<org.oblivios.decoy.content.chronicle.Event> nights = new ArrayList<>();
+        org.oblivios.decoy.content.chronicle.Event any = f.frame().events().stream()
+                .filter(e -> e.kind() == org.oblivios.decoy.content.chronicle.EventKind.SLEEP).findFirst().orElseThrow();
+        for (int d = -1; d <= 40; d++) {
+            Instant from = f.today().minusDays(d).atTime(22, 30).atZone(f.zone()).toInstant();
+            nights.add(new org.oblivios.decoy.content.chronicle.Event("night" + d, any.kind(), from, from.plusSeconds(8 * 3600),
+                    f.zone(), any.placeId(), any.people(), any.layer(), any.traces(), any.details(), any.origin()));
+        }
+        nights.sort(java.util.Comparator.comparing(org.oblivios.decoy.content.chronicle.Event::start));
+        Instant now = f.today().atTime(12, 0).atZone(f.zone()).toInstant();
+        Chronicle chronicle = new Chronicle(nights, f.frame().routine(), List.of(), now.minus(java.time.Duration.ofDays(30)), now,
+                f.zone());
+        PoolConversation base = conversation(f, "edge", f.contacts().get(0), 2, List.of());
+        PoolConversation atTheEdge = withMessages(base, "at-the-edge", List.of(new PoolMessage(0, 23 * 60, 'A', "tok")));
+        PoolConversation before = withMessages(base, "before", List.of(new PoolMessage(0, 22 * 60 + 58, 'A', "tok")));
+        Placed placed = ConversationPlacer.place(f.world(), chronicle, f.styles(), f.lang(), f.pack(), List.of(atTheEdge, before),
+                f.draws());
+        assertTrue(placed.conversations().stream().noneMatch(c -> c.poolId().equals("at-the-edge")), "written inside the sleep");
+        assertTrue(placed.conversations().stream().anyMatch(c -> c.poolId().equals("before")), "two minutes before is awake");
+    }
+
+    /** Few candidate days, so that two draws of a start day meet: the Saturdays of one month. */
+    private static final DayNote MARCH_SATURDAYS = new DayNote(1, Set.of(), Set.of(DayOfWeek.SATURDAY), Set.of(java.time.Month.MARCH));
+
+    private static List<PoolConversation> manyFor(Fixture f, int contacts, int each, List<Annotation> notes) {
+        List<PoolConversation> pool = new ArrayList<>();
+        for (int c = 0; c < contacts; c++) {
+            for (int i = 0; i < each; i++) {
+                pool.add(conversation(f, "nl-c" + c + "-" + i, f.contacts().get(c), 2, notes));
+            }
+        }
+        return pool;
+    }
+
+    @Test
+    void noTwoConversationsTakeTheSameTimeOfThePersona() {
+        Fixture f = fixture();
+        EventNote meet = new EventNote(1, "e1", EventKind.MEETUP, List.of("B"), 'A', null, 1, LocalTime.of(12, 0), LocalTime.of(13, 0), Set.of());
+        List<Event> events = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyFor(f, 6, 12, List.of(MARCH_SATURDAYS, meet)), f.draws()).events();
+        assertTrue(events.size() > 3, "too few events to judge: " + events.size());
+        for (int i = 0; i < events.size(); i++) {
+            for (int j = i + 1; j < events.size(); j++) {
+                assertFalse(events.get(i).start().isBefore(events.get(j).end()) && events.get(j).start().isBefore(events.get(i).end()),
+                        events.get(i).id() + " and " + events.get(j).id() + " both take " + events.get(i).start());
+            }
+        }
+    }
+
+    @Test
+    void twoConversationsOfOneThreadShareNoDay() {
+        Fixture f = fixture();
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyFor(f, 1, 60, List.of(MARCH_SATURDAYS)), f.draws());
+        assertTrue(placed.conversations().size() > 2, "too few conversations to judge: " + placed.conversations().size());
+        List<LocalDate> days = new ArrayList<>();
+        for (FilledConversation c : placed.conversations()) {
+            c.messages().stream().map(m -> LocalDate.ofInstant(m.at(), f.zone())).distinct().forEach(days::add);
+        }
+        assertEquals(days.size(), new java.util.HashSet<>(days).size(), "two conversations of one thread on one day: " + days);
+    }
+
+    @Test
+    void aMediumOfARoutineBlockIsNeverPlaced() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        EventNote work = new EventNote(1, "k1", EventKind.WORK, List.of("A"), 'A', null, 0, LocalTime.of(12, 30), null, Set.of());
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyWith(f, other, 12, List.of("tok [photo]", "tok", "tok"), List.of(new MediaNote(1, MediaNote.Kind.PHOTO, 'A', "k1"), work)),
+                f.draws());
+        for (FilledConversation c : placed.conversations()) {
+            for (SmsMessage m : c.messages()) {
+                assertTrue(m.mediaKey() == null || placed.events().stream().anyMatch(e -> e.id().equals(m.mediaKey())),
+                        "no event " + m.mediaKey() + " holds the picture of " + c.poolId());
+            }
+        }
+    }
+
+    @Test
+    void aVoiceOfTheOwnIsRefusedWhateverItsCase() {
+        Fixture f = fixture();
+        List<Annotation> notes = List.of(new EventNote(1, "v1", EventKind.MESSAGE, List.of(), 'A', null, 0, LocalTime.of(12, 0), null, Set.of()),
+                new MediaNote(1, MediaNote.Kind.AUDIO, 'A', "v1"));
+        List<PoolConversation> pool = manyWith(f, f.contacts().get(0), 6, List.of("[Voice 0:12]", "tok", "tok"), notes);
+        assertTrue(placeWith(f, Leanings.NONE, f.styles(), pool, f.draws()).conversations().isEmpty(), "a persona with no voice sent one");
+    }
+
+    @Test
+    void anEndBeforeTheStartIsOnTheNextDay() {
+        ZoneId zone = ZoneId.of("Europe/Amsterdam");
+        Instant from = LocalDate.of(2026, 3, 6).atTime(22, 0).atZone(zone).toInstant();
+        assertEquals(LocalDate.of(2026, 3, 7).atTime(2, 0).atZone(zone).toInstant(), ConversationPlacer.eventEnd(LocalTime.of(2, 0), from, zone));
+        assertEquals(LocalDate.of(2026, 3, 6).atTime(23, 30).atZone(zone).toInstant(),
+                ConversationPlacer.eventEnd(LocalTime.of(23, 30), from, zone));
+        assertEquals(from.plusSeconds(3600), ConversationPlacer.eventEnd(null, from, zone));
+    }
+
+    @Test
+    void anAppointmentIsOnAWorkingDay() {
+        Fixture f = fixture();
+        EventNote visit = new EventNote(1, "a1", EventKind.APPOINTMENT, List.of("B"), 'A', null, 0, LocalTime.of(20, 0), LocalTime.of(20, 30),
+                Set.of(Trace.PHOTO));
+        List<Event> events = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                manyFor(f, 6, 40, List.of(visit)), f.draws()).events();
+        assertTrue(events.size() > 5, "too few appointments to judge: " + events.size());
+        Set<LocalDate> holidays = f.frame().events().stream().filter(e -> e.kind() == EventKind.PUBLIC_HOLIDAY)
+                .map(e -> LocalDate.ofInstant(e.start(), f.zone())).collect(java.util.stream.Collectors.toSet());
+        for (Event e : events) {
+            LocalDate day = LocalDate.ofInstant(e.start(), f.zone());
+            assertTrue(day.getDayOfWeek() != DayOfWeek.SATURDAY && day.getDayOfWeek() != DayOfWeek.SUNDAY && !holidays.contains(day),
+                    "an appointment on " + day + ", a " + day.getDayOfWeek());
+        }
+    }
+
+    /** A minute that is full spills into the next: a burst before midnight would run past a phone read just after it. */
+    @Test
+    void aBurstNeverRunsPastNow() {
+        Fixture f = fixture();
+        Instant now = f.today().atTime(0, 0, 10).atZone(f.zone()).toInstant();
+        Chronicle shortPhone = new Chronicle(f.frame().events(), f.frame().routine(), f.frame().trips(),
+                now.minus(java.time.Duration.ofDays(2)), now, f.zone());
+        WorldPerson other = f.contacts().get(0);
+        PoolConversation base = conversation(f, "burst", other, 2, List.of());
+        List<PoolMessage> burst = new ArrayList<>();
+        for (int i = 0; i < 60; i++) {
+            burst.add(new PoolMessage(0, 23 * 60 + 59, 'B', "tok"));
+        }
+        Placed placed = ConversationPlacer.place(f.world(), shortPhone, f.styles(), f.lang(), f.pack(),
+                List.of(withMessages(base, "late", burst)), f.draws());
+        for (FilledConversation c : placed.conversations()) {
+            for (SmsMessage m : c.messages()) {
+                assertTrue(m.at().isBefore(now), "a message at " + m.at() + " of a phone read at " + now);
+            }
+        }
+        // the same burst a day earlier in the day is placed, so the conversation itself is not what is refused
+        Instant noon = f.today().atTime(12, 0).atZone(f.zone()).toInstant();
+        Chronicle later = new Chronicle(f.frame().events(), f.frame().routine(), f.frame().trips(),
+                noon.minus(java.time.Duration.ofDays(2)), noon, f.zone());
+        assertFalse(ConversationPlacer.place(f.world(), later, f.styles(), f.lang(), f.pack(),
+                List.of(withMessages(base, "late", burst)), f.draws()).conversations().isEmpty());
+    }
+
+    @Test
+    void theOrderOfThePoolChangesNothing() {
+        Fixture a = fixture();
+        Fixture b = fixture();
+        List<PoolConversation> pool = manyFor(a, 3, 12, List.of());
+        List<PoolConversation> turned = new ArrayList<>(manyFor(b, 3, 12, List.of()));
+        java.util.Collections.reverse(turned);
+        assertEquals(ConversationPlacer.place(a.world(), a.frame(), a.styles(), a.lang(), a.pack(), pool, a.draws()).conversations(),
+                ConversationPlacer.place(b.world(), b.frame(), b.styles(), b.lang(), b.pack(), turned, b.draws()).conversations());
+    }
+
     @Test
     void sameSeedSamePlacement() {
         Fixture a = fixture();

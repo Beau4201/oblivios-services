@@ -13,12 +13,14 @@ import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.surface.Call;
 import org.oblivios.decoy.content.surface.Contact;
 import org.oblivios.decoy.content.surface.ContactNumber;
+import org.oblivios.decoy.content.surface.SmsMessage;
+import org.oblivios.decoy.content.surface.SmsThread;
 import org.oblivios.decoy.content.surface.Voicemail;
 
 /**
- * {@code N-CREATED}: a saved number is no bare number in the call log, so no call or voicemail of a contact's number is
- * older than the contact (hostile reading, 2026-12-02: a mother who calls from the first days of the phone and is
- * saved sixteen months later).
+ * {@code N-CREATED}: a saved number is no bare number in the call log or the messages, so no call, voicemail or message
+ * of a contact's number is older than the contact (hostile reading, 2026-12-02: a mother who calls from the first days
+ * of the phone and is saved sixteen months later). A group thread counts for the numbers of its address.
  */
 public final class NCreated implements ExaminerRule {
     @Override
@@ -35,11 +37,18 @@ public final class NCreated implements ExaminerRule {
         for (Voicemail m : v.people().voicemails()) {
             first.merge(m.fromNumber(), m.at(), (a, b) -> a.isBefore(b) ? a : b);
         }
+        for (SmsThread t : v.people().threads()) {
+            for (SmsMessage m : t.messages()) {
+                for (String number : t.address().split(";")) {
+                    first.merge(number, m.at(), (a, b) -> a.isBefore(b) ? a : b);
+                }
+            }
+        }
         for (Contact c : v.people().contacts()) {
             for (ContactNumber n : c.numbers()) {
                 Instant seen = first.get(n.e164());
                 if (seen != null && c.created().isAfter(seen)) {
-                    out.add(new Violation(id(), "contact " + c.label() + " was made " + c.created() + ", after its number's first call or voicemail at " + seen));
+                    out.add(new Violation(id(), "contact " + c.label() + " was made " + c.created() + ", after its number's first call, voicemail or message at " + seen));
                 }
             }
         }

@@ -25,8 +25,13 @@ public final class PoolSchema {
 
     private static final Pattern SITUATION = Pattern.compile("[a-z0-9-]+");
     private static final Pattern SLOT = Pattern.compile("\\{([^{}]*)}");
-    private static final Pattern DIGITS = Pattern.compile("\\d{6,}");
-    private static final Pattern LINK = Pattern.compile("(?i)http|www\\.");
+    // six digits, also with up to two of a space, full stop, dash, bracket or slash between them
+    private static final Pattern DIGITS = Pattern.compile("\\d(?:[ \\u00a0.\\-()/]{0,2}\\d){5,}");
+    // an account number as it is printed: two capitals, two digits and at least two groups of four
+    private static final Pattern IBAN = Pattern.compile("\\b[A-Z]{2}\\d{2}(?: ?[A-Z0-9]{4}){2,}");
+    // a bare domain needs no scheme: a name, a full stop and a common top level domain [assumption]
+    private static final Pattern LINK = Pattern.compile(
+            "(?i)http|www\\.|[\\p{L}\\p{N}]\\.(?:com|net|org|nl|be|de|eu|info|io|co|uk|fr|me|app)(?![\\p{L}\\p{N}])");
     private static final Pattern ADDRESS = Pattern.compile("@\\p{L}");
     private static final Set<String> SLOTS = new HashSet<>();
 
@@ -195,11 +200,23 @@ public final class PoolSchema {
         contactData(t).forEach(found -> out.add(new Problem(i, found)));
     }
 
-    /** What in a text could reach a real person: a run of 6 or more digits, a link or an address. */
+    /**
+     * Whether a text holds a character that is not seen or that turns the direction of the text around it: a control
+     * character other than a line break, or a mark of bidirectional text. A tab is one.
+     */
+    public static boolean hidden(String text) {
+        return text.codePoints().anyMatch(c -> Character.isISOControl(c) && c != '\n' || c == 0x061C || c == 0x200E || c == 0x200F
+                || c >= 0x202A && c <= 0x202E || c >= 0x2066 && c <= 0x2069);
+    }
+
+    /** What in a text could reach a real person: 6 or more digits, an account number, a link or an address. */
     public static List<String> contactData(String text) {
         List<String> out = new ArrayList<>();
         if (DIGITS.matcher(text).find()) {
             out.add("a run of 6 or more digits");
+        }
+        if (IBAN.matcher(text).find()) {
+            out.add("an account number");
         }
         if (LINK.matcher(text).find()) {
             out.add("a link");

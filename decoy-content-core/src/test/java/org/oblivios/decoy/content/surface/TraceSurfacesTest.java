@@ -88,8 +88,10 @@ class TraceSurfacesTest {
                     continue;
                 }
                 for (Trace t : e.traces()) {
-                    // a call and a page have their stay from the call log and the history, not from the event
-                    String pkg = t == Trace.CALL || t == Trace.VISIT ? null : SystemApps.opens(t).orElse(null);
+                    // a call, a page and a message have their stay from the call log, the history and the messages, not from the
+                    // event, and the camera opens only for an event of which the gallery holds a photo
+                    String pkg = t == Trace.CALL || t == Trace.VISIT || t == Trace.MESSAGE || t == Trace.MMS || t == Trace.PHOTO
+                            || t == Trace.VIDEO ? null : SystemApps.opens(t).orElse(null);
                     if (pkg != null) {
                         actions++;
                         assertTrue(stays.contains(e.id() + "/" + pkg), e.kind() + " " + t + " of " + e.id() + " has no stay in " + pkg);
@@ -120,8 +122,8 @@ class TraceSurfacesTest {
     @Test
     void noStayInASleep() {
         Event night = RuleFixtures.event("night", EventKind.SLEEP, RuleFixtures.ago(3, 0), RuleFixtures.ago(3, -8));
-        Event rung = RuleFixtures.caused("rung", EventKind.DELIVERY, RuleFixtures.ago(3, -4), "Carrier", Origin.world("self"), Trace.MESSAGE);
-        Event awake = RuleFixtures.caused("awake", EventKind.DELIVERY, RuleFixtures.ago(2, -4), "Carrier", Origin.world("self"), Trace.MESSAGE);
+        Event rung = RuleFixtures.caused("rung", EventKind.DELIVERY, RuleFixtures.ago(3, -4), "Carrier", Origin.world("self"), Trace.CALENDAR);
+        Event awake = RuleFixtures.caused("awake", EventKind.DELIVERY, RuleFixtures.ago(2, -4), "Carrier", Origin.world("self"), Trace.CALENDAR);
         Chronicle story = RuleFixtures.chronicle(night, rung, awake);
         List<UsageSession> sessions = UsageSurface.generate(story, List.of(), List.of(), List.of()).sessions();
         assertEquals(List.of("awake"), sessions.stream().map(s -> s.origin().id()).toList());

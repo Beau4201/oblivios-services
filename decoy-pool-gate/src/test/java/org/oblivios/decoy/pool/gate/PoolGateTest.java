@@ -201,6 +201,35 @@ class PoolGateTest {
         assertEquals(1, r.count("language"), r.out());
     }
 
+    /** One stop word of the language in ten words, and none of another language: below the least share. */
+    @Test
+    void aLanguageWithTooFewStopWordsIsDropped() throws IOException {
+        List<String> thin = new ArrayList<>();
+        for (int i = 0; i < 15; i++) {
+            char c = (char) ('a' + i);
+            thin.add("het qa" + c + " qb" + c + " qc" + c + " qd" + c + " qe" + c + " qf" + c + " qg" + c + " qi" + c + " qj" + c);
+        }
+        Result r = gate(good("ok", 1) + block("thin", "weekend-plans", "nl", thin));
+        assertEquals(List.of("ok"), r.ids(), r.out());
+        assertEquals(1, r.count("language"), r.out());
+    }
+
+    @Test
+    void shortConversationsOfTheSameWordsAreDuplicates() {
+        List<PoolConversation> three = new ArrayList<>();
+        for (String text : List.of("zz yy", "Zz, yy!", "yy zz")) {
+            three.add(new PoolConversation("c" + three.size(), "s", "nl", null, List.of(), List.of(), java.util.Set.of(), "",
+                    List.of(new PoolMessage(0, 0, 'A', text))));
+        }
+        assertEquals(List.of("c0", "c2"), NearDuplicates.dedupe(three, 0.5).stream().map(PoolConversation::id).toList());
+    }
+
+    @Test
+    void aNegativeCountIsRefusedAsAUsageError() throws IOException {
+        assertEquals(2, gate(good("ok", 1), "--sample", "-1", dir.resolve("sample.txt").toString()).status());
+        assertEquals(2, gate(good("ok", 1), List.of("weekend-plans"), -1).status());
+    }
+
     @Test
     void nearDuplicateIsDropped() throws IOException {
         List<String> t = texts("nl", 5);

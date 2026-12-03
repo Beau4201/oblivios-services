@@ -46,8 +46,9 @@ class CalendarAndTravelTest {
                     continue;
                 }
                 boolean found = s.plan().events().stream().anyMatch(e -> !e.yearly() && e.allDay()
-                        && e.start().equals(h.atStartOfDay(ZoneOffset.UTC).toInstant())
-                        && e.end().equals(h.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant())
+                        // the entry covers the day: days after one another under one name are one entry
+                        && !e.start().isAfter(h.atStartOfDay(ZoneOffset.UTC).toInstant())
+                        && !e.end().isBefore(h.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant())
                         && e.title().equals(LanguagePack.of("nl").text(CalendarTest.nl().holidayKey(h).orElseThrow())));
                 assertTrue(found, "no event for the holiday " + h);
             }

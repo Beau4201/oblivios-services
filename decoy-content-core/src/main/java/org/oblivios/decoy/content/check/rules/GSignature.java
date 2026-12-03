@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.check.rules;
 
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -55,7 +55,7 @@ public final class GSignature implements PopulationRule {
             CountryPack pack = Checks.packOf(p);
             LanguagePack names = LanguagePack.forService(pack, p.languages().get(0));
             Set<String> out = new HashSet<>();
-            v.calendar().events().stream().filter(e -> !holiday(pack, names, e, p.inputs().zone())).forEach(e -> out.add(e.title()));
+            v.calendar().events().stream().filter(e -> !holiday(pack, names, e)).forEach(e -> out.add(e.title()));
             return out;
         });
         kinds.put("alarms", (v, p) -> new HashSet<>(v.calendar().alarms().stream().map(Alarm::label).filter(l -> !l.isBlank()).toList()));
@@ -110,8 +110,9 @@ public final class GSignature implements PopulationRule {
         into.add(m.body());
     }
 
-    private static boolean holiday(CountryPack pack, LanguagePack names, CalEvent e, ZoneId zone) {
-        return e.allDay() && pack.holidayKey(e.start().atZone(zone).toLocalDate()).filter(names::has).map(names::text)
+    /** An all-day entry is stored at midnight UTC of its day, so its day is read there, whatever the zone of the persona. */
+    private static boolean holiday(CountryPack pack, LanguagePack names, CalEvent e) {
+        return e.allDay() && pack.holidayKey(e.start().atOffset(ZoneOffset.UTC).toLocalDate()).filter(names::has).map(names::text)
                 .filter(e.title()::equals).isPresent();
     }
 

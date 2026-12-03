@@ -103,6 +103,35 @@ class BundleGateTest {
         assertEquals(List.of(), findings(BundleKind.NOTE_TODO, "zz 10 km\n500 gram\nzzeuro 3 yy"));
     }
 
+    /** The names of the currencies are those of the language data, and the codes of ISO 4217. */
+    @Test
+    void aSumInAnyFormOfItsCurrencyFails() {
+        for (String text : List.of("zz 20 EUR", "zz EUR 20", "zz GBP5 yy", "zz 20 usd", "zz 20 pond", "zz 20 dollar",
+                "zz 20 Britse pond")) {
+            one("a sum", findings(BundleKind.NOTE_TODO, text));
+        }
+        LanguagePack en = LanguagePack.of("en");
+        for (String text : List.of("zz 20 euros", "zz 20 dollars", "zz 20 pounds", "zz 1 pound", "zz 20 US dollars")) {
+            one("a sum", BundleGate.findings(new Bundle("a", "en", org.oblivios.decoy.content.persona.PersonaProfile.Gender.FEMALE, 20, 40,
+                    Set.of(), List.of(new BundleLine(BundleKind.NOTE_TODO, text, Set.of()))), en, SCAN));
+        }
+        assertEquals(List.of(), findings(BundleKind.NOTE_TODO, "zz 20 europese yy\n3 ponden"));
+    }
+
+    @Test
+    void aTitleOfOneLineHoldsNoBreak() {
+        for (BundleKind kind : List.of(BundleKind.CALENDAR_GYM, BundleKind.ALARM_SCHOOL, BundleKind.SEARCH_GIFT)) {
+            one("one line", findings(kind, "zz\nyy"));
+        }
+    }
+
+    @Test
+    void theTestBundlesPassTheGate() {
+        for (Bundle b : TestBundles.all()) {
+            assertEquals(List.of(), BundleGate.findings(b, LanguagePack.of(b.lang()), SCAN), b.id());
+        }
+    }
+
     @Test
     void aMailAboutAnAppointmentMayNameThePet() {
         assertEquals(List.of(), findings(BundleKind.MAIL_APPOINTMENT, "zz {PET}"));

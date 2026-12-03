@@ -18,15 +18,18 @@ import org.oblivios.decoy.content.surface.Contact;
 import org.oblivios.decoy.content.surface.WifiNetwork;
 import org.oblivios.decoy.content.surface.MediaItem;
 import org.oblivios.decoy.content.surface.MediaKind;
+import org.oblivios.decoy.content.surface.Note;
+import org.oblivios.decoy.content.surface.VaultEntry;
 import org.oblivios.decoy.content.surface.SmsMessage;
 import org.oblivios.decoy.content.surface.SmsThread;
 import org.oblivios.decoy.content.surface.UsageSession;
 import org.oblivios.decoy.content.surface.Visit;
 
 /**
- * {@code T-ASLEEP}: something the persona did, a call made or answered, a message sent, a photo, a page, an app, a
- * contact made or changed, a network saved or an accessory paired,
- * more than {@link Availability#SLEEP_EDGE} from both ends of a sleep (the edge the conversation placer keeps too).
+ * {@code T-ASLEEP}: something the persona did, a call made or answered, a message sent, a photo, a screenshot, a
+ * download or a saved image, a page, an app, a contact made or changed, a note written or edited, a login saved, a network
+ * saved or an accessory paired, more than {@link Availability#SLEEP_EDGE} from both ends of a sleep (the edge the
+ * conversation placer keeps too).
  */
 public final class TAsleep implements OriginRule {
 
@@ -51,9 +54,18 @@ public final class TAsleep implements OriginRule {
             }
         }
         for (MediaItem i : v.media().items()) {
-            if (i.kind() == MediaKind.CAMERA_CHOSEN) {
-                judge("photo", i.taken(), sleeps, out);
+            if (i.kind() != MediaKind.DOCUMENT && i.kind() != MediaKind.COPY) {
+                judge(i.kind() == MediaKind.CAMERA_CHOSEN ? "photo" : "file", i.taken(), sleeps, out);
             }
+        }
+        for (Note n : v.calendar().notes()) {
+            judge("note written", n.created(), sleeps, out);
+            if (!n.edited().equals(n.created())) {
+                judge("note edited", n.edited(), sleeps, out);
+            }
+        }
+        for (VaultEntry e : v.vault().entries()) {
+            judge("login saved", e.created(), sleeps, out);
         }
         for (Visit visit : v.browser().history()) {
             judge("page visit", visit.at(), sleeps, out);

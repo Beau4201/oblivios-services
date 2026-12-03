@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.random.RandomGenerator;
 import org.oblivios.decoy.content.DeviceFacts;
@@ -141,7 +142,9 @@ public final class PeopleSurface {
         }
         Instant at = chronicle.availability().awake(drawn, r);
         if (at.isAfter(chronicle.now())) {
-            return drawn;
+            // a sleep that runs past now: the evening before it
+            Instant evening = chronicle.availability().awakeBefore(drawn, r);
+            return evening.isBefore(start) ? start : evening;
         }
         if (seen != null && at.isAfter(seen)) {
             // the first trace may be a missed call in the night: the contact is then made the evening before
@@ -151,12 +154,12 @@ public final class PeopleSurface {
         return at;
     }
 
-    private static Instant changed(Instant created, Chronicle chronicle, Spreads spreads, RandomGenerator r) {
-        if (r.nextInt(100) >= spreads.value("contacts.changed.percent")) {
+    static Instant changed(Instant created, Chronicle chronicle, Spreads spreads, RandomGenerator r) {
+        long span = Duration.between(created, chronicle.now()).toMillis();
+        if (r.nextInt(100) >= spreads.value("contacts.changed.percent") || span <= 1) {
             return created;
         }
-        Instant at = chronicle.availability().awake(
-                created.plusMillis(r.nextLong(1, Duration.between(created, chronicle.now()).toMillis())), r);
+        Instant at = chronicle.availability().awake(created.plusMillis(r.nextLong(1, span)), r);
         return at.isAfter(chronicle.now()) ? created : at;
     }
 
@@ -192,6 +195,40 @@ public final class PeopleSurface {
         };
         return kind == null ? null
                 : words.lines(kind, facts).stream().map(BundleLine::text).findFirst().orElse(null);
+    }
+
+    /**
+     * As {@link #withConversations(People, List)}, and a contact whose number holds a message older than the contact is
+     * made before that message: a saved number is no bare number in the messages either.
+     */
+    public static People withConversations(People people, List<FilledConversation> conversations, Chronicle chronicle, Draws s) {
+        People with = withConversations(people, conversations);
+        Map<String, Instant> first = new HashMap<>();
+        for (SmsThread t : with.threads()) {
+            for (SmsMessage m : t.messages()) {
+                for (String number : t.address().split(";")) {
+                    first.merge(number, m.at(), (a, b) -> a.isBefore(b) ? a : b);
+                }
+            }
+        }
+        List<Contact> contacts = with.contacts().stream().map(c -> {
+            Instant seen = c.numbers().stream().map(n -> first.get(n.e164())).filter(Objects::nonNull)
+                    .min(Comparator.naturalOrder()).orElse(null);
+            if (seen == null || !c.created().isAfter(seen)) {
+                return c;
+            }
+            Instant created = before(chronicle, seen, s.stream("contacts.texted." + c.id()));
+            return new Contact(c.id(), c.label(), c.numbers(), c.emails(), c.company(), c.title(), c.note(), c.starred(),
+                    c.group(), c.birthday(), c.ringtone(), created, c.changed().equals(c.created()) ? created : c.changed(),
+                    c.origin());
+        }).toList();
+        return new People(contacts, with.calls(), with.threads(), with.voicemails(), with.blocked());
+    }
+
+    /** A moment of being awake before {@code seen}, a minute to an hour before it, never before the phone started. */
+    private static Instant before(Chronicle chronicle, Instant seen, RandomGenerator r) {
+        Instant at = chronicle.availability().awakeBefore(seen.minusSeconds(r.nextLong(60, 3_600)), r);
+        return at.isBefore(chronicle.phoneStart()) ? chronicle.phoneStart() : at;
     }
 
     /**
