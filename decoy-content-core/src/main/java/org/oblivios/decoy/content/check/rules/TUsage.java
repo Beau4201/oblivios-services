@@ -149,7 +149,7 @@ public final class TUsage implements OriginRule {
         NavigableSet<Instant> made = new TreeSet<>();
         NavigableSet<Instant> answered = new TreeSet<>();
         for (Call call : v.people().calls()) {
-            if (!UsageSurface.leavesStayAt(call.at(), c, availability)) {
+            if (!UsageSurface.leavesStayOf(call, c, availability)) {
                 continue;
             }
             if (call.type() == CallType.OUTGOING) {

@@ -22,6 +22,7 @@ import org.oblivios.decoy.content.Draws;
 import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.country.Sender;
 import org.oblivios.decoy.content.country.SenderKind;
+import org.oblivios.decoy.content.data.CallShape;
 import org.oblivios.decoy.content.data.Spreads;
 import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.origin.Origin;
@@ -43,6 +44,8 @@ import org.oblivios.decoy.content.world.WorldPlace;
  * no time: it ends when it starts.
  */
 final class SmallEvents {
+    private static final int FIRST_NIGHT_HOUR = 1;
+    private static final int LAST_NIGHT_HOUR = 6;
     private static final int SHOP_OPENS = 8;
     private static final int SHOP_CLOSES = 21;
     private static final int SHORTEST_VISIT = 10;
@@ -122,7 +125,37 @@ final class SmallEvents {
         made.contacts(EventKind.MESSAGE, "small.messages.perWeek", world.habits().activity().texts(), SAME_THREAD, free);
         made.venueCalls(free);
         made.spamCalls(free);
+        made.nightCalls(free);
         return made.out;
+    }
+
+    /**
+     * Calls that ring while the persona sleeps, from the closest people: the share of the read calls in the hours from
+     * 01:00 to 06:00, of the persona's own calls a week. They come last, so that no earlier draw or id moves.
+     * shortcut: the hour is uniform over those five; weigh by the hour shares when a reader names the night's shape.
+     */
+    private void nightCalls(Availability free) {
+        List<WorldPerson> reachable = reachable();
+        List<WorldPerson> closest = reachable.subList(0, Math.min(CLOSEST, reachable.size()));
+        if (closest.isEmpty()) {
+            return;
+        }
+        double night = CallShape.load().hourShares().subList(FIRST_NIGHT_HOUR, LAST_NIGHT_HOUR).stream()
+                .mapToDouble(Double::doubleValue).sum();
+        double perDay = rate("small.calls.perWeek", world.habits().activity().calls()) / 7 * night;
+        for (LocalDate day : days) {
+            RandomGenerator r = draws.stream("small.nightCall." + day);
+            if (r.nextDouble() >= perDay) {
+                continue;
+            }
+            Instant at = day.atTime(r.nextInt(FIRST_NIGHT_HOUR, LAST_NIGHT_HOUR), 0).atZone(zone(day)).toInstant()
+                    .plusMillis(r.nextInt(3_600_000));
+            if (free.asleepWithin(at, Availability.SLEEP_EDGE)) {
+                WorldPerson person = closest.get(r.nextInt(closest.size()));
+                add(EventKind.CALL, day, at, at, zone(day), "", List.of(person.id()), Map.of("night", "true"),
+                        Origin.world(person.id()));
+            }
+        }
     }
 
     /**
@@ -506,12 +539,18 @@ final class SmallEvents {
     /** The new event, or {@code null} for one outside the time of the phone; an empty company is left out. */
     private Event event(EventKind kind, LocalDate day, Instant start, Instant end, ZoneId zone, String placeId,
             List<String> people, String company, Origin origin) {
+        return add(kind, day, start, end, zone, placeId, people,
+                company.isEmpty() ? Map.of() : Map.of("company", company), origin);
+    }
+
+    private Event add(EventKind kind, LocalDate day, Instant start, Instant end, ZoneId zone, String placeId,
+            List<String> people, Map<String, String> details, Origin origin) {
         if (!start.isBefore(before.now()) || start.isBefore(before.phoneStart())) {
             return null;
         }
         String name = "event.small." + kind.name().toLowerCase(Locale.ROOT) + "." + day;
         Event e = new Event(name + "." + counts.merge(name, 1, Integer::sum), kind, start, end, zone, placeId, people,
-                Event.Layer.SMALL, Set.of(), company.isEmpty() ? Map.of() : Map.of("company", company), origin);
+                Event.Layer.SMALL, Set.of(), details, origin);
         out.add(e);
         return e;
     }

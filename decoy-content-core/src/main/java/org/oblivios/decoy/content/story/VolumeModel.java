@@ -19,6 +19,7 @@ public final class VolumeModel {
     private static final int MIN_MONTHS = 6;
     private static final int MIN_CAMERA_TOTAL = 200;
     private static final int DEFAULT_MONTHS = 24;
+    private static final double MONTH_SPREAD = 0.5;
 
     private final Map<YearMonth, int[]> targets;
     private final List<String> warnings;
@@ -89,7 +90,9 @@ public final class VolumeModel {
         for (int i = 0; i < axis.size(); i++) {
             YearMonth m = axis.get(i);
             MonthCount mc = byMonth.get(m);
-            double season = 1 + 0.4 * Math.sin(2 * Math.PI * i / 12.0 + phase);
+            // busy and quiet months around the wave, of mean 1: a flat count a month is a tell [assumption]
+            double season = (1 + 0.4 * Math.sin(2 * Math.PI * i / 12.0 + phase))
+                    * Math.exp(MONTH_SPREAD * d.nextGaussian() - MONTH_SPREAD * MONTH_SPREAD / 2);
             int camera = defCamera ? (int) Math.round(70 * season) : target(mc.camera(), r);
             int shots = defShots ? (int) Math.round(14 * season) : target(mc.screenshots(), r);
             int saved = defSaved ? (int) Math.round(8 * season) : target(mc.saved(), r);

@@ -91,6 +91,14 @@ public final class UsageSurface {
                 && !availability.asleepWithin(at, Availability.SLEEP_EDGE);
     }
 
+    /** As {@link #leavesStayAt}; a call answered in a sleep woke the persona, so it leaves a stay too. */
+    public static boolean leavesStayOf(Call call, Chronicle chronicle, Availability availability) {
+        if (call.type() == CallType.INCOMING && call.durationSeconds() > 0) {
+            return !call.at().isBefore(windowStart(chronicle)) && !call.at().isAfter(chronicle.now());
+        }
+        return leavesStayAt(call.at(), chronicle, availability);
+    }
+
     /**
      * The packages that an event opens: those of its traces, and the picked app of the site it logs in to. A call, a
      * page and a message are no part of it: their stays come from the call log, the history and the SMS store, which hold
@@ -198,7 +206,7 @@ public final class UsageSurface {
             }
         }
         for (Call call : calls) {
-            if (leavesStayAt(call.at(), chronicle, availability)) {
+            if (leavesStayOf(call, chronicle, availability)) {
                 dialerStay(call, chronicle, availability).ifPresent(sessions::add);
             }
         }

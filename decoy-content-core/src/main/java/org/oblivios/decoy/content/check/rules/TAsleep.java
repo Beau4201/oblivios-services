@@ -11,6 +11,8 @@ import org.oblivios.decoy.content.check.OriginRule;
 import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.PlanStory;
 import org.oblivios.decoy.content.check.Violation;
+import org.oblivios.decoy.content.origin.Origin;
+import org.oblivios.decoy.content.surface.SystemApps;
 import org.oblivios.decoy.content.surface.Call;
 import org.oblivios.decoy.content.surface.BluetoothPair;
 import org.oblivios.decoy.content.surface.CallType;
@@ -42,7 +44,8 @@ public final class TAsleep implements OriginRule {
     public void check(PhoneViews v, PlanStory story, List<Violation> out) {
         List<Event> sleeps = story.chronicle().events().stream().filter(e -> e.kind() == EventKind.SLEEP).toList();
         for (Call c : v.people().calls()) {
-            if (c.type() == CallType.OUTGOING || c.type() == CallType.INCOMING && c.durationSeconds() > 0) {
+            if (c.type() == CallType.OUTGOING
+                    || c.type() == CallType.INCOMING && c.durationSeconds() > 0 && !ringsAtNight(c.origin(), story)) {
                 judge("call", c.at(), sleeps, out);
             }
         }
@@ -71,7 +74,9 @@ public final class TAsleep implements OriginRule {
             judge("page visit", visit.at(), sleeps, out);
         }
         for (UsageSession s : v.usage().sessions()) {
-            judge("app session", s.start(), sleeps, out);
+            if (!(s.pkg().equals(SystemApps.DIALER) && ringsAtNight(s.origin(), story))) {
+                judge("app session", s.start(), sleeps, out);
+            }
         }
         // saved and edited at the persona's own hand (hostile reading, 2026-12-02: contacts and networks saved at two at night)
         for (Contact c : v.people().contacts()) {
@@ -84,6 +89,11 @@ public final class TAsleep implements OriginRule {
         for (BluetoothPair b : v.network().bluetooth()) {
             judge("accessory paired", b.pairedAt(), sleeps, out);
         }
+    }
+
+    /** A call that rang in the sleep woke the persona: answering it, and the dialer in front for it, are no fault. */
+    private static boolean ringsAtNight(Origin origin, PlanStory story) {
+        return origin.kind() == Origin.Kind.EVENT && story.chronicle().event(origin.id()).map(Event::night).orElse(false);
     }
 
     private void judge(String what, Instant at, List<Event> sleeps, List<Violation> out) {

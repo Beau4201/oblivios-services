@@ -71,13 +71,40 @@ class CallsTest {
         }
     }
 
+    /** The entry of a call that rang in a sleep; a call back is outgoing and made awake. */
+    private static boolean rangAtNight(ContentPlan p, Call c) {
+        return c.type() != CallType.OUTGOING && cause(p, c.origin()).night();
+    }
+
+    @Test
+    void aNightCallIsMissedOrSometimesAnsweredAndLeavesItsStay() {
+        int missed = 0;
+        int answered = 0;
+        for (ContentPlan p : BUILT) {
+            Instant kept = p.chronicle().now().minus(Duration.ofDays(27));
+            for (Call c : p.people().calls()) {
+                if (!rangAtNight(p, c)) {
+                    continue;
+                }
+                assertTrue(p.chronicle().availability().asleep(c.at()), "a night call by day: " + c);
+                missed += c.type() == CallType.MISSED ? 1 : 0;
+                answered += c.type() == CallType.INCOMING ? 1 : 0;
+                if (c.type() == CallType.INCOMING && c.at().isAfter(kept)) {
+                    assertTrue(p.usage().sessions().stream().anyMatch(s -> s.pkg().equals(SystemApps.DIALER)
+                            && s.origin().equals(c.origin())), "no stay of the dialer: " + c);
+                }
+            }
+        }
+        assertTrue(answered > 0 && missed > answered, missed + " missed and " + answered + " answered");
+    }
+
     @Test
     void callsLieInsideAvailability() {
         for (ContentPlan p : BUILT) {
             Availability free = p.chronicle().availability();
             Instant before = Instant.MIN;
             for (Call c : p.people().calls()) {
-                assertTrue(free.free(c.at()), "a call while busy: " + c);
+                assertTrue(free.free(c.at()) || rangAtNight(p, c), "a call while busy: " + c);
                 assertTrue(c.at().isBefore(p.chronicle().now()), c.toString());
                 assertFalse(c.at().isBefore(p.chronicle().phoneStart()), c.toString());
                 assertFalse(c.at().isBefore(before), "two calls at once: " + c);

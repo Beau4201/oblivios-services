@@ -55,8 +55,8 @@ public final class BrowserSurface {
     /** The pages a phone browser visits a day on average (Vassio and others, docs/research/decoy-content-sources.md), times the persona's browsing. */
     private static final double VISITS_PER_DAY = 10;
     /** How many sites the persona goes to out of habit, [assumption]. */
-    private static final int FAVOURITES_FROM = 3;
-    private static final int FAVOURITES_TO = 7;
+    private static final int FAVOURITES_FROM = 5;
+    private static final int FAVOURITES_TO = 12;
     private static final double ZIPF = 1.1;
     private static final Duration SAME_BURST = Duration.ofMinutes(10);
     private static final double RELOAD = 0.5;

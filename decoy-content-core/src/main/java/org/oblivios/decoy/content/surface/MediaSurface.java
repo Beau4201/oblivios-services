@@ -10,6 +10,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,6 +24,7 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
+import java.util.stream.Collectors;
 import org.oblivios.decoy.content.DeviceFacts;
 import org.oblivios.decoy.content.Draws;
 import org.oblivios.decoy.content.chronicle.Availability;
@@ -101,6 +103,7 @@ public final class MediaSurface {
         private final VolumeCounts counts;
         private final DeviceFacts device;
         private final DeviceCameraProfile cam;
+        private final Set<String> winterSubjects;
         private final LanguagePack lang;
         private final Set<String> interests;
         private final Draws draws;
@@ -129,6 +132,8 @@ public final class MediaSurface {
             this.counts = counts;
             this.device = device;
             this.cam = cam;
+            this.winterSubjects = Arrays.stream(lang.text("media.winterSubjects").split("\\|")).map(Builder::slug)
+                    .collect(Collectors.toSet());
             this.lang = lang;
             this.interests = interests;
             this.draws = draws;
@@ -479,12 +484,13 @@ public final class MediaSurface {
                     LocalDate day = first.plusDays(r.nextLong(days));
                     int want = Math.min(target - placed, 1 + r.nextInt(3));
                     List<Instant> times = Bursts.times(want, day, zone, world.habits().rhythm(), availability, r);
+                    // one subject a burst: pictures of different places saved seconds apart are a tell
+                    String subject = subjects.get(r.nextInt(subjects.size()));
                     for (Instant at : times) {
                         if (placed >= target) {
                             break;
                         }
                         if (!at.isBefore(w[0]) && at.isBefore(w[1]) && awake(at)) {
-                            String subject = subjects.get(r.nextInt(subjects.size()));
                             addSaved(at, zone, home, subject, "", selfOrigin, r);
                             placed++;
                         }
@@ -499,7 +505,7 @@ public final class MediaSurface {
                 pool.add(pet.kind().name().toLowerCase(Locale.ROOT));
             }
             for (String interest : new TreeSet<>(interests)) {
-                String slug = interest.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+                String slug = slug(interest);
                 if (!slug.isEmpty()) {
                     pool.add(slug);
                 }
@@ -513,6 +519,10 @@ public final class MediaSurface {
             return List.copyOf(pool);
         }
 
+        private static String slug(String interest) {
+            return interest.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+        }
+
         private String subjectFor(Event e, List<String> pool, RandomGenerator r) {
             if (!pool.isEmpty() && r.nextBoolean()) {
                 return pool.get(r.nextInt(pool.size()));
@@ -523,6 +533,11 @@ public final class MediaSurface {
         private void addSaved(Instant at, ZoneId in, WorldPlace place, String subject, String album, Origin origin,
                 RandomGenerator r) {
             YearFrame.Season season = seasonOf(LocalDate.ofInstant(at, in), place.lat());
+            // winter sport is saved in winter; any other time the picture is of something else
+            while (season != YearFrame.Season.WINTER && winterSubjects.contains(subject)) {
+                List<String> pool = subjectPool();
+                subject = pool.get(r.nextInt(pool.size()));
+            }
             double alt = SunPosition.altitude(place.lat(), place.lon(), at);
             Exposure.Light light = alt > Exposure.DAY_ALTITUDE_DEGREES ? Exposure.Light.DAYLIGHT
                     : alt < Exposure.NIGHT_ALTITUDE_DEGREES ? Exposure.Light.DARK : Exposure.Light.DIM;

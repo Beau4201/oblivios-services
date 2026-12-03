@@ -50,6 +50,9 @@ import org.oblivios.decoy.content.surface.MediaItem;
 import org.oblivios.decoy.content.surface.MediaKind;
 import org.oblivios.decoy.content.surface.MediaPlan;
 import org.oblivios.decoy.content.surface.TravelPlan;
+import org.oblivios.decoy.content.surface.SystemApps;
+import org.oblivios.decoy.content.surface.UsagePlan;
+import org.oblivios.decoy.content.surface.UsageSession;
 
 class OriginRulesTest {
     /** A test item that names an origin; no story of today holds one. */
@@ -74,6 +77,22 @@ class OriginRulesTest {
     void callAtTheEdgeOfSleepPasses() {
         assertEquals(0, count(night("2026-11-20T22:00:00Z", "2026-11-21T06:00:00Z", "2026-11-20T22:10:00Z"), "T-ASLEEP"));
         assertEquals(0, count(night("2026-11-20T22:00:00Z", "2026-11-21T06:00:00Z", "2026-11-21T07:00:00Z"), "T-ASLEEP"));
+    }
+
+    /** A call that rings in the night wakes the persona: answering it and the dialer's stay are no fault; others stay one. */
+    @Test
+    void anAnsweredNightCallPasses() {
+        Instant at = Instant.parse("2026-11-21T02:00:00Z");
+        for (boolean night : new boolean[] {true, false}) {
+            Event ring = new Event("ring", EventKind.CALL, at, at, ZONE, "", List.of(), Event.Layer.SMALL, Set.of(),
+                    night ? Map.of("night", "true") : Map.of(), Origin.answer("JOB"));
+            Call call = new Call(number(1), at, 60, CallType.INCOMING, Call.Presentation.ALLOWED, Origin.event("ring"));
+            UsageSession stay = new UsageSession(at.plusSeconds(1), 60, SystemApps.DIALER, Origin.event("ring"));
+            ContentPlan p = with(bare(), chronicle(event("night", EventKind.SLEEP, Instant.parse("2026-11-20T22:00:00Z"),
+                    Instant.parse("2026-11-21T06:00:00Z")), ring), people(List.of(), List.of(call), List.of()),
+                    new UsagePlan(List.of(stay), Map.of()));
+            assertEquals(night ? 0 : 2, count(p, "T-ASLEEP"), "night " + night);
+        }
     }
 
     /** Two sleeps at home that overlap (a night worker's day sleep and the night's) are one person asleep twice. */

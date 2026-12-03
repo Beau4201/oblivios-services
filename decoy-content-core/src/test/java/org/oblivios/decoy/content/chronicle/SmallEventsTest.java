@@ -108,10 +108,30 @@ class SmallEventsTest {
                 List<Event> events = small(c, kind);
                 assertFalse(events.isEmpty(), kind.name());
                 for (Event e : events) {
-                    assertTrue(all.free(e.start()), "while busy: " + e);
+                    assertTrue(e.night() || all.free(e.start()), "while busy: " + e);
                 }
             }
         }
+    }
+
+    /** Some calls ring while the persona sleeps (owner, 2026-12-03): the hours of the read calls hold some in the night. */
+    @Test
+    void someCallsRingInTheNight() {
+        int nights = 0;
+        int all = 0;
+        for (long seed = 1; seed <= 4; seed++) {
+            Built b = life(seed);
+            Chronicle c = complete(b, b.world(), seed);
+            all += small(c, EventKind.CALL).size();
+            for (Event e : c.events()) {
+                if (e.night()) {
+                    nights++;
+                    assertEquals(EventKind.CALL, e.kind(), e.toString());
+                    assertTrue(c.availability().asleepWithin(e.start(), Availability.SLEEP_EDGE), "awake: " + e);
+                }
+            }
+        }
+        assertTrue(nights > 0 && nights * 10 < all, nights + " night calls of " + all);
     }
 
     @Test

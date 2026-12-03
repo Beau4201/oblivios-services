@@ -40,6 +40,7 @@ record CallLog(List<Call> calls, List<Voicemail> voicemails, List<String> blocke
     private static final int SPAM_SOURCES = 8;
     private static final int LONGEST_SPAM_SECONDS = 60;
     private static final int RING_SECONDS = 25;
+    private static final double NIGHT_ANSWERED = 0.25;
     private static final double RETURNED_AFTER_MINUTES = 20;
     private static final Duration LATEST_RETURN = Duration.ofHours(12);
 
@@ -71,10 +72,15 @@ record CallLog(List<Call> calls, List<Voicemail> voicemails, List<String> blocke
             Instant at = pushed ? busyUntil.plusMillis(r.nextLong(4_000, 60_000)) : due.at();
             // A call that the line's own busy time pushed into other busy time moves on to free time, as a returned call does:
             // leaving it out takes a call from the log that the chronicle, and the closest calls placed from it, count (C-CLOSENESS).
+            // a call that rings in the night is never moved: on a busy line it is left out, not rung by day
+            boolean night = e.night() && !due.returning();
+            if (night && pushed) {
+                continue;
+            }
             while (pushed && !free.free(at) && at.isBefore(due.at().plus(LATEST_RETURN))) {
                 at = at.plus(Duration.ofMinutes(15));
             }
-            if (!at.isBefore(chronicle.now()) || at.isBefore(chronicle.phoneStart()) || !free.free(at)) {
+            if (!at.isBefore(chronicle.now()) || at.isBefore(chronicle.phoneStart()) || !night && !free.free(at)) {
                 continue;
             }
             CallType type;
@@ -86,6 +92,9 @@ record CallLog(List<Call> calls, List<Voicemail> voicemails, List<String> blocke
                 // fewer than all calls are dialled, so more of the dialled ones go unanswered than the shape's share
                 double unanswered = shape.shareZero() / (1 - shape.shareMissed());
                 seconds = r.nextDouble() < unanswered ? 0 : seconds(shape, scale, r);
+            } else if (night) {
+                type = r.nextDouble() < NIGHT_ANSWERED ? CallType.INCOMING : CallType.MISSED;
+                seconds = type == CallType.INCOMING ? seconds(shape, scale, r) : 0;
             } else if (due.party() == Party.PERSON) {
                 double roll = r.nextDouble();
                 if (roll < shape.shareMissed()) {
