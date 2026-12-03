@@ -208,6 +208,38 @@ class PoolReaderTest {
         assertRejected(oneToOne("x", 15).replace("0 10:05 B", "0 10:05 C"), "a message of a side that does not exist");
     }
 
+    /** {@code Math.abs(Integer.MIN_VALUE)} is negative, so a bound written as abs(d) > 366 lets exactly that value through (DECOY-R5). */
+    @Test
+    void aDayOffsetAtTheEdgeOfTheIntRangeIsRefused() {
+        assertRejected(annotated("x", FIRST, "@1 time \"morgen\" day=-2147483648"), "the smallest int as a day offset");
+        assertRejected(annotated("x", FIRST, "@1 time \"morgen\" day=+367"), "one day beyond the bound");
+        assertRejected(annotated("x", FIRST, "@1 time \"morgen\" day=-367"), "one day before the bound");
+    }
+
+    @Test
+    void anAgeBandHasOneOrTwoNumbers() {
+        assertRejected(oneToOne("x", 15).replace("age=25-34/25-34", "age=20-30-40/25-34"), "three numbers in a band");
+        assertRejected(oneToOne("x", 15).replace("age=25-34/25-34", "age=25-34-/25-34"), "a trailing dash");
+        assertRejected(oneToOne("x", 15).replace("age=25-34/25-34", "age=-34/25-34"), "an empty first number");
+    }
+
+    /** The lines of the pool file are the same on every device (DECOY-R1). */
+    @Test
+    void annotationLinesAreAsciiWhateverTheDefaultLocale() {
+        java.util.Locale before = java.util.Locale.getDefault(java.util.Locale.Category.FORMAT);
+        java.util.Locale.setDefault(java.util.Locale.Category.FORMAT, java.util.Locale.forLanguageTag("ar-EG-u-nu-arab"));
+        try {
+            List<Annotation> read = read(annotated("nl-1-1", FIRST, PICKUP)).conversations().get(0).annotations();
+            assertFalse(read.isEmpty());
+            for (Annotation a : read) {
+                String line = AnnotationLines.of(a);
+                assertTrue(line.chars().allMatch(c -> c < 128), line);
+            }
+        } finally {
+            java.util.Locale.setDefault(java.util.Locale.Category.FORMAT, before);
+        }
+    }
+
     @Test
     void brokenHeaderIsRejected() {
         assertRejected(oneToOne("x", 15).replace(" mix=-", ""), "missing key");

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.lang;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -26,9 +28,10 @@ class CodeHoldsNoTextTest {
     private static final String QUOTED = "\"(?:[^\"\\\\\\n]|\\\\.)*\"";
     /** A call whose string arguments are diagnostics, a stream's name or a language key. */
     private static final Pattern NOT_SHOWN = Pattern.compile(
-            "(?:throw new \\w+|warnings\\.add|\\.stream|\\.text|\\.list|\\.has|\\.format)\\s*\\((?:\\s*\\+?\\s*"
+            "(?:(?:throw new \\w+|warnings\\.add)\\s*\\(\\s*String\\.format|throw new \\w+|warnings\\.add|\\.stream|\\.text|\\.list|\\.has)"
+                    + "\\s*\\(\\s*(?:(?:java\\.util\\.)?Locale\\.ROOT\\s*,)?(?:\\s*\\+?\\s*"
                     + QUOTED + ")+");
-    private static final Pattern LITERAL = Pattern.compile(QUOTED);
+    private static final Pattern LITERAL = Pattern.compile("\"\"\"(?s:.*?)\"\"\"|" + QUOTED);
     private static final Pattern TWO_LETTERS = Pattern.compile("\\p{L}{2}");
     private static final Pattern KEY = Pattern.compile("[a-z]+(\\.[A-Za-z0-9_]+)+\\.?|[a-z]+\\.");
 
@@ -99,6 +102,21 @@ class CodeHoldsNoTextTest {
         Set<String> found = found();
         found.removeAll(HAND_WRITTEN);
         assertTrue(found.isEmpty(), "text in the code:\n" + String.join("\n", found));
+    }
+
+    /** Planted cases (DECOY-R3): a formatted text and a text block are texts; a formatted diagnostic is not. */
+    @Test
+    void theScanSeesAFormattedTextAndATextBlockButNoDiagnostic() {
+        Set<String> out = new TreeSet<>();
+        scan("X.java", "class X { String a(String n) { return String.format(\"Happy birthday %s\", n); } }", out);
+        assertEquals(Set.of("X.java#Happy birthday %s"), out, "a formatted text");
+        out.clear();
+        scan("Y.java", "class Y { String b = \"\"\"\n    Happy birthday\n    \"\"\"; }", out);
+        assertFalse(out.isEmpty(), "a text block");
+        out.clear();
+        scan("Z.java", "class Z { void c() { warnings.add(String.format(java.util.Locale.ROOT, \"%d photos are lost\", 3));"
+                + " throw new IllegalStateException(String.format(\"bad %s\", 1)); } }", out);
+        assertTrue(out.isEmpty(), "diagnostics are not shown: " + out);
     }
 
     @Test

@@ -462,7 +462,7 @@ public final class PoolReader {
 
     private static int dayOffset(String s, int ln, String id) throws Bad {
         int d = integer(s, ln, id, "day offset");
-        if (Math.abs(d) > MAX_DAY_OFFSET) {
+        if (d < -MAX_DAY_OFFSET || d > MAX_DAY_OFFSET) { // not Math.abs: abs(Integer.MIN_VALUE) is negative
             throw new Bad(ln, id + ": day offset " + d + " is outside -" + MAX_DAY_OFFSET + " to +" + MAX_DAY_OFFSET);
         }
         return d;
@@ -568,8 +568,11 @@ public final class PoolReader {
     }
 
     private static AgeBand band(String s, int h, String id) throws Bad {
-        String[] ends = s.split("-");
+        String[] ends = s.split("-", -1);
         try {
+            if (ends.length > 2) {
+                throw new NumberFormatException("more than two numbers");
+            }
             return new AgeBand(Integer.parseInt(ends[0]), Integer.parseInt(ends[ends.length == 2 ? 1 : 0]));
         } catch (RuntimeException e) {
             throw new Bad(h, id + ": age band '" + s + "'");

@@ -34,12 +34,18 @@ public final class VolumeModel {
     }
 
     public static VolumeModel fromCounts(VolumeCounts c, Draws seed) {
+        return fromCounts(c, seed, null);
+    }
+
+    /** {@code endIfEmpty} is the month the story ends in when no month was counted; the clock is never read here. */
+    public static VolumeModel fromCounts(VolumeCounts c, Draws seed, YearMonth endIfEmpty) {
         List<String> warnings = new ArrayList<>();
         List<MonthCount> counted = new ArrayList<>(c.months());
         counted.sort(Comparator.comparing(MonthCount::month));
-        // shortcut: an empty count ends at the current month, which makes that case clock dependent; the planner
-        // passes counts read on the device, so it only happens when the read found no media at all.
-        YearMonth end = counted.isEmpty() ? YearMonth.now() : counted.get(counted.size() - 1).month();
+        if (counted.isEmpty() && endIfEmpty == null) {
+            throw new IllegalArgumentException("no counted month: name the month the story ends in");
+        }
+        YearMonth end = counted.isEmpty() ? endIfEmpty : counted.get(counted.size() - 1).month();
         RandomGenerator r = seed.stream("volume");
 
         boolean thin = counted.size() < MIN_MONTHS;

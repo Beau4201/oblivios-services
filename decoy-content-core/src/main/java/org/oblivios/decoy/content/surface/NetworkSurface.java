@@ -173,7 +173,7 @@ public final class NetworkSurface {
                 continue;
             }
             // the first three octets are the maker's prefix, so the local bit of the first octet stays clear
-            String address = String.format("%s:%s:%s:%02X:%02X:%02X", product.prefix().substring(0, 2), product.prefix().substring(2, 4),
+            String address = String.format(java.util.Locale.ROOT, "%s:%s:%s:%02X:%02X:%02X", product.prefix().substring(0, 2), product.prefix().substring(2, 4),
                     product.prefix().substring(4, 6), r.nextInt(256), r.nextInt(256), r.nextInt(256));
             out.add(new BluetoothPair(product.name(), address, product.deviceClass(),
                     awake(between(from, chronicle.now(), r), chronicle, r), self));

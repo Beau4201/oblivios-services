@@ -15,7 +15,7 @@ public record HolidayRule(Kind kind, int month, int day, int offset) {
 
     /** The key of the holiday's name: {@code holiday.MM-DD}, or {@code holiday.easter.<offset>}. */
     public String key() {
-        return kind == Kind.EASTER ? "holiday.easter." + offset : String.format("holiday.%02d-%02d", month, day);
+        return kind == Kind.EASTER ? "holiday.easter." + offset : String.format(java.util.Locale.ROOT, "holiday.%02d-%02d", month, day);
     }
 
     public static HolidayRule parse(String rule) {

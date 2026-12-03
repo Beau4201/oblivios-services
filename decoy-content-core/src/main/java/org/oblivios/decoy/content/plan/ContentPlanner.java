@@ -128,7 +128,8 @@ public final class ContentPlanner {
         data.sites(); // records the version of the sites the browser and the vault are drawn from
         data.network(); // records the version of the network names (WorldBuilder and NetworkSurface read it)
         Bundle bundle = BundlePicker.pick(bundles, persona, draws);
-        VolumeModel volume = VolumeModel.fromCounts(setup.counts(), draws);
+        VolumeModel volume = VolumeModel.fromCounts(setup.counts(), draws,
+                java.time.YearMonth.from(now.atZone(persona.inputs().zone())));
         World world = WorldBuilder.build(persona, pack, data, bundle, draws, pins);
         ReviewItems.check(edits, pins, world);
         LanguagePack lang = LanguagePack.of(persona.language());
@@ -199,7 +200,7 @@ public final class ContentPlanner {
         try {
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             held.forEach(c -> sha.update(c.toString().getBytes(StandardCharsets.UTF_8)));
-            return String.format("sha256:%016x", ByteBuffer.wrap(sha.digest()).getLong());
+            return String.format(java.util.Locale.ROOT, "sha256:%016x", ByteBuffer.wrap(sha.digest()).getLong());
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is missing", e);
         }

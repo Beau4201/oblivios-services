@@ -102,10 +102,19 @@ class VolumeAndFrameTest {
                 new VolumeCounts(List.of(new MonthCount(LAST, 5, 1, 0, 100))),
                 new VolumeCounts(List.of(new MonthCount(LAST.minusMonths(1), 0, 30, 0, 100), new MonthCount(LAST, 0, 25, 0, 100))));
         for (VolumeCounts c : degenerate) {
-            VolumeModel v = VolumeModel.fromCounts(c, Draws.of(Seed.of(3, 4)));
+            VolumeModel v = VolumeModel.fromCounts(c, Draws.of(Seed.of(3, 4)), LAST);
             assertFalse(v.warnings().isEmpty(), "a warning is expected for " + c);
             assertTrue(totalCamera(v) >= 200, "camera total " + totalCamera(v));
         }
+    }
+
+    /** No count ends the axis in the month the caller names, never in the month of the clock (DECOY-R2). */
+    @Test
+    void emptyCountsEndInTheMonthTheCallerNames() {
+        VolumeCounts none = new VolumeCounts(List.of());
+        VolumeModel v = VolumeModel.fromCounts(none, Draws.of(Seed.of(3, 4)), LAST);
+        assertEquals(LAST, v.months().get(v.months().size() - 1));
+        assertThrows(IllegalArgumentException.class, () -> VolumeModel.fromCounts(none, Draws.of(Seed.of(3, 4))));
     }
 
     @Test

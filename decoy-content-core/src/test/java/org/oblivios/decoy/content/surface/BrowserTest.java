@@ -128,6 +128,29 @@ class BrowserTest {
         assertTrue(caused > 20 && habit > 1000, "caused " + caused + ", habit " + habit);
     }
 
+    /** DECOY-R4: the persona's own birthday is an event of the chronicle, but nobody searches a gift for it. */
+    @Test
+    void noGiftIsSearchedForThePersonsOwnBirthday() {
+        int own = 0;
+        int gifts = 0;
+        for (long n = 0; n < 40; n++) {
+            Setup s = setup(n);
+            String self = s.world().self().id();
+            for (Event e : s.chronicle().events()) {
+                if (e.kind() == EventKind.BIRTHDAY && e.people().contains(self)) {
+                    own++;
+                }
+            }
+            for (Visit v : s.plan().history()) {
+                if (v.toString().contains("zzzsearchgift")) {
+                    gifts++;
+                    assertFalse(event(s, v.origin()).people().contains(self), "a gift is searched for the persona's own birthday: " + v);
+                }
+            }
+        }
+        assertTrue(own > 10 && gifts > 5, "own birthdays " + own + ", gift searches " + gifts);
+    }
+
     /** A page is left when the next one opens (hostile reading, 2026-12-02: a visit that outlasted the next visit). */
     @Test
     void noVisitOutlastsTheNextOne() {

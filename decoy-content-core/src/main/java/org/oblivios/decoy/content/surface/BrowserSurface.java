@@ -298,7 +298,9 @@ public final class BrowserSurface {
                 searchesBefore(out, google, form, BundleKind.SEARCH_TRIP, values, booked, 7, 3, "trip." + trip.id(), Origin.event(trip.id()));
             }
             for (Event e : chronicle.events()) {
-                if (e.kind() == EventKind.BIRTHDAY && draws.stream("browser.gift.pick." + e.id()).nextDouble() < GIFT_SEARCH) {
+                // nobody searches a gift for the persona's own birthday
+                if (e.kind() == EventKind.BIRTHDAY && !e.people().contains(world.self().id())
+                        && draws.stream("browser.gift.pick." + e.id()).nextDouble() < GIFT_SEARCH) {
                     searchesBefore(out, google, form, BundleKind.SEARCH_GIFT, Map.of(), e.start(), 5, 2, "gift." + e.id(), Origin.event(e.id()));
                 }
             }

@@ -42,7 +42,10 @@ final class Words {
     static List<String> folded(List<String> texts) {
         List<String> out = new ArrayList<>();
         for (String t : texts) {
-            out.addAll(of(t.toLowerCase(java.util.Locale.ROOT).replace("'", "").replace("’", "")));
+            // the slots are written in capitals: take them out before the case is folded
+            for (String w : of(t.replace("'", "").replace("’", ""))) {
+                out.add(w.toLowerCase(java.util.Locale.ROOT));
+            }
         }
         return out;
     }

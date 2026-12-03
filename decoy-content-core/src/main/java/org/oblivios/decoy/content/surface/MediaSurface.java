@@ -160,7 +160,7 @@ public final class MediaSurface {
                 if (start.isBefore(end)) {
                     windows.put(m, new Instant[] {start, end});
                 } else {
-                    warnings.add(String.format("month %s lies outside the story: no media for it", m));
+                    warnings.add(String.format(java.util.Locale.ROOT, "month %s lies outside the story: no media for it", m));
                 }
             }
             Map<YearMonth, Integer> shotCap = new TreeMap<>();
@@ -252,14 +252,14 @@ public final class MediaSurface {
                 placed++;
             }
             if (dropped > 0) {
-                warnings.add(String.format("%d chosen photos could not be placed within the story and are not used", dropped));
+                warnings.add(String.format(java.util.Locale.ROOT, "%d chosen photos could not be placed within the story and are not used", dropped));
             }
             if (outOfSeason > 0) {
-                warnings.add(String.format("%d chosen photos are placed outside their season: no event of it could host them",
+                warnings.add(String.format(java.util.Locale.ROOT, "%d chosen photos are placed outside their season: no event of it could host them",
                         outOfSeason));
             }
             if (placed < cameraTarget) {
-                warnings.add(String.format("only %d chosen photos for camera volume %d: no fill photos are made",
+                warnings.add(String.format(java.util.Locale.ROOT, "only %d chosen photos for camera volume %d: no fill photos are made",
                         placed, cameraTarget));
             }
         }
@@ -516,7 +516,7 @@ public final class MediaSurface {
             String hex;
             String name;
             do {
-                hex = String.format("%016x", r.nextLong());
+                hex = String.format(java.util.Locale.ROOT, "%016x", r.nextLong());
                 name = hex + ".jpg";
             } while (!names.add(name));
             String sourceId = "saved:" + season.name().toLowerCase(Locale.ROOT) + ":"
@@ -594,7 +594,7 @@ public final class MediaSurface {
                         }
                         if (!at.isBefore(w[0]) && at.isBefore(w[1]) && awake(at)) {
                             Named named = timed(at, screenshotName);
-                            items.add(shot(named, "appstate:" + String.format("%016x", r.nextLong()), selfOrigin));
+                            items.add(shot(named, "appstate:" + String.format(java.util.Locale.ROOT, "%016x", r.nextLong()), selfOrigin));
                             left--;
                         }
                     }
@@ -690,7 +690,7 @@ public final class MediaSurface {
                 items.clear();
                 items.addAll(keep);
             }
-            warnings.add(String.format("gallery trimmed from %d to %d items to stay under 2 GB", before, items.size()));
+            warnings.add(String.format(java.util.Locale.ROOT, "gallery trimmed from %d to %d items to stay under 2 GB", before, items.size()));
         }
 
         // ---- helpers ------------------------------------------------------------------------------------

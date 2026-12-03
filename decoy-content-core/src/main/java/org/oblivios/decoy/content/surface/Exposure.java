@@ -16,7 +16,7 @@ public record Exposure(double seconds, int iso, double focalMm) {
 
     public Exposure {
         if (seconds <= 0 || iso <= 0 || focalMm <= 0) {
-            throw new IllegalArgumentException(String.format("exposure %s s, ISO %d, %s mm", seconds, iso, focalMm));
+            throw new IllegalArgumentException(String.format(java.util.Locale.ROOT, "exposure %s s, ISO %d, %s mm", seconds, iso, focalMm));
         }
     }
 

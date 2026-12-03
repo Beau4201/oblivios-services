@@ -110,6 +110,23 @@ class CalendarTest {
         return setup(n, open(), 30, null);
     }
 
+    /** DECOY-R4: a gift note (a note that is no task) is never written for the persona's own birthday. */
+    @Test
+    void noGiftNoteIsWrittenForThePersonsOwnBirthday() {
+        int gifts = 0;
+        for (long n = 0; n < 40; n++) {
+            Setup s = setup(n);
+            for (Note note : s.plan().notes()) {
+                if (!note.task()) {
+                    gifts++;
+                    org.oblivios.decoy.content.chronicle.Event e = s.chronicle().event(note.origin().id()).orElseThrow();
+                    assertFalse(e.people().contains(s.world().self().id()), "a gift note for the persona's own birthday: " + note);
+                }
+            }
+        }
+        assertTrue(gifts > 5, "gift notes " + gifts);
+    }
+
     /** One line for every kind the calendar reads, each with {@code token}; no kind has a line of another bundle. */
     private static Bundle bundleOf(String token, java.util.function.Predicate<BundleKind> kinds) {
         StringBuilder text = new StringBuilder("#format 1\n#bundle id=" + token + " lang=nl gender=FEMALE age=16-99 requires=-\n");

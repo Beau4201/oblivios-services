@@ -59,7 +59,8 @@ public final class ChronicleBuilder {
     private ChronicleBuilder() {}
 
     public static Chronicle frame(Persona p, World w, DataSet data, SetupInputs in, Draws d) {
-        return frame(p, w, data, VolumeModel.fromCounts(in.counts(), d), in.now(), d);
+        return frame(p, w, data, VolumeModel.fromCounts(in.counts(), d,
+                java.time.YearMonth.from(in.now().atZone(p.inputs().zone()))), in.now(), d);
     }
 
     /** As {@link #frame(Persona, World, DataSet, SetupInputs, Draws)}, from a volume that is already counted. */

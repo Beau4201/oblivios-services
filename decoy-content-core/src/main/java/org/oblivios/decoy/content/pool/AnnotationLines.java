@@ -42,7 +42,7 @@ public final class AnnotationLines {
     }
 
     private static String opt(String key, LocalTime time) {
-        return time == null ? "" : key + String.format("%02d:%02d", time.getHour(), time.getMinute());
+        return time == null ? "" : key + String.format(java.util.Locale.ROOT, "%02d:%02d", time.getHour(), time.getMinute());
     }
 
     /** Sorted, so that the same annotation always gives the same line. */

@@ -426,6 +426,9 @@ public final class CalendarSurface {
                 double share;
                 switch (e.kind()) {
                     case BIRTHDAY -> {
+                        if (e.people().contains(world.self().id())) {
+                            continue; // no gift note for the persona's own birthday
+                        }
                         kind = BundleKind.NOTE_GIFT;
                         share = GIFT_NOTE;
                     }
