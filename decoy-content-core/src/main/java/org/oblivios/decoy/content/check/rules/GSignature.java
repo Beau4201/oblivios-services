@@ -2,6 +2,7 @@
 package org.oblivios.decoy.content.check.rules;
 
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,6 +10,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BiFunction;
+import java.util.stream.Collectors;
+import org.oblivios.decoy.content.country.Sender;
+import org.oblivios.decoy.content.country.SenderKind;
 import org.oblivios.decoy.content.DeviceFacts;
 import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.check.Checks;
@@ -31,7 +35,7 @@ import org.oblivios.decoy.content.surface.Visit;
 /**
  * {@code G-SIGNATURE}: a value of a kind of text that more plans share than that kind can explain, which marks a decoy as
  * made by this generator. The kinds are the sets of visited sites and of number prefixes (each as one value), notes,
- * calendar titles, alarm labels, mail subjects and bodies, Bluetooth names and notification titles. Contact labels and
+ * calendar titles, alarm labels, subjects and bodies of mail from no sender of the country, Bluetooth names and notification titles. Contact labels and
  * saved network names are not kinds yet (their threshold needs the frequency of a value in its source). A value counts when it is in more than {@code signature.<kind>.max} percent of the plans of
  * the spreads of the persona's country and in at least {@value #MIN_PLANS} plans, so a chance repeat among few plans is no
  * report: the rule is weak under about 300 plans, which is its own limit. A value that every real phone shows is no
@@ -59,9 +63,13 @@ public final class GSignature implements PopulationRule {
             return out;
         });
         kinds.put("alarms", (v, p) -> new HashSet<>(v.calendar().alarms().stream().map(Alarm::label).filter(l -> !l.isBlank()).toList()));
+        // a real company sends every customer the same mail (owner, 2026-12-03): only mail of no sender of the country counts
         kinds.put("mail", (v, p) -> {
+            CountryPack pack = Checks.packOf(p);
+            Set<String> senders = Arrays.stream(SenderKind.values()).flatMap(k -> pack.senders(k).stream()).map(Sender::name)
+                    .collect(Collectors.toSet());
             Set<String> out = new HashSet<>();
-            v.mail().messages().forEach(m -> add(out, m));
+            v.mail().messages().stream().filter(m -> !senders.contains(m.from())).forEach(m -> add(out, m));
             return out;
         });
         kinds.put("prefixes", (v, p) -> one(new TreeSet<>(v.people().savedNumbers().stream()

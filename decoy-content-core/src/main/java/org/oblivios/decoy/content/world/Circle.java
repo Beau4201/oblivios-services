@@ -59,9 +59,10 @@ final class Circle {
             out.add(member(Relation.DATE, year - Math.max(18, age + r.nextInt(11) - 5), partnerGender(p.gender(), r), null));
         }
 
-        // parents 25 to 35 years older and at most 100; grandparents 20 to 30 years older than the parents and at most 95
+        // parents 25 to 35 years older and at most 100; grandparents as much older than the oldest parent and at most 95
         r = s.stream("circle.PARENT");
         int parentsAge = -1;
+        int oldestParent = -1;
         if (p.parentsAlive() && age + 25 <= 100) {
             int maxGap = Math.min(35, 100 - age);
             for (ParentAnswer parent : p.parents()) {
@@ -69,6 +70,7 @@ final class Circle {
                 if (parent.alive()) {
                     out.add(new Member(Relation.PARENT, year - (age + gap), parent.gender(), null, null, "", parent.calledAs()));
                     parentsAge = parentsAge < 0 ? age + gap : Math.min(parentsAge, age + gap);
+                    oldestParent = Math.max(oldestParent, age + gap);
                 }
             }
         }
@@ -80,7 +82,7 @@ final class Circle {
         if (parentsAge > 0 && age < 35) {
             int count = r.nextInt(3);
             for (int i = 0; i < count; i++) {
-                int g = parentsAge + 20 + r.nextInt(11);
+                int g = oldestParent + 25 + r.nextInt(11);
                 if (g <= 95) {
                     out.add(member(Relation.GRANDPARENT, year - g, gender(r), null));
                 }

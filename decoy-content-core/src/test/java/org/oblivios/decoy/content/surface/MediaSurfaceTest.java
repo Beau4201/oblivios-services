@@ -493,6 +493,33 @@ class MediaSurfaceTest {
         assertTrue(burstPairs > 0, "expected burst pairs seconds to minutes apart on shared events");
     }
 
+    /** Photos the owner took on different days show different places: they are no burst of one moment. */
+    @Test
+    void photosTakenDaysApartAreNoBurst() {
+        List<ChosenPhoto> apart = new ArrayList<>();
+        for (int i = 0; i < 24; i++) {
+            apart.add(new ChosenPhoto("/sdcard/DCIM/Camera/a_" + i + ".jpg",
+                    Instant.parse("2025-07-01T09:00:00Z").plus(Duration.ofDays(i).plusMinutes(17L * i)), Set.of(), BRIGHT));
+        }
+        CountryPack pack = nl();
+        DataSet data = DataSet.of(pack.code());
+        Persona p = TestSetup.derive(Seed.of(8, 1), profile(), 2026, data);
+        VolumeCounts vc = counts(YearMonth.of(2026, 10), 60, 10, 8, 1_000_000L);
+        VolumeModel v = VolumeModel.fromCounts(vc, Draws.of(Seed.of(8, 2)));
+        Draws story = Draws.of(Seed.of(8, 3));
+        World world = WorldBuilder.build(p, pack, data, story);
+        Chronicle chronicle = ChronicleBuilder.complete(ChronicleBuilder.frame(p, world, data, v, NOW, story),
+                List.of(), world, data, story);
+        List<Instant> taken = MediaSurface.generate(world, chronicle, v, vc, TestSetup.device(), CAM, apart,
+                        LanguagePack.of(p.language()), p.interests(), Draws.of(Seed.of(8, 7)))
+                .items().stream().filter(i -> i.kind() == MediaKind.CAMERA_CHOSEN).map(MediaItem::taken).sorted().toList();
+        assertTrue(taken.size() > 12, "placed " + taken.size());
+        for (int k = 1; k < taken.size(); k++) {
+            long secs = Duration.between(taken.get(k - 1), taken.get(k)).toSeconds();
+            assertTrue(secs > 120, "two photos of different days " + secs + " s apart at " + taken.get(k));
+        }
+    }
+
     @Test
     void savedImagesUseSixteenHexNamesNoExifAndDifferPerSeed() {
         Setup a = setup(1);

@@ -82,6 +82,27 @@ class PopulationRulesTest {
         assertEquals(List.of(), found, "two plans of six are 33 percent, but a chance repeat");
     }
 
+    private static org.oblivios.decoy.content.plan.ContentPlan mailed(String from) {
+        return RuleFixtures.with(RuleFixtures.bare(), new org.oblivios.decoy.content.surface.MailPlan(List.of(
+                new org.oblivios.decoy.content.surface.MailMessage(from, "Same subject", "Same body",
+                        java.time.Instant.parse("2026-11-20T10:00:00Z"), org.oblivios.decoy.content.surface.MailMessage.MailFolder.INBOX,
+                        true, List.of(), org.oblivios.decoy.content.origin.Origin.world("self"))), java.util.Optional.empty()));
+    }
+
+    /** A real company sends every customer the same mail (owner, 2026-12-03). */
+    @Test
+    void theMailOfASenderOfTheCountryIsNoSignature() {
+        String shop = Checks.packOf(RuleFixtures.bare().persona())
+                .senders(org.oblivios.decoy.content.country.SenderKind.SHOP).get(0).name();
+        assertEquals(List.of(), planted(List.of(mailed(shop), mailed(shop), mailed(shop))).only("G-SIGNATURE"));
+    }
+
+    @Test
+    void theSameMailFromNoSenderIsReported() {
+        List<Violation> found = planted(List.of(mailed("Nobody"), mailed("Nobody"), mailed("Nobody"))).only("G-SIGNATURE");
+        assertEquals(2, found.size(), "the subject and the body: " + found);
+    }
+
     @Test
     void platformStringsAreAllowed() {
         assertEquals(List.of(), notified("String A", "String A"), "every real phone with the app shows it");

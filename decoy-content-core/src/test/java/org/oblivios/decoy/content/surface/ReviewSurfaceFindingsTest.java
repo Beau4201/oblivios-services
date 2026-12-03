@@ -66,6 +66,19 @@ class ReviewSurfaceFindingsTest {
         assertTrue(s.start().plusSeconds(s.seconds()).isAfter(at), "the app is in front while the message goes: " + s);
     }
 
+    /** A quick chat is one stay of the messaging app, not a row of stays of a few seconds. */
+    @Test
+    void aQuickChatIsOneStayOfTheMessagingApp() {
+        Instant at = ago(3, 0);
+        List<SmsThread> chat = List.of(RuleFixtures.smsThread(RuleFixtures.number(1), null,
+                List.of(RuleFixtures.sms(at, false, "x", null), RuleFixtures.sms(at.plusSeconds(11), false, "y", null)), List.of()));
+        List<UsageSession> sessions = UsageSurface.generate(RuleFixtures.chronicle(), List.of(), List.of(), List.of(), chat, List.of())
+                .sessions();
+        assertEquals(1, sessions.size(), sessions.toString());
+        UsageSession s = sessions.get(0);
+        assertTrue(s.start().plusSeconds(s.seconds()).isAfter(at.plusSeconds(11)), "in front until the last message: " + s);
+    }
+
     /** T3 and T4: no messaging stay for an event, no camera stay for an event of which the gallery holds no photo. */
     @Test
     void anEventAloneOpensNeitherMessagingNorCamera() {

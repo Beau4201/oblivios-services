@@ -35,8 +35,7 @@ import org.oblivios.decoy.content.origin.Origin;
  * {@link #MAX_EVENT} (a trip, a working day) opens an app at no known moment and makes none.</li>
  * </ul>
  * No stay opens in a sleep or runs past now. One app is in front at a time: a stay ends where the next one begins.
- * shortcut: each message sent is a stay of its own, as each page is; merge the stays of one chat when a source gives how
- * long a conversation keeps the app in front.
+ * Messages sent while the messaging app is still in front share one stay; each page is a stay of its own.
  */
 public final class UsageSurface {
     /** The days of usage the platform keeps. */
@@ -224,11 +223,23 @@ public final class UsageSurface {
         }
         sessions.sort(Comparator.comparing(UsageSession::start).thenComparing(UsageSession::pkg)
                 .thenComparing(s -> s.origin().id()));
+        // a message sent while the messaging app is still in front is part of that stay: a quick chat is one stay
+        List<UsageSession> merged = new ArrayList<>(sessions.size());
+        for (UsageSession s : sessions) {
+            UsageSession last = merged.isEmpty() ? null : merged.get(merged.size() - 1);
+            if (last != null && s.pkg().equals(SystemApps.MESSAGING) && last.pkg().equals(SystemApps.MESSAGING)
+                    && !s.start().isAfter(last.start().plusSeconds(last.seconds()))) {
+                long upTo = Duration.between(last.start(), s.start().plusSeconds(s.seconds())).toSeconds();
+                merged.set(merged.size() - 1, new UsageSession(last.start(), (int) Math.max(last.seconds(), upTo), last.pkg(), last.origin()));
+            } else {
+                merged.add(s);
+            }
+        }
         // one app is in front at a time: a stay ends where the next begins or at now, and lasts a second at the least
-        List<UsageSession> trail = new ArrayList<>(sessions.size());
-        for (int i = 0; i < sessions.size(); i++) {
-            UsageSession s = sessions.get(i);
-            Instant until = i + 1 < sessions.size() ? sessions.get(i + 1).start() : chronicle.now();
+        List<UsageSession> trail = new ArrayList<>(merged.size());
+        for (int i = 0; i < merged.size(); i++) {
+            UsageSession s = merged.get(i);
+            Instant until = i + 1 < merged.size() ? merged.get(i + 1).start() : chronicle.now();
             long room = Duration.between(s.start(), until).toSeconds();
             if (s.seconds() > room) {
                 s = new UsageSession(s.start(), (int) Math.max(1, room), s.pkg(), s.origin());

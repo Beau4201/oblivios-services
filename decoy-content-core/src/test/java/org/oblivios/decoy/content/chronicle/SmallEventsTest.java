@@ -9,6 +9,7 @@ import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -171,6 +172,26 @@ class SmallEventsTest {
             double variance = perWeek.values().stream().mapToDouble(n -> (n - mean) * (n - mean)).sum() / (perWeek.size() - 1);
             assertTrue(variance / mean > 2, "seed " + seed + ": variance over mean of the weekly counts " + variance / mean);
         }
+    }
+
+    /** A flat count of calls a month is a tell: the months differ by more than the busy weeks alone make them. */
+    @Test
+    void callsComeInBusyAndQuietMonths() {
+        double spread = 0;
+        for (long seed = 1; seed <= 8; seed++) {
+            Built b = life(seed);
+            Chronicle c = complete(b, b.world(), seed);
+            YearMonth first = YearMonth.from(c.phoneStart().atZone(c.zone()));
+            YearMonth last = YearMonth.from(c.now().atZone(c.zone()));
+            Map<YearMonth, Long> perMonth = small(c, EventKind.CALL).stream()
+                    .map(e -> YearMonth.from(e.start().atZone(c.zone())))
+                    .filter(m -> m.isAfter(first) && m.isBefore(last))
+                    .collect(Collectors.groupingBy(m -> m, Collectors.counting()));
+            double mean = perMonth.values().stream().mapToLong(Long::longValue).average().orElseThrow();
+            double variance = perMonth.values().stream().mapToDouble(n -> (n - mean) * (n - mean)).sum() / (perMonth.size() - 1);
+            spread += Math.sqrt(variance) / mean / 8;
+        }
+        assertTrue(spread > 0.35, "standard deviation over mean of the monthly counts: " + spread);
     }
 
     @Test

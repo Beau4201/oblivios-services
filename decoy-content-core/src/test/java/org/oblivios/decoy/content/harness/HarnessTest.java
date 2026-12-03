@@ -133,10 +133,9 @@ public class HarnessTest {
         assertTrue(r.plans() > 0 && r.places() > 0, "no plan built or no place left empty, so nothing was checked");
         // every place a placement reports empty is in a row: the sum of the missing places of the plans built again
         int missing = 0;
-        int year = PlanHarness.NOW.atZone(java.time.ZoneOffset.UTC).getYear();
         for (int n = 0; n < c.seeds(); n++) {
             try {
-                missing += PlanHarness.build(PlanHarness.profile(c, n, year), PlanHarness.seed(n), SMALL, c.bundles(), c.now()).supply().demand()
+                missing += PlanHarness.build(PlanHarness.profile(c, n), PlanHarness.seed(n), SMALL, c.bundles(), c.now()).supply().demand()
                         .stream().mapToInt(d -> d.missing()).sum();
             } catch (IllegalArgumentException refused) {
                 // a class the plan refuses has no places
@@ -163,9 +162,8 @@ public class HarnessTest {
 
     /** The first plan of the classes that builds, with the answers it was built from (a class can be refused). */
     private static Object[] firstPlan(Config c) {
-        int year = c.now().atZone(java.time.ZoneOffset.UTC).getYear();
         for (int n = 0; n < c.seeds(); n++) {
-            PersonaProfile answers = PlanHarness.profile(c, n, year);
+            PersonaProfile answers = PlanHarness.profile(c, n);
             try {
                 return new Object[] {PlanHarness.build(answers, PlanHarness.seed(n), POOL, c.bundles(), c.now()), answers};
             } catch (IllegalArgumentException refused) {

@@ -115,6 +115,16 @@ class ReviewRuleFindingsTest {
         assertEquals(List.of(), usage(sent(at), List.of(), List.of(), stay(SystemApps.MESSAGING, at.minusSeconds(4), 30, SELF)));
     }
 
+    /** A later message of a chat goes while the app is still in front: it needs no stay of its own. */
+    @Test
+    void aMessageSentWhileTheMessagingAppIsInFrontPasses() {
+        Instant at = ago(3, 0);
+        List<SmsThread> chat = List.of(RuleFixtures.smsThread(number(1), null,
+                List.of(RuleFixtures.sms(at, false, "x", null), RuleFixtures.sms(at.plusSeconds(40), false, "y", null)), List.of()));
+        assertEquals(List.of(), usage(chat, List.of(), List.of(), stay(SystemApps.MESSAGING, at.minusSeconds(4), 60, SELF)));
+        assertEquals(1, usage(chat, List.of(), List.of(), stay(SystemApps.MESSAGING, at.minusSeconds(4), 30, SELF)).size());
+    }
+
     /** T3: the messaging app opens for a message of the store only. */
     @Test
     void aStayOfTheMessagingAppWithoutAMessageIsReported() {

@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Month;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -77,6 +78,8 @@ final class SmallEvents {
     private static final int RECENT_DAYS = 89;
     /** The sigma of the lognormal that gives how busy a week is with calls and messages; {@code [assumption]}, set against {@code N-BURST}. */
     private static final double WEEK_SPREAD = 0.5;
+    /** The sigma of the lognormal that gives how busy a month is, so that the months do not all hold one count; {@code [assumption]}. */
+    private static final double MONTH_SPREAD = 0.4;
 
     private final Chronicle before;
     private final World world;
@@ -480,9 +483,15 @@ final class SmallEvents {
                 WEEK_SPREAD * draws.stream("small.week." + monday).nextGaussian() - WEEK_SPREAD * WEEK_SPREAD / 2));
     }
 
+    /** How busy a month is with calls and messages, on top of the weeks: a lognormal of mean 1. */
+    private double month(LocalDate day) {
+        return Math.exp(MONTH_SPREAD * draws.stream("small.month." + YearMonth.from(day)).nextGaussian()
+                - MONTH_SPREAD * MONTH_SPREAD / 2);
+    }
+
     /** What a day does to calls and messages. */
     private double phone(LocalDate day) {
-        double f = (trip(day) != null ? 0.5 : 1) * week(day);
+        double f = (trip(day) != null ? 0.5 : 1) * week(day) * month(day);
         f *= weekend(day) || marked(day, EventKind.PUBLIC_HOLIDAY) ? 1.2 : 0.95;
         f *= marked(day, EventKind.BIRTHDAY) ? 1.2 : 1;
         f *= marked(day, EventKind.SICK) ? 0.8 : 1;

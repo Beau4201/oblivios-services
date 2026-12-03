@@ -5,9 +5,12 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
 import java.util.NavigableSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import org.oblivios.decoy.content.chronicle.Availability;
 import org.oblivios.decoy.content.chronicle.Chronicle;
@@ -41,7 +44,8 @@ import org.oblivios.decoy.content.surface.Visit;
  * that opens up to {@link UsageSurface#ANSWER_LAG} after it, and no other stay of the dialer exists: the persona cannot have
  * opened the dialer before a call that arrived, or for one that was missed, rejected or blocked.</li>
  * <li>A page visit and a message sent have a stay of the browser or of the messaging app that opens up to
- * {@link UsageSurface#OPENS_LEAD} before them.</li>
+ * {@link UsageSurface#OPENS_LEAD} before them; a message may also lie in a stay of the messaging app that is still in
+ * front.</li>
  * <li>No other stay of the messaging app exists, and no other stay of the browser but one of an event that opens it (a
  * search, a download). A stay of the camera is one of an event of which the gallery holds a photo.</li>
  * <li>A photo taken that names an event has a stay in the camera of that event; an event longer than
@@ -66,6 +70,7 @@ public final class TUsage implements OriginRule {
         NavigableSet<Instant> dialer = new TreeSet<>();
         NavigableSet<Instant> browser = new TreeSet<>();
         NavigableSet<Instant> messaging = new TreeSet<>();
+        NavigableMap<Instant, Instant> inFront = new TreeMap<>();
         for (UsageSession s : sessions) {
             stays.add(s.origin().id() + "/" + s.pkg());
             if (s.pkg().equals(SystemApps.DIALER)) {
@@ -74,6 +79,7 @@ public final class TUsage implements OriginRule {
                 browser.add(s.start());
             } else if (s.pkg().equals(SystemApps.MESSAGING)) {
                 messaging.add(s.start());
+                inFront.put(s.start(), s.start().plusSeconds(s.seconds()));
             }
         }
         calls(v, c, availability, dialer, out);
@@ -91,8 +97,10 @@ public final class TUsage implements OriginRule {
                     continue;
                 }
                 sent.add(m.at());
-                if (UsageSurface.leavesStayAt(m.at(), c, availability) && !opens(messaging, m.at())) {
-                    out.add(new Violation(id(), "a message sent at " + m.at() + " has no stay in " + SystemApps.MESSAGING + " that opens before it"));
+                Map.Entry<Instant, Instant> stay = inFront.floorEntry(m.at());
+                if (UsageSurface.leavesStayAt(m.at(), c, availability) && !opens(messaging, m.at())
+                        && (stay == null || m.at().isAfter(stay.getValue()))) {
+                    out.add(new Violation(id(), "a message sent at " + m.at() + " has no stay in " + SystemApps.MESSAGING + " that opens before it or holds it"));
                 }
             }
         }

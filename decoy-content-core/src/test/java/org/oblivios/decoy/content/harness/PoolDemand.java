@@ -75,9 +75,8 @@ public final class PoolDemand {
         int closeEmpty = 0;
         long pool = 0;
         long eligible = 0;
-        int year = c.now().atZone(ZoneOffset.UTC).getYear();
         for (int n = 0; n < c.seeds(); n++) {
-            PersonaProfile profile = PlanHarness.profile(c, n, year);
+            PersonaProfile profile = PlanHarness.profile(c, n);
             ContentPlan p;
             try {
                 p = PlanHarness.build(profile, PlanHarness.seed(n), c.pool(), c.bundles(), c.now());

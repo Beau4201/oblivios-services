@@ -73,6 +73,8 @@ public final class MediaSurface {
     private static final long CLOCK_LIMIT_SECONDS = 3 * 3600L;
     private static final int BURST_MIN_SECONDS = 8;
     private static final int BURST_MAX_SECONDS = 180;
+    /** Photos the owner took this close to each other may be one burst in the story [assumption]. */
+    private static final Duration ONE_MOMENT = Duration.ofMinutes(10);
     /** How far from its moment an item with a taken name looks for a free one [assumption]. */
     private static final int NAME_SEARCH_SECONDS = 600;
     private static final int ADDED_AFTER_LEAST_MILLIS = 1_000;
@@ -218,6 +220,8 @@ public final class MediaSurface {
             int burstLimit = Math.max(2, (int) Math.round(1.0 + world.habits().activity().photoBurst() * 2.0));
             Map<String, Instant> lastOnEvent = new HashMap<>();
             Map<String, Integer> countOnEvent = new HashMap<>();
+            // when the owner took the last photo placed on an event: only photos of one moment make a burst
+            Map<String, Instant> takenOnEvent = new HashMap<>();
 
             int placed = 0;
             int dropped = 0;
@@ -227,10 +231,12 @@ public final class MediaSurface {
                 Placement p = null;
                 if (placed < cameraTarget) {
                     // drawn for a pinned photo too, so that the other photos keep the draws they had
-                    p = pickEvent(photo, primary, secondary, lastOnEvent, countOnEvent, burstLimit, r);
+                    p = pickEvent(photo, primary, secondary, ofOneMoment(photo, lastOnEvent, takenOnEvent), countOnEvent,
+                            burstLimit, r);
                 }
                 if (pin != null) {
-                    p = onPinnedEvent(photo, pin, lastOnEvent, countOnEvent, burstLimit, pinStream);
+                    p = onPinnedEvent(photo, pin, ofOneMoment(photo, lastOnEvent, takenOnEvent), countOnEvent, burstLimit,
+                            pinStream);
                 } else if (p == null) {
                     dropped++;
                     continue;
@@ -252,6 +258,7 @@ public final class MediaSurface {
                     outOfSeason++;
                 }
                 lastOnEvent.put(p.event().id(), named.at());
+                takenOnEvent.put(p.event().id(), photo.taken());
                 int count = countOnEvent.merge(p.event().id(), 1, Integer::sum);
                 if (count >= burstLimit * 2) {
                     primary.remove(p.event());
@@ -279,6 +286,17 @@ public final class MediaSurface {
         }
 
         private record Placement(Event event, Instant at) {}
+
+        /**
+         * The events where {@code photo} can follow the last photo seconds later: the owner took both within
+         * {@link #ONE_MOMENT}. Photos taken further apart show other places, so they make no burst.
+         */
+        private static Map<String, Instant> ofOneMoment(ChosenPhoto photo, Map<String, Instant> lastOnEvent,
+                Map<String, Instant> takenOnEvent) {
+            Map<String, Instant> out = new HashMap<>(lastOnEvent);
+            out.keySet().removeIf(id -> Duration.between(takenOnEvent.get(id), photo.taken()).abs().compareTo(ONE_MOMENT) > 0);
+            return out;
+        }
 
         /** The photo on the event the owner pinned it to, at a moment that is in the story, awake and fits its light. */
         private Placement onPinnedEvent(ChosenPhoto photo, String eventId, Map<String, Instant> lastOnEvent,
@@ -331,7 +349,7 @@ public final class MediaSurface {
                 int burstLimit, boolean requireSeason, boolean burstOnly, RandomGenerator r) {
             for (Event e : events) {
                 int used = countOnEvent.getOrDefault(e.id(), 0);
-                if (burstOnly && (used == 0 || used >= burstLimit)) {
+                if (burstOnly && (!lastOnEvent.containsKey(e.id()) || used >= burstLimit)) {
                     continue;
                 }
                 if (!burstOnly && used >= burstLimit * 2) {

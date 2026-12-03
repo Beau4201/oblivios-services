@@ -649,6 +649,22 @@ class PeopleSurfaceTest {
         }
     }
 
+    /** A grandparent is as much older than either parent as a parent is older than the persona, at least 25 years. */
+    @Test
+    void grandparentsAreAGenerationAboveEveryParent() {
+        boolean seen = false;
+        for (long n = 0; n < 60; n++) {
+            Setup s = setup(n, b -> b.birthYear(YEAR - 20).parents(org.oblivios.decoy.content.TestSetup.parents(true)));
+            for (WorldPerson grand : of(s, Relation.GRANDPARENT)) {
+                for (WorldPerson parent : of(s, Relation.PARENT)) {
+                    assertTrue(ageOf(grand) - ageOf(parent) >= 25, "grandparent " + ageOf(grand) + ", parent " + ageOf(parent));
+                    seen = true;
+                }
+            }
+        }
+        assertTrue(seen);
+    }
+
     @Test
     void grandparentsAreAtMost95() {
         boolean seen = false;

@@ -112,10 +112,9 @@ public final class PhoneRenderer {
         Path dir = Path.of(a.get("out"));
         Files.createDirectories(dir);
         int above = Integer.parseInt(a.getOrDefault("above", String.valueOf(ABOVE)));
-        int year = c.now().atZone(ZoneOffset.UTC).getYear();
         int written = 0;
         for (int n = 0; n < c.seeds(); n++) {
-            PersonaProfile answers = PlanHarness.profile(c, n, year);
+            PersonaProfile answers = PlanHarness.profile(c, n);
             ContentPlan plan;
             try {
                 plan = PlanHarness.build(answers, PlanHarness.seed(n), c.pool(), c.bundles(), c.now());

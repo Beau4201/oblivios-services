@@ -69,8 +69,8 @@ public record PersonaClass(JobKind job, Relationship relationship, ChildBand chi
      * The profile of this class for the inputs: its fields given, the birth year and 1 or 2 children drawn in the bands,
      * and one trip of the year, because the rules about days away judge nothing without one.
      */
-    public PersonaProfile profile(PersonaInputs in, RandomGenerator r, int year) {
-        int birthYear = year - (age.from() + r.nextInt(age.to() - age.from() + 1));
+    public PersonaProfile profile(PersonaInputs in, RandomGenerator r, YearMonth now) {
+        int birthYear = now.getYear() - (age.from() + r.nextInt(age.to() - age.from() + 1));
         List<Integer> kids = new ArrayList<>();
         if (children != ChildBand.NONE) {
             int count = 1 + r.nextInt(2);
@@ -79,9 +79,9 @@ public record PersonaClass(JobKind job, Relationship relationship, ChildBand chi
             }
             kids.sort(null);
         }
-        // far enough to fly, near enough to drive in the fewest days drawn; a month that every run's year has behind it
+        // far enough to fly, near enough to drive in the fewest days drawn; one of the ten months before this one
         boolean flies = r.nextBoolean();
-        TripAnswer trip = new TripAnswer(YearMonth.of(year, 1 + r.nextInt(10)), 3 + r.nextInt(12), flies ? "ES" : "DE",
+        TripAnswer trip = new TripAnswer(now.minusMonths(10 - r.nextInt(10)), 3 + r.nextInt(12), flies ? "ES" : "DE",
                 flies ? TravelMode.PLANE : TravelMode.CAR);
         return PersonaProfile.builder(in).job(job).relationship(relationship).housing(housing)
                 .children(TestSetup.aged(kids.toArray(Integer[]::new))).birthYear(birthYear).languages(List.of(language))

@@ -182,11 +182,10 @@ public final class PlanHarness {
         List<org.oblivios.decoy.content.Persona> personas = new ArrayList<>();
         int plans = 0;
         int refused = 0;
-        int year = c.now().atZone(ZoneOffset.UTC).getYear();
         for (int n = 0; n < c.seeds(); n++) {
             Seed seed = seed(n);
             PersonaClass cls = classOf(c, n);
-            PersonaProfile profile = profile(c, n, year);
+            PersonaProfile profile = profile(c, n);
             int[] count = cls == null ? null : classes.computeIfAbsent(cls, k -> new int[2]);
             ContentPlan p;
             long started = System.nanoTime();
@@ -247,10 +246,11 @@ public final class PlanHarness {
     }
 
     /** The answers of plan {@code n}: its class's, or the audit's inputs. */
-    static PersonaProfile profile(Config c, int n, int year) {
+    static PersonaProfile profile(Config c, int n) {
         PersonaClass cls = classOf(c, n);
         return cls == null ? PersonaProfile.open(inputs("nl", "NL"))
-                : cls.profile(inputs(cls.language(), cls.country()), seed(n).stream("harness.class"), year);
+                : cls.profile(inputs(cls.language(), cls.country()), seed(n).stream("harness.class"),
+                        java.time.YearMonth.from(c.now().atZone(java.time.ZoneOffset.UTC)));
     }
 
     private static void add(Map<String, List<String>> examples, String key, String text) {
