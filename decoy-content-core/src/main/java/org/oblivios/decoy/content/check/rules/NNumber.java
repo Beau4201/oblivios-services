@@ -2,11 +2,15 @@
 package org.oblivios.decoy.content.check.rules;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.oblivios.decoy.content.Persona;
+import org.oblivios.decoy.content.country.Sender;
+import org.oblivios.decoy.content.country.SenderKind;
 import org.oblivios.decoy.content.check.ExaminerRule;
 import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.Violation;
@@ -37,9 +41,12 @@ public final class NNumber implements ExaminerRule {
         v.people().calls().stream().filter(c -> !c.number().isEmpty()).forEach(c -> numbers.add(c.number()));
         v.people().voicemails().forEach(m -> numbers.add(m.fromNumber()));
         numbers.addAll(v.people().blocked());
+        // a company's own short code (a sender id of the pack) is no person's number
+        Set<String> senderIds = Arrays.stream(SenderKind.values()).flatMap(k -> pack.senders(k).stream()).map(Sender::id)
+                .collect(Collectors.toSet());
         for (SmsThread t : v.people().threads()) {
             for (String address : t.address().split(";")) {
-                if (NUMBER.matcher(address).matches()) {
+                if (NUMBER.matcher(address).matches() && !(t.senderKind() != null && senderIds.contains(address))) {
                     numbers.add(address);
                 }
             }

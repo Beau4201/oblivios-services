@@ -38,7 +38,9 @@ class QuestionEffectTest {
             Map.entry(Question.STYLE, Set.of("people")), Map.entry(Question.VOICE_NOTES, Set.of("people")),
             Map.entry(Question.CHILDREN, Set.of("calendar", "media", "people")), Map.entry(Question.PETS, Set.of("calendar", "media")),
             Map.entry(Question.GIVEN_NAME, Set.of("people")), Map.entry(Question.FAMILY_NAME, Set.of("people")),
-            Map.entry(Question.TRANSPORT, Set.of("calendar")), Map.entry(Question.ACTIVITIES, Set.of("calendar", "media")),
+            Map.entry(Question.TRANSPORT, Set.of("calendar", "network")),
+            Map.entry(Question.CITY, Set.of("network")), Map.entry(Question.OPERATOR, Set.of("browser", "network")),
+            Map.entry(Question.BANK, Set.of("browser")), Map.entry(Question.SUPERMARKET, Set.of("browser", "usage")), Map.entry(Question.ACTIVITIES, Set.of("calendar", "media")),
             Map.entry(Question.INTERESTS, Set.of("browser", "media")), Map.entry(Question.LANGUAGES, Set.of("device")),
             Map.entry(Question.FRIEND_GROUPS, Set.of("people")), Map.entry(Question.RELATIONSHIP, Set.of("people")),
             Map.entry(Question.PARTNER_AT_HOME, Set.of("people")), Map.entry(Question.HOUSEHOLD, Set.of("people")));

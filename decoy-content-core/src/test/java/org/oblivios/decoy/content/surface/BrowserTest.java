@@ -101,6 +101,14 @@ class BrowserTest {
         return setup(n, travelling(), 30, SITES, searchWords());
     }
 
+    /** A shop that mails and has no site is never visited, so nothing on the phone shows why it mails (ADR-400). */
+    @Test
+    void everyShopThatSendsHasASite() {
+        for (var shop : nl().senders(org.oblivios.decoy.content.country.SenderKind.SHOP)) {
+            assertTrue(SITES.ofCompany(shop.name()).isPresent(), "no site for " + shop.name());
+        }
+    }
+
     private static Event event(Setup s, Origin o) {
         return s.chronicle().event(o.id()).orElseThrow(() -> new AssertionError("origin " + o + " is no event"));
     }

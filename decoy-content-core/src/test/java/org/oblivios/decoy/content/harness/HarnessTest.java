@@ -78,6 +78,22 @@ public class HarnessTest {
         }
     }
 
+    /** Hostile reading 2026-12-02: two sleeps of a night worker on one day overlapped. */
+    @Test
+    void aNightWorkerNeverSleepsTwiceAtOnce() {
+        org.oblivios.decoy.content.persona.PersonaProfile nights = org.oblivios.decoy.content.persona.Profiles
+                .fullBuilder(org.oblivios.decoy.content.persona.Profiles.inputs())
+                .job(org.oblivios.decoy.content.persona.PersonaProfile.JobKind.SHIFT)
+                .work(new org.oblivios.decoy.content.persona.WorkPattern(java.util.EnumSet.allOf(java.time.DayOfWeek.class),
+                        java.time.LocalTime.of(22, 0), java.time.LocalTime.of(6, 0), true))
+                .build();
+        for (long seed = 1; seed <= 30; seed++) {
+            var plan = PlanHarness.plan(nights, org.oblivios.decoy.content.Seed.of(seed, 1));
+            assertEquals(java.util.List.of(), org.oblivios.decoy.content.check.Checks.all(plan).stream()
+                    .filter(v -> v.ruleId().equals("T-OVERLAP")).toList(), "seed " + seed);
+        }
+    }
+
     @Test
     void knownFailingRulesStillFail() {
         Report r = forty();

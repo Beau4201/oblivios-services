@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.check.rules;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,21 +19,29 @@ import org.oblivios.decoy.content.check.ExaminerRule;
 import org.oblivios.decoy.content.check.PhoneViews;
 import org.oblivios.decoy.content.check.Violation;
 import org.oblivios.decoy.content.country.CountryPack;
+import org.oblivios.decoy.content.country.Sender;
+import org.oblivios.decoy.content.data.SiteData;
 import org.oblivios.decoy.content.data.Spreads;
 import org.oblivios.decoy.content.surface.CalEvent;
 import org.oblivios.decoy.content.surface.Contact;
+import org.oblivios.decoy.content.surface.MailMessage;
 import org.oblivios.decoy.content.surface.SmsMessage;
 import org.oblivios.decoy.content.surface.SmsThread;
 
 /**
  * {@code G-TIDY}: a phone whose loose ends lie outside the ranges {@code tidiness.*} of the spreads, too tidy as much
  * as too loose (ADR-337). Two shares, each judged from 20 items on ({@code [assumption]}): contacts with a number
- * that no call, voicemail or thread reaches; and service texts and mails whose sender shows nowhere else, in no visit, saved login,
- * calendar entry or note. A third, calendar entries with every trace, is removed (ADR-384): an examiner cannot know a
+ * that no call, voicemail or thread reaches; and service texts and mails whose cause shows nowhere: the sender, by name or
+ * by the domain of its site, in no visit, saved login, calendar entry or note, and for a parcel carrier no mail of a shop
+ * shortly before; a shop's own mail is left to {@code S-CAUSE} (owner, 2026-12-03). A third, calendar entries with every trace, is removed (ADR-384): an examiner cannot know a
  * person's habits and nothing in the generator wrote the traces it asked for.
  */
 public final class GTidy implements ExaminerRule {
     private static final int ENOUGH = 20;
+    /** How long before a carrier's message the order may lie: delivery takes 4 days, and waits out a trip {@code [assumption]}. */
+    private static final Duration ORDERED_WITHIN = Duration.ofDays(21);
+
+    private record Sent(String company, Instant at) {}
 
     @Override
     public String id() {
@@ -65,22 +74,39 @@ public final class GTidy implements ExaminerRule {
         for (SenderKind kind : SenderKind.values()) {
             pack.senders(kind).stream().filter(s -> !s.id().isEmpty()).forEach(s -> companies.put(s.id(), s.name()));
         }
-        List<String> senders = new ArrayList<>();
+        List<Sent> sent = new ArrayList<>();
         for (SmsThread t : v.people().threads()) {
             if (t.senderKind() != null) {
                 String company = companies.getOrDefault(t.address(), t.address());
-                t.messages().stream().filter(SmsMessage::incoming).forEach(m -> senders.add(company));
+                t.messages().stream().filter(SmsMessage::incoming).forEach(m -> sent.add(new Sent(company, m.at())));
             }
         }
-        v.mail().messages().forEach(m -> senders.add(m.from()));
+        v.mail().messages().forEach(m -> sent.add(new Sent(m.from(), m.date())));
         String elsewhere = joined(Stream.of(
                 v.browser().history().stream().map(x -> x.domain() + " " + x.url()),
                 v.vault().entries().stream().map(x -> x.domain()),
                 v.calendar().events().stream().map(CalEvent::title),
                 v.calendar().notes().stream().map(x -> x.text())).flatMap(s -> s));
-        long unexplained = senders.stream().filter(s -> !elsewhere.contains(plain(s))).count();
-        judge(unexplained, senders.size(), "tidiness.unexplainedMessages", "service messages whose cause shows nowhere", spreads,
+        Set<String> carriers = names(pack, SenderKind.PARCEL);
+        Set<String> shops = names(pack, SenderKind.SHOP);
+        List<Instant> shopMails = v.mail().messages().stream().filter(m -> shops.contains(m.from())).map(MailMessage::date).toList();
+        // a shop's mail has its cause in an order that S-CAUSE judges, and years of it show in no 90 days of history
+        sent.removeIf(s -> shops.contains(s.company()));
+        SiteData sites = SiteData.load(pack.code());
+        long unexplained = sent.stream()
+                .filter(s -> !elsewhere.contains(plain(s.company())))
+                // a company whose site is not named after it shows by the site's domain
+                .filter(s -> sites.ofCompany(s.company()).map(x -> !elsewhere.contains(plain(x.domain()))).orElse(true))
+                // a parcel's cause is an order, which a mail of a shop shortly before shows
+                .filter(s -> !carriers.contains(s.company()) || shopMails.stream()
+                        .noneMatch(at -> !at.isAfter(s.at()) && !at.isBefore(s.at().minus(ORDERED_WITHIN))))
+                .count();
+        judge(unexplained, sent.size(), "tidiness.unexplainedMessages", "service messages whose cause shows nowhere", spreads,
                 out);
+    }
+
+    private static Set<String> names(CountryPack pack, SenderKind kind) {
+        return pack.senders(kind).stream().map(Sender::name).collect(Collectors.toSet());
     }
 
     /** One line for each text, so that nothing is found across two of them. */

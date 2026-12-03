@@ -24,6 +24,8 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.oblivios.decoy.content.Persona;
 import org.oblivios.decoy.content.country.SenderKind;
+import org.oblivios.decoy.content.origin.Origin;
+import org.oblivios.decoy.content.surface.MailMessage;
 import org.oblivios.decoy.content.persona.PersonaProfile.Transport;
 import org.oblivios.decoy.content.plan.ContentPlan;
 import org.oblivios.decoy.content.surface.BluetoothPair;
@@ -228,6 +230,17 @@ class ExaminerRulesTest {
         assertEquals(4, count(with(bare(), people), "N-NUMBER"));
     }
 
+    /** A company may send from a short code of its own (Simyo, 1210); any other short number of a thread is still reported. */
+    @Test
+    void aShortCodeOfASenderOfTheCountryIsNoPersonsNumber() {
+        People people = new People(List.of(), List.of(), List.of(
+                RuleFixtures.smsThread("1210", SenderKind.OPERATOR, List.of(RuleFixtures.sms(ago(3, 0), true, "x", null)),
+                        List.of()),
+                RuleFixtures.smsThread("9999", SenderKind.OPERATOR, List.of(RuleFixtures.sms(ago(3, 0), true, "x", null)),
+                        List.of())), List.of(), List.of());
+        assertEquals(1, count(with(bare(), people), "N-NUMBER"));
+    }
+
     @Test
     void aPhoneThatIsTooTidyIsReported() {
         // no contact unused
@@ -263,6 +276,47 @@ class ExaminerRulesTest {
         String site = name.toLowerCase(Locale.ROOT).replace(" ", "") + ".nl";
         BrowserPlan seen = new BrowserPlan(List.of(RuleFixtures.visit(site, "https://" + site + "/", ago(4, 0))), List.of(), List.of(), List.of());
         assertEquals(0, count(with(bare(), people, seen), "G-TIDY"));
+    }
+
+    /** A parcel has its cause in an order: a mail of a shop shortly before the carrier's message shows it. */
+    @Test
+    void aCarrierMessageIsExplainedByAShopMailBefore() {
+        List<SmsMessage> texts = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            texts.add(RuleFixtures.sms(ago(3 + i, 0), true, "x", null));
+        }
+        People people = new People(List.of(), List.of(), List.of(RuleFixtures.smsThread(
+                RuleFixtures.sender(SenderKind.PARCEL), SenderKind.PARCEL, texts, List.of())), List.of(), List.of());
+        String shop = RuleFixtures.sender(SenderKind.SHOP);
+        assertEquals(0, count(with(bare(), people, shopMail(shop, ago(23, 0))), "G-TIDY"), "ordered shortly before");
+        assertEquals(1, count(with(bare(), people, shopMail(shop, ago(60, 0))), "G-TIDY"), "ordered long before");
+        assertEquals(1, count(with(bare(), people, shopMail(shop, ago(1, 0))), "G-TIDY"), "ordered after");
+    }
+
+    void aCompanyShowsByTheDomainOfItsSite() {
+        MailPlan mail = mailsFrom("VodafoneZiggo");
+        assertEquals(1, count(with(bare(), mail), "G-TIDY"));
+        BrowserPlan seen = new BrowserPlan(List.of(RuleFixtures.visit("vodafone.nl", "https://www.vodafone.nl/", ago(4, 0))),
+                List.of(), List.of(), List.of());
+        assertEquals(0, count(with(bare(), mail, seen), "G-TIDY"));
+    }
+
+    /** A shop's mail has its cause in an order, which S-CAUSE judges; an old newsletter shows in no 90 days of history. */
+    @Test
+    void aShopsMailIsLeftToItsCause() {
+        assertEquals(0, count(with(bare(), mailsFrom(RuleFixtures.sender(SenderKind.SHOP))), "G-TIDY"));
+    }
+
+    private static MailPlan mailsFrom(String company) {
+        List<MailMessage> mails = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            mails.add(RuleFixtures.mail(company, "x", "x", ago(3 + i, 0), Origin.world("self")));
+        }
+        return new MailPlan(mails, Optional.empty());
+    }
+
+    private static MailPlan shopMail(String shop, Instant at) {
+        return new MailPlan(List.of(RuleFixtures.mail(shop, "x", "x", at, Origin.world("self"))), Optional.empty());
     }
 
     @Test
