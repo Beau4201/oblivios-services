@@ -8,3 +8,6 @@ out/
 .superpowers/
 .vscode/
 target/
+# never commit the decoy conversation pool or writer bundles: not published before a release
+decoy-content-core/src/main/resources/org/oblivios/decoy/content/data/pool/
+decoy-content-core/src/main/resources/org/oblivios/decoy/content/data/bundle/

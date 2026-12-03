@@ -20,6 +20,20 @@ dependencies {
 
 tasks.test { useJUnitPlatform() }
 
+// The conversation pool and the writer bundles are not published before a release: they come from the private checkout
+// beside this one and are never committed here. Without that checkout the library is built without them.
+val privateContent = file("../../oblivios-foundation/tools/decoy-pool")
+tasks.processResources {
+    from(privateContent.resolve("pool")) {
+        include("*.pool")
+        into("org/oblivios/decoy/content/data/pool")
+    }
+    from(privateContent.resolve("bundles")) {
+        include("*.bundle")
+        into("org/oblivios/decoy/content/data/bundle")
+    }
+}
+
 // The places of the threads that the pool left empty, for the writer's briefs (plan Task 27):
 // ./gradlew :decoy-content-core:poolDemand --args="--seeds 2000 --pool <file> --out <tsv>"
 tasks.register<JavaExec>("poolDemand") {
