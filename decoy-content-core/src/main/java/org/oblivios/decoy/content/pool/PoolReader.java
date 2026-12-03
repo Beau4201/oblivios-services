@@ -290,6 +290,7 @@ public final class PoolReader {
             case "change" -> change(t, message, ln, id);
             case "money" -> money(t, message, ln, id);
             case "media" -> media(t, message, ln, id);
+            case "needs" -> needs(t, message, ln, id);
             default -> throw new Bad(ln, id + ": unknown annotation kind '" + clip(t[1]) + "'");
         };
     }
@@ -404,6 +405,38 @@ public final class PoolReader {
             value(SenderKind.class, to, ln, id);
         }
         return new MoneyNote(message, decimal(required(k, "value", ln, id), ln, id), side(required(k, "from", ln, id), ln, id), to);
+    }
+
+    /** One need a line: {@code fact=}, {@code boss=yes}, {@code child=}, {@code part= event=}, {@code weekday= day=}, {@code never=}. */
+    private static Annotation needs(String[] t, int message, int ln, String id) throws Bad {
+        int eq = t.length < 3 ? -1 : t[2].indexOf('=');
+        if (eq <= 0) {
+            throw new Bad(ln, id + ": a needs annotation reads '@n needs kind=value'");
+        }
+        String name = t[2].substring(0, eq);
+        NeedNote.Kind kind = java.util.Arrays.stream(NeedNote.Kind.values())
+                .filter(k -> k.name().toLowerCase(java.util.Locale.ROOT).equals(name)).findFirst()
+                .orElseThrow(() -> new Bad(ln, id + ": '" + clip(name) + "' is no need"));
+        String value = t[2].substring(eq + 1);
+        Map<String, String> k = keys(t, 3, switch (kind) {
+            case PART -> List.of("event");
+            case WEEKDAY -> List.of("day");
+            default -> List.of();
+        }, ln, id);
+        boolean known = switch (kind) {
+            case FACT -> java.util.Arrays.stream(Fact.values()).anyMatch(f -> f.name().equals(value));
+            case BOSS -> value.equals("yes");
+            case CHILD -> value.matches("[0-9]|[1-5][0-9]|60");
+            case PART -> Set.of("MORNING", "AFTERNOON", "EVENING", "NIGHT").contains(value);
+            case WEEKDAY -> Set.of("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN").contains(value);
+            case NEVER -> Set.of("SHOP_KIND", "FAITH", "MESSENGER", "INTRODUCTION").contains(value);
+        };
+        if (!known) {
+            throw new Bad(ln, id + ": '" + clip(value) + "' is no value of needs " + name);
+        }
+        String event = kind == NeedNote.Kind.PART ? noteId(required(k, "event", ln, id), ln, id) : null;
+        int offset = kind == NeedNote.Kind.WEEKDAY ? dayOffset(required(k, "day", ln, id), ln, id) : 0;
+        return new NeedNote(message, kind, value, event, offset);
     }
 
     private static Annotation media(String[] t, int message, int ln, String id) throws Bad {

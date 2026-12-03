@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.pool;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -318,6 +319,24 @@ class PoolReaderTest {
             assertEquals(notes.length, read.size());
             String[] lines = read.stream().map(AnnotationLines::of).toArray(String[]::new);
             assertEquals(read, read(annotated("nl-1-1", FIRST, lines)).conversations().get(0).annotations());
+        }
+    }
+
+    @Test
+    void readsAndWritesEveryNeed() {
+        String[] needs = {"@1 event e1 MEETUP day=+1 at=19:00", "@1 needs fact=SELF_EMPLOYED", "@1 needs boss=yes",
+                "@2 needs child=6", "@2 needs part=EVENING event=e1", "@3 needs weekday=SAT day=+3", "@4 needs never=MESSENGER"};
+        PoolRead r = read(annotated("x", FIRST, needs));
+        assertEquals(List.of(), r.errors());
+        List<Annotation> a = r.conversations().get(0).annotations();
+        assertEquals(new NeedNote(2, NeedNote.Kind.CHILD, "6", null, 0), a.get(3));
+        assertEquals(new NeedNote(2, NeedNote.Kind.PART, "EVENING", "e1", 0), a.get(4));
+        assertEquals(new NeedNote(3, NeedNote.Kind.WEEKDAY, "SAT", null, 3), a.get(5));
+        assertArrayEquals(needs, a.stream().map(AnnotationLines::of).toArray(String[]::new));
+        for (String bad : List.of("@1 needs fact=UNICORN", "@1 needs boss=no", "@1 needs child=61", "@1 needs child=x",
+                "@1 needs part=EVENING", "@1 needs part=EVENING event=zz", "@1 needs weekday=SAT", "@1 needs never=OTHER",
+                "@1 needs boss=yes child=3", "@1 needs colour=red", "@1 needs")) {
+            assertRejected(annotated("x", FIRST, bad), bad);
         }
     }
 

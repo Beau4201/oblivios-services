@@ -32,6 +32,10 @@ public final class AnnotationLines {
             return head + "change " + c.kind() + " who=" + c.who();
         } else if (a instanceof MoneyNote m) {
             return head + "money slot=AMOUNT value=" + m.value() + " from=" + m.from() + " to=" + m.to();
+        } else if (a instanceof NeedNote n) {
+            return head + "needs " + n.kind().name().toLowerCase(java.util.Locale.ROOT) + "=" + n.value()
+                    + (n.event() == null ? "" : " event=" + n.event())
+                    + (n.kind() == NeedNote.Kind.WEEKDAY ? " day=" + offset(n.dayOffset()) : "");
         }
         MediaNote m = (MediaNote) a;
         return head + "media " + m.kind() + " by=" + m.by() + (m.event() == null ? "" : " event=" + m.event());

@@ -83,11 +83,15 @@ class ConversationPlacerTest {
     }
 
     private static Fixture fixture() {
+        return fixture(List.of());
+    }
+
+    private static Fixture fixture(List<org.oblivios.decoy.content.persona.ChildAnswer> children) {
         PersonaInputs in = Profiles.inputs();
         PersonaInputs at = new PersonaInputs(in.givenName(), in.familyName(), "utrecht", in.countryCode(), in.zone(), in.locale());
         WorkPattern hours = new WorkPattern(EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.FRIDAY), LocalTime.of(9, 0), LocalTime.of(17, 0), false);
         PersonaProfile profile = PersonaProfile.builder(at).birthYear(1988).gender(Gender.FEMALE).languages(List.of("nl"))
-                .transport(Transport.BIKE).children(List.of()).activities(List.of()).job(JobKind.OFFICE).work(hours).build();
+                .transport(Transport.BIKE).children(children).activities(List.of()).job(JobKind.OFFICE).work(hours).build();
         CountryPack pack = Packs.load("NL").orElseThrow();
         Persona persona = TestSetup.derive(Seed.of(7, 7), profile, 2026);
         Draws draws = Draws.of(Seed.of(7, 8));
@@ -890,6 +894,81 @@ class ConversationPlacerTest {
         assertTrue(placeWith(f, Leanings.NONE, f.styles(), pool, f.draws()).conversations().isEmpty(), "a fact the persona lacks was presumed");
         assertFalse(placeWith(f, leanings(PersonaProfile.Texting.MEDIUM, Set.of(), Set.of(PersonaProfile.Fact.DOG), null), f.styles(), pool,
                 f.draws()).conversations().isEmpty(), "nothing was placed for a persona with the fact");
+    }
+
+    // ---- what a conversation needs of the persona (ADR-404) ----
+
+    private static NeedNote need(NeedNote.Kind kind, String value) {
+        return new NeedNote(1, kind, value, null, 0);
+    }
+
+    private static boolean placed(Fixture f, Set<PersonaProfile.Fact> facts, List<String> texts, Annotation... notes) {
+        List<PoolConversation> pool = manyWith(f, f.contacts().get(0), 6, texts, List.of(notes));
+        return !placeWith(f, leanings(PersonaProfile.Texting.MEDIUM, Set.of(), facts, null), f.styles(), pool, f.draws())
+                .conversations().isEmpty();
+    }
+
+    @Test
+    void aNeedTheOwnerDoesNotMeetKeepsTheConversationOut() {
+        Fixture f = fixture();
+        List<String> texts = List.of("tok", "tok", "tok");
+        assertTrue(placed(f, Set.of(), texts), "the control conversation was not placed");
+        for (String never : List.of("SHOP_KIND", "FAITH", "MESSENGER", "INTRODUCTION")) {
+            assertFalse(placed(f, Set.of(), texts, need(NeedNote.Kind.NEVER, never)), never);
+        }
+        NeedNote own = need(NeedNote.Kind.FACT, "SELF_EMPLOYED");
+        assertFalse(placed(f, Set.of(PersonaProfile.Fact.WORKS), texts, own), "a fact the persona lacks");
+        assertTrue(placed(f, Set.of(PersonaProfile.Fact.WORKS, PersonaProfile.Fact.SELF_EMPLOYED), texts, own));
+        NeedNote boss = need(NeedNote.Kind.BOSS, "yes");
+        assertTrue(placed(f, Set.of(PersonaProfile.Fact.WORKS), texts, boss));
+        assertFalse(placed(f, Set.of(), texts, boss), "a boss for a persona without paid work");
+        assertFalse(placed(f, Set.of(PersonaProfile.Fact.WORKS, PersonaProfile.Fact.SELF_EMPLOYED), texts, boss),
+                "a boss for a persona who works for their own account");
+    }
+
+    @Test
+    void aChildNeedHoldsTheAgeOfTheChildItNames() {
+        assertFalse(placed(fixture(), Set.of(), List.of("tok", "tok", "tok"), need(NeedNote.Kind.CHILD, "0")), "no child");
+        Fixture f = fixture(List.of(new org.oblivios.decoy.content.persona.ChildAnswer(3, null, "Kleintje", null, null),
+                new org.oblivios.decoy.content.persona.ChildAnswer(10, null, "Groot", null, null)));
+        List<String> texts = List.of("tok", "tok", "tok");
+        assertTrue(placed(f, Set.of(), texts, need(NeedNote.Kind.CHILD, "9")));
+        assertFalse(placed(f, Set.of(), texts, need(NeedNote.Kind.CHILD, "15")), "no child is 15");
+        List<PoolConversation> pool = manyWith(f, f.contacts().get(0), 6, List.of("tok {NAME_OTHER}", "tok", "tok"),
+                List.of(new RoleNote(1, Slot.NAME_OTHER, Role.OWN_CHILD), need(NeedNote.Kind.CHILD, "8")));
+        Placed named = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), pool, f.draws());
+        assertFalse(named.conversations().isEmpty());
+        for (FilledConversation c : named.conversations()) {
+            assertTrue(c.messages().get(0).body().contains("Groot"), c.messages().get(0).body());
+        }
+    }
+
+    @Test
+    void anEventOutsideThePartOfTheDayItsWordsNameIsNotPlaced() {
+        Fixture f = fixture();
+        List<String> texts = List.of("tok", "tok", "tok");
+        NeedNote evening = new NeedNote(1, NeedNote.Kind.PART, "EVENING", "e1", 0);
+        assertFalse(placed(f, Set.of(), texts, meetupAt(LocalTime.of(10, 0)), evening), "an evening meeting at 10:00");
+        assertTrue(placed(f, Set.of(), texts, meetupAt(LocalTime.of(19, 0)), evening));
+        NeedNote night = new NeedNote(1, NeedNote.Kind.PART, "NIGHT", "e1", 0);
+        assertFalse(placed(f, Set.of(), texts, meetupAt(LocalTime.of(19, 0)), night));
+    }
+
+    private static EventNote meetupAt(LocalTime at) {
+        return new EventNote(1, "e1", EventKind.MEETUP, List.of("A", "B"), '\0', null, 1, at, null, Set.of());
+    }
+
+    @Test
+    void aWeekdayTheTextNamesIsTheWeekdayOfThatDay() {
+        Fixture f = fixture();
+        List<PoolConversation> pool = manyWith(f, f.contacts().get(0), 6, List.of("tok", "tok", "tok"),
+                List.of(new NeedNote(1, NeedNote.Kind.WEEKDAY, "SAT", null, 3)));
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), pool, f.draws());
+        assertFalse(placed.conversations().isEmpty());
+        for (FilledConversation c : placed.conversations()) {
+            assertEquals(DayOfWeek.SATURDAY, startDay(f, c.messages().get(0), 0).plusDays(3).getDayOfWeek(),
+                    c.messages().get(0).at().toString());
+        }
     }
 
     @Test

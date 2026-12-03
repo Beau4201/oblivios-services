@@ -163,6 +163,8 @@ public final class PoolSchema {
                 if (m.to().length() == 1) {
                     side(m.to().charAt(0), sides, wrong);
                 }
+            } else if (a instanceof NeedNote n && n.event() != null && !events.contains(n.event())) {
+                wrong.add("no event '" + n.event() + "' in the conversation");
             } else if (a instanceof MediaNote m) {
                 side(m.by(), sides, wrong);
                 if (m.event() != null && !events.contains(m.event())) {

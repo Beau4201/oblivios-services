@@ -461,7 +461,8 @@ public final class ConversationPlacer {
 
         /** Whether no date and no medium can contradict the conversation, once the roll-forward gives it days of its own. */
         static boolean reservable(PoolConversation c) {
-            return c.annotations().stream().allMatch(a -> a instanceof RoleNote || a instanceof MoneyNote)
+            return c.annotations().stream().allMatch(a -> a instanceof RoleNote || a instanceof MoneyNote
+                    || a instanceof NeedNote n && n.kind() != NeedNote.Kind.WEEKDAY)
                     && c.messages().stream().noneMatch(m -> MEDIA_MARKER.matcher(m.text()).find());
         }
 
@@ -469,7 +470,8 @@ public final class ConversationPlacer {
          * The first check the conversation fails, or null when it may be placed: {@code format}, {@code language},
          * {@code facts} (it presumes a fact the persona lacks), {@code mix}, {@code shape} (a group where a thread is
          * wanted or the reverse), {@code gate}, {@code voice}, {@code slot} (a slot the placer does not fill, or a name
-         * of a side it does not have), {@code note} (an annotation the placer cannot place) and {@code media}.
+         * of a side it does not have), {@code note} (an annotation the placer cannot place), {@code needs} (the persona
+         * cannot meet what the text takes for granted, ADR-404) and {@code media}.
          */
         String ineligible(PoolConversation c) {
             int sides = c.sides().size();
@@ -516,6 +518,8 @@ public final class ConversationPlacer {
                     return "note";
                 } else if (a instanceof ChangeNote) {
                     return "note"; // shortcut: no lasting change is in the chronicle (ruling 94), so no talk of one is placed; add it with a CHANGE event
+                } else if (a instanceof NeedNote n && !met(n, c)) {
+                    return "needs";
                 }
             }
             for (int n = 1; n <= c.messages().size(); n++) {
@@ -527,6 +531,41 @@ public final class ConversationPlacer {
                 }
             }
             return others.size() <= 1 ? null : "note";
+        }
+
+        /** Whether the persona can meet a need at all; the weekday and the child's age on the day are held with the day. */
+        boolean met(NeedNote n, PoolConversation c) {
+            Set<PersonaProfile.Fact> facts = leanings.facts();
+            return switch (n.kind()) {
+                case FACT -> facts.contains(PersonaProfile.Fact.valueOf(n.value()));
+                case BOSS -> facts.contains(PersonaProfile.Fact.WORKS) && !facts.contains(PersonaProfile.Fact.SELF_EMPLOYED);
+                case CHILD -> childOfAge(Integer.parseInt(n.value()), today);
+                case PART -> c.annotations().stream().noneMatch(a -> a instanceof EventNote e && e.id().equals(n.event())
+                        && e.at() != null && !inPart(n.value(), e.at().getHour()));
+                case WEEKDAY -> true;
+                case NEVER -> false;
+            };
+        }
+
+        /** The hours of a part of the day; they overlap where the words do. {@code [assumption]} */
+        boolean inPart(String part, int hour) {
+            return switch (part) {
+                case "MORNING" -> hour >= 5 && hour < 12;
+                case "AFTERNOON" -> hour >= 12 && hour < 18;
+                case "EVENING" -> hour >= 17;
+                default -> hour >= 22 || hour < 6;
+            };
+        }
+
+        boolean childOfAge(int least, LocalDate day) {
+            return world.people().stream()
+                    .anyMatch(p -> p.relation() == Relation.CHILD && Period.between(p.birthDate(), day).getYears() >= least);
+        }
+
+        /** The least age the conversation takes a child of the persona to have; 0 when it says none. */
+        int leastChildAge(PoolConversation c) {
+            return c.annotations().stream().filter(a -> a instanceof NeedNote n && n.kind() == NeedNote.Kind.CHILD)
+                    .mapToInt(a -> Integer.parseInt(((NeedNote) a).value())).max().orElse(0);
         }
 
         /**
@@ -597,7 +636,8 @@ public final class ConversationPlacer {
             }
             Map<Role, WorldPerson> holders = new EnumMap<>(Role.class);
             for (Role role : roles) {
-                List<WorldPerson> candidates = world.people().stream().filter(p -> !memberIds.contains(p.id()) && holds(role, p))
+                List<WorldPerson> candidates = world.people().stream().filter(p -> !memberIds.contains(p.id()) && holds(role, p)
+                        && (role != Role.OWN_CHILD || age(p) >= leastChildAge(c)))
                         .sorted(Comparator.comparing(WorldPerson::id)).toList();
                 if (candidates.isEmpty()) {
                     return null;
@@ -681,7 +721,9 @@ public final class ConversationPlacer {
             List<LocalDate> starts = new ArrayList<>();
             LocalDate last = today.minusDays(1L + lastDay(c));
             for (LocalDate day = LocalDate.ofInstant(frame.phoneStart(), zone).plusDays(1); !day.isAfter(last); day = day.plusDays(1)) {
-                if (fitsDay(c, day) && free(c, day) && !overlaps(thread, day, lastDay(c))) {
+                WorldPerson child = cast.holders().get(Role.OWN_CHILD);
+                if (fitsDay(c, day) && (child == null || Period.between(child.birthDate(), day).getYears() >= leastChildAge(c))
+                        && free(c, day) && !overlaps(thread, day, lastDay(c))) {
                     starts.add(day);
                 }
             }
@@ -751,6 +793,12 @@ public final class ConversationPlacer {
                     if (!n.weekdays().isEmpty() && !n.weekdays().contains(day.getDayOfWeek())
                             || !n.months().isEmpty() && !n.months().contains(day.getMonth())
                             || !n.kinds().isEmpty() && n.kinds().stream().noneMatch(k -> isKind(k, day))) {
+                        return false;
+                    }
+                } else if (a instanceof NeedNote n) {
+                    LocalDate day = start.plusDays(c.messages().get(n.message() - 1).day());
+                    if (n.kind() == NeedNote.Kind.WEEKDAY && !day.plusDays(n.dayOffset()).getDayOfWeek().name().startsWith(n.value())
+                            || n.kind() == NeedNote.Kind.CHILD && !childOfAge(Integer.parseInt(n.value()), day)) {
                         return false;
                     }
                 }
