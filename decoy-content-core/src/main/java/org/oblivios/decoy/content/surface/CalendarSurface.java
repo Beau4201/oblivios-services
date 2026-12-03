@@ -312,6 +312,9 @@ public final class CalendarSurface {
                 LocalDate last = LocalDate.ofInstant(trip.to(), trip.zone());
                 write(BundleKind.CALENDAR_TRIP, values, r, Set.of()).ifPresent(w -> out.add(new CalEvent(w.text(), midnight(first),
                         midnight(last.plusDays(1)), true, place, "", List.of(), "", null, w.presumes(), origin)));
+                // both directions or neither: a bundle that words one way only leaves no journey that never ends
+                List<CalEvent> legs = new ArrayList<>();
+                boolean whole = true;
                 for (Event leg : chronicle.events()) {
                     if (leg.kind() != EventKind.TRAVEL_LEG || !leg.origin().equals(origin)) {
                         continue;
@@ -319,9 +322,15 @@ public final class CalendarSurface {
                     Instant start = round5(leg.start(), leg.zone());
                     Map<Slot, String> at = new EnumMap<>(values);
                     put(at, Slot.TIME, time(start, leg.zone()));
-                    write(BundleKind.CALENDAR_TRAVEL, at, draws.stream("calendar.leg." + leg.id()), Set.of())
-                            .ifPresent(w -> out.add(new CalEvent(w.text(), start, leg.end().isBefore(start) ? start : leg.end(), false,
-                                    place, "", reminders, "", null, w.presumes(), origin)));
+                    BundleKind way = leg.placeId().equals(WorldBuilder.HOME) ? BundleKind.CALENDAR_TRAVEL_BACK
+                            : BundleKind.CALENDAR_TRAVEL;
+                    var written = write(way, at, draws.stream("calendar.leg." + leg.id()), Set.of());
+                    whole &= written.isPresent();
+                    written.ifPresent(w -> legs.add(new CalEvent(w.text(), start, leg.end().isBefore(start) ? start : leg.end(), false,
+                            place, "", reminders, "", null, w.presumes(), origin)));
+                }
+                if (whole) {
+                    out.addAll(legs);
                 }
             }
         }

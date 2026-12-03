@@ -27,6 +27,8 @@ public enum BundleKind {
     CALENDAR_BIRTHDAY(Store.CALENDAR, "PERSON", ""),
     CALENDAR_TRIP(Store.CALENDAR, "PERSON,PLACE", ""),
     CALENDAR_TRAVEL(Store.CALENDAR, "PLACE,TIME", ""),
+    /** The way back: a line of its own kind, so that no leg home is named as the way out (hostile reading 2026-12-02). */
+    CALENDAR_TRAVEL_BACK(Store.CALENDAR, "PLACE,TIME", ""),
     CALENDAR_MEETUP(Store.CALENDAR, "PERSON,PLACE,TIME", ""),
     CALENDAR_DOCTOR(Store.CALENDAR, "CHILD,PLACE,TIME", ""),
     CALENDAR_DENTIST(Store.CALENDAR, "CHILD,PLACE,TIME", ""),

@@ -127,6 +127,47 @@ class CalendarTest {
         assertTrue(gifts > 5, "gift notes " + gifts);
     }
 
+    /** Hostile reading: an outward leg named as the way back. The two directions are two kinds of the bundle. */
+    @Test
+    void theWayBackIsWordedAsTheWayBack() {
+        int out = 0;
+        int back = 0;
+        for (long n = 0; n < 40; n++) {
+            Setup s = setup(n, travelling(), 30, bundleOf("zz", k -> true));
+            for (CalEvent e : s.plan().events()) {
+                if (!e.title().startsWith("zzcalendartravel")) {
+                    continue;
+                }
+                Event leg = s.chronicle().events().stream()
+                        .filter(x -> x.kind() == EventKind.TRAVEL_LEG && x.origin().equals(e.origin()))
+                        .min(java.util.Comparator.comparingLong(
+                                x -> Math.abs(java.time.Duration.between(x.start(), e.start()).getSeconds())))
+                        .orElseThrow();
+                boolean home = leg.placeId().equals(WorldBuilder.HOME);
+                assertEquals(home, e.title().startsWith("zzcalendartravelback"), e.title() + " on " + leg);
+                if (home) {
+                    back++;
+                } else {
+                    out++;
+                }
+            }
+        }
+        assertTrue(out > 5 && back > 5, "legs out " + out + ", back " + back);
+    }
+
+    /** A bundle with a line of one direction only would leave a journey that goes and never comes back, or the other way. */
+    @Test
+    void aBundleOfOneDirectionWritesNoLegs() {
+        for (BundleKind missing : List.of(BundleKind.CALENDAR_TRAVEL, BundleKind.CALENDAR_TRAVEL_BACK)) {
+            for (long n = 0; n < 10; n++) {
+                Setup s = setup(n, travelling(), 30, bundleOf("zz", k -> k != missing));
+                for (CalEvent e : s.plan().events()) {
+                    assertFalse(e.title().startsWith("zzcalendartravel"), "a leg without the other: " + e.title());
+                }
+            }
+        }
+    }
+
     /** One line for every kind the calendar reads, each with {@code token}; no kind has a line of another bundle. */
     private static Bundle bundleOf(String token, java.util.function.Predicate<BundleKind> kinds) {
         StringBuilder text = new StringBuilder("#format 1\n#bundle id=" + token + " lang=nl gender=FEMALE age=16-99 requires=-\n");
