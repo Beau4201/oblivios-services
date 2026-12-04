@@ -114,7 +114,7 @@ class PersonaProfileTest {
         assertEquals("Albert Heijn", p.supermarket());
         assertEquals(f.texting(), p.texting());
         assertFalse(p.voiceNotes());
-        assertEquals(f.style(), p.style());
+        assertEquals(f.style(), org.oblivios.decoy.content.style.StylePicks.of(p.style()));
         assertEquals(f.trips(), p.trips());
         assertEquals(TODAY, p.today());
     }

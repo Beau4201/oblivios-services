@@ -65,6 +65,11 @@ public final class HolidayData {
         return Set.copyOf(keptBy.getOrDefault(background, Set.of()));
     }
 
+    /** The ids of every holiday that some background keeps. */
+    public Set<String> ids() {
+        return Set.copyOf(keptById.keySet());
+    }
+
     /** The dates of one kept holiday, the earliest first; none for an unknown id. */
     public List<SchoolHoliday> keptDates(String id) {
         return List.copyOf(keptById.getOrDefault(id, List.of()));

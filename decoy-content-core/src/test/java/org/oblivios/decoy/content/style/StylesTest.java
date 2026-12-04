@@ -69,6 +69,14 @@ class StylesTest {
     }
 
     @Test
+    void whatNoRoundPicksComesFromTheAgeBand() {
+        StyleVector open = setup(1, b -> b.voiceNotes(true)).persona().style();
+        StylePicks street = new StylePicks(Register.STREET, null, null, null, null, null, null, null);
+        assertEquals(open.withRegister(Register.STREET),
+                setup(1, b -> b.style(street).voiceNotes(true)).book().persona());
+    }
+
+    @Test
     void noVoiceWhenThePersonaSendsNone() {
         assertEquals(0.0, setup(1, b -> b.style(style(Register.CASUAL)).voiceNotes(false)).book().persona().voiceRate());
     }

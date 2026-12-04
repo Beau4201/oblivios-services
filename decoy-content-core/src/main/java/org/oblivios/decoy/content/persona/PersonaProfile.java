@@ -4,6 +4,7 @@ package org.oblivios.decoy.content.persona;
 import java.util.List;
 import java.util.Set;
 import org.oblivios.decoy.content.PersonaInputs;
+import org.oblivios.decoy.content.style.StylePicks;
 import org.oblivios.decoy.content.style.StyleVector;
 
 /**
@@ -16,7 +17,7 @@ public record PersonaProfile(PersonaInputs inputs, Gender gender, Integer birthY
         Transport transport, List<ParentAnswer> parents, Boolean parentsTogether, List<SiblingAnswer> siblings,
         Set<FriendGroup> friendGroups, List<ActivityAnswer> activities, CircleSize circle, Set<String> interests,
         Set<String> holidays, String bank, String operator, String supermarket, Texting texting, Boolean voiceNotes,
-        StyleVector style, List<TripAnswer> trips) {
+        StylePicks style, List<TripAnswer> trips) {
 
     public enum Gender { FEMALE, MALE }
 
@@ -109,7 +110,7 @@ public record PersonaProfile(PersonaInputs inputs, Gender gender, Integer birthY
         private String supermarket;
         private Texting texting;
         private Boolean voiceNotes;
-        private StyleVector style;
+        private StylePicks style;
         private List<TripAnswer> trips;
 
         private Builder(PersonaInputs inputs) {
@@ -144,7 +145,9 @@ public record PersonaProfile(PersonaInputs inputs, Gender gender, Integer birthY
         public Builder supermarket(String v) { supermarket = v; return this; }
         public Builder texting(Texting v) { texting = v; return this; }
         public Builder voiceNotes(Boolean v) { voiceNotes = v; return this; }
-        public Builder style(StyleVector v) { style = v; return this; }
+        public Builder style(StylePicks v) { style = v; return this; }
+        /** A whole style, as a test or a tool states one. */
+        public Builder style(StyleVector v) { return style(v == null ? null : StylePicks.of(v)); }
         public Builder trips(List<TripAnswer> v) { trips = v; return this; }
 
         public PersonaProfile build() {
