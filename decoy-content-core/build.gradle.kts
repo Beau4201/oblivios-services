@@ -20,6 +20,12 @@ dependencies {
 
 tasks.test { useJUnitPlatform() }
 
+// The jar is vendored into the OS build: the same sources give the same bytes.
+tasks.jar {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
 // The conversation pool and the writer bundles are not published before a release: they come from the private checkout
 // beside this one and are never committed here. Without that checkout the library is built without them.
 val privateContent = file("../../oblivios-foundation/tools/decoy-pool")
