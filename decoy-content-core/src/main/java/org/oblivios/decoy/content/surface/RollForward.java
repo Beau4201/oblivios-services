@@ -39,11 +39,11 @@ public final class RollForward {
     public static RollForwardPlan plan(ContentSnapshot snapshot, Instant now, Seed fresh, List<FilledConversation> reserve) {
         Instant latest = snapshot.latestEvent();
         // a clock that moved back or an empty gap gives a gap of zero or less, hence no event
-        if (callable(snapshot).isEmpty()) {
+        if (snapshot.contacts().isEmpty()) {
             return new RollForwardPlan(List.of());
         }
         RandomGenerator r = Draws.of(fresh).stream("rollforward");
-        ZoneId zone = snapshot.persona().inputs().zone();
+        ZoneId zone = snapshot.zone();
         double gapDays = Duration.between(latest, now).toMinutes() / 1440.0;
         int calls = (int) Math.min(MAX_CALLS, Math.round(gapDays * CALLS_PER_DAY * (0.8 + 0.4 * r.nextDouble())));
         int sms = (int) Math.min(MAX_SMS, Math.round(gapDays * SMS_PER_DAY * (0.8 + 0.4 * r.nextDouble())));
@@ -106,16 +106,11 @@ public final class RollForward {
         return at;
     }
 
-    /** The contacts a call can be with: a contact saved without a number gets none. */
-    private static List<Contact> callable(ContentSnapshot snapshot) {
-        return snapshot.contacts().stream().filter(c -> !c.numbers().isEmpty()).toList();
-    }
-
     /** Starred contacts are chosen about four times as often as the others. */
-    private static Contact contact(ContentSnapshot snapshot, RandomGenerator r) {
-        List<Contact> contacts = callable(snapshot);
+    private static ContentSnapshot.Callee contact(ContentSnapshot snapshot, RandomGenerator r) {
+        List<ContentSnapshot.Callee> contacts = snapshot.contacts();
         for (int attempt = 0; attempt < 8; attempt++) {
-            Contact c = contacts.get(r.nextInt(contacts.size()));
+            ContentSnapshot.Callee c = contacts.get(r.nextInt(contacts.size()));
             if (c.starred() || r.nextInt(4) == 0) {
                 return c;
             }

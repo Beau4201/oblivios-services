@@ -126,7 +126,9 @@ class ContentPlannerPlacementTest {
         assertFalse(plan.reserve().isEmpty(), "no reserve, so nothing was checked");
         Set<String> texts = new HashSet<>();
         plan.reserve().forEach(c -> c.messages().forEach(m -> texts.add(m.body())));
-        ContentSnapshot snap = new ContentSnapshot(plan.persona(), PlanHarness.NOW.minus(Duration.ofDays(60)), plan.people().contacts());
+        ContentSnapshot snap = new ContentSnapshot(plan.persona().inputs().zone(), PlanHarness.NOW.minus(Duration.ofDays(60)),
+                plan.people().contacts().stream().filter(c -> !c.numbers().isEmpty())
+                        .map(c -> new ContentSnapshot.Callee(c.id(), c.starred())).toList());
         int sms = 0;
         for (RollForwardEvent e : RollForward.plan(snap, PlanHarness.NOW, Seed.of(1, 1), plan.reserve()).events()) {
             if (e.kind().equals("SMS")) {

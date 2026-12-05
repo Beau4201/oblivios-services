@@ -55,7 +55,24 @@ class RollForwardTest {
     // ---- roll-forward ---------------------------------------------------------------------------------------
 
     private static ContentSnapshot snapshot(Setup s, Instant latestEvent) {
-        return new ContentSnapshot(s.persona(), latestEvent, s.people().contacts());
+        return new ContentSnapshot(ZONE, latestEvent, callees(s.people().contacts()));
+    }
+
+    /** What the platform reads back: the contacts that have a number, by id and star. */
+    private static List<ContentSnapshot.Callee> callees(List<Contact> contacts) {
+        return contacts.stream().filter(c -> !c.numbers().isEmpty())
+                .map(c -> new ContentSnapshot.Callee(c.id(), c.starred())).toList();
+    }
+
+    @Test
+    void callsNeedNeitherAProfileNorAReserve() {
+        ContentSnapshot snap = new ContentSnapshot(ZONE, NOW.minus(Duration.ofDays(60)), List.of(new ContentSnapshot.Callee("7", false)));
+        RollForwardPlan plan = RollForward.plan(snap, NOW, Seed.of(9, 9), List.of());
+        assertTrue(count(plan, "CALL") >= 10, "calls " + count(plan, "CALL"));
+        assertEquals(plan.events().size(), count(plan, "CALL"));
+        for (RollForwardEvent e : plan.events()) {
+            assertEquals("7", e.detail().split("\\|")[0]);
+        }
     }
 
     /** Eight rewritten conversations of twenty messages with the first contacts, each text naming its contact. */
@@ -136,7 +153,7 @@ class RollForwardTest {
     @Test
     void noContactsNoEvents() {
         Setup s = setup(1);
-        ContentSnapshot empty = new ContentSnapshot(s.persona(), NOW.minus(Duration.ofDays(30)), List.of());
+        ContentSnapshot empty = new ContentSnapshot(ZONE, NOW.minus(Duration.ofDays(30)), List.of());
         assertTrue(RollForward.plan(empty, NOW, Seed.of(9, 9), reserve(s)).events().isEmpty());
     }
 
