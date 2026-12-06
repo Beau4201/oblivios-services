@@ -611,6 +611,26 @@ class MediaSurfaceTest {
     }
 
     @Test
+    void withoutThePicturesThePlanHoldsNoSavedImageAndTheRestOfTheMediaStays() {
+        Setup s = setup(1);
+        MediaPlan without = MediaSurface.generate(s.world(), s.chronicle(), s.volume(), s.counts(), s.device(), CAM,
+                s.chosen(), LanguagePack.of(s.persona().language()), s.persona().interests(), Draws.of(Seed.of(1, 7)),
+                org.oblivios.decoy.content.review.Pins.none(), null);
+        assertTrue(s.plan().items().stream().anyMatch(i -> i.kind() == MediaKind.SAVED));
+        assertTrue(without.items().stream().noneMatch(i -> i.kind() == MediaKind.SAVED));
+        assertFalse(without.warnings().stream().anyMatch(w -> w.startsWith("saved images")), without.warnings().toString());
+        // the owner's chosen photos are placed as before; the screenshots and downloads are not compared, since a
+        // trashed item is picked from all items and a download's name counts the downloads before it
+        assertEquals(chosenOf(s.plan()), chosenOf(without));
+        assertFalse(chosenOf(without).isEmpty());
+    }
+
+    private static List<String> chosenOf(MediaPlan plan) {
+        return plan.items().stream().filter(i -> i.kind() == MediaKind.CAMERA_CHOSEN)
+                .map(i -> i.name() + " " + i.taken()).sorted().toList();
+    }
+
+    @Test
     void aSubjectWithNoRowInTheMapIsWarnedOnceAndStillGetsAPicture() {
         Setup s = setup(1);
         assertEquals(1, s.plan().warnings().stream().filter(w -> w.contains("'cooking'")).count(),

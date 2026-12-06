@@ -17,6 +17,7 @@ import org.oblivios.decoy.content.bundle.BundlePicker;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.chronicle.ChronicleBuilder;
 import org.oblivios.decoy.content.data.DataSet;
+import org.oblivios.decoy.content.data.SavedImages;
 import org.oblivios.decoy.content.data.MailTexts;
 import org.oblivios.decoy.content.Draws;
 import org.oblivios.decoy.content.Persona;
@@ -151,7 +152,8 @@ public final class ContentPlanner {
         CalendarPlan calendar = CalendarSurface.generate(world, chronicle, people, pack, bundle, draws);
         TravelPlan travel = new TravelPlan(chronicle.trips());
         MediaPlan media = MediaSurface.generate(world, chronicle, volume, setup.counts(), setup.device(), setup.cam(),
-                ReviewItems.keptPhotos(edits, setup.chosen()), lang, persona.interests(), draws, pins);
+                ReviewItems.keptPhotos(edits, setup.chosen()), lang, persona.interests(), draws, pins,
+                setup.savedImages() ? SavedImages.shipped() : null);
 
         // the trail of apps follows the call log and the history, which hold the moment of each call and each page
         BrowserPlan browser = BrowserSurface.generate(world, chronicle, data.sites(), bundle, draws);

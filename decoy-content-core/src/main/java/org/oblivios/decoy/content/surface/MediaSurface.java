@@ -103,7 +103,10 @@ public final class MediaSurface {
                 SavedImages.shipped());
     }
 
-    /** As above, with the pictures a decoy may save given (the list that is built into the library by default). */
+    /**
+     * As above, with the pictures a decoy may save given (the list that is built into the library by default).
+     * {@code images} is null when the owner did not agree to the download: the plan then holds no saved image (ADR-430).
+     */
     public static MediaPlan generate(World world, Chronicle chronicle, VolumeModel volume, VolumeCounts counts,
             DeviceFacts device, DeviceCameraProfile cam, List<ChosenPhoto> chosen, LanguagePack lang,
             Set<String> interests, Draws draws, Pins pins, SavedImages images) {
@@ -206,7 +209,9 @@ public final class MediaSurface {
             }
 
             placeChosen(chosen, cameraTarget, pinned);
-            saved(savedTarget);
+            if (images != null) {
+                saved(savedTarget);
+            }
             screenshots(shotCap);
             downloads();
             markTrashed();

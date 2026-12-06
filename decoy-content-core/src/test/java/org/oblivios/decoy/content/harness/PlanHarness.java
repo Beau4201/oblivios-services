@@ -145,6 +145,15 @@ public final class PlanHarness {
                 seed, TestPool.random(5000, Seed.of(17, 17)), TestBundles.all(), new IdentityRewriter(), new AcceptAllJudge());
     }
 
+    /** As above for the owner's yes or no to the download of the saved images (ADR-430). */
+    public static ContentPlan plan(PersonaProfile profile, Seed seed, boolean savedImages) {
+        return ContentPlanner.build(profile,
+                TestSetup.inputs(counts(), List.of(), List.of(), "AndroidWifi", camera(), ServerProbe.HONOURED, NOW)
+                        .withSavedImages(savedImages),
+                ReviewEdits.none(), seed, TestPool.random(5000, Seed.of(17, 17)), TestBundles.all(),
+                new IdentityRewriter(), new AcceptAllJudge());
+    }
+
     /** One plan of {@code profile} over the given pool and bundles. */
     public static ContentPlan build(PersonaProfile profile, Seed seed, List<PoolConversation> pool, List<Bundle> bundles,
             Instant now) {
