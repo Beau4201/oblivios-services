@@ -45,6 +45,7 @@ import org.oblivios.decoy.content.chronicle.YearFrame;
 import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.country.Packs;
 import org.oblivios.decoy.content.data.DataSet;
+import org.oblivios.decoy.content.data.SavedImages;
 import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.persona.ActivityAnswer;
@@ -536,7 +537,7 @@ class MediaSurfaceTest {
     }
 
     @Test
-    void savedImagesUseSixteenHexNamesNoExifAndDifferPerSeed() {
+    void savedImagesAreListedPicturesNamedByTheirIdNoExifAndNeverRepeat() {
         Setup a = setup(1);
         Setup b = setup(2);
         List<MediaItem> savedA = a.plan().items().stream().filter(i -> i.kind() == MediaKind.SAVED).toList();
@@ -553,11 +554,67 @@ class MediaSurfaceTest {
             assertEquals(0, i.height());
             assertFalse(Pattern.matches(CAM.fileNameRegex(), i.name()));
         }
-        Set<String> idsA = savedA.stream().map(MediaItem::sourceId).collect(Collectors.toSet());
-        Set<String> idsB = savedB.stream().map(MediaItem::sourceId).collect(Collectors.toSet());
-        Set<String> common = new HashSet<>(idsA);
-        common.retainAll(idsB);
-        assertTrue(common.isEmpty(), "saved selection keys must differ per seed");
+        for (List<MediaItem> saved : List.of(savedA, savedB)) {
+            Set<String> ids = new HashSet<>();
+            for (MediaItem i : saved) {
+                String id = i.sourceId().substring(i.sourceId().lastIndexOf(':') + 1);
+                assertTrue(SavedImages.shipped().picture(id).isPresent(), "not a picture of the list: " + id);
+                assertTrue(ids.add(id), "a picture twice in one decoy: " + id);
+                // the list is public: no file of a decoy carries the name of one of its pictures
+                assertTrue(SavedImages.shipped().picture(i.name().substring(0, 16)).isEmpty(), i.name());
+            }
+        }
+        // the pool is small, so two decoys share some pictures; they must not share them all
+        assertNotEquals(savedA.stream().map(MediaItem::sourceId).collect(Collectors.toSet()),
+                savedB.stream().map(MediaItem::sourceId).collect(Collectors.toSet()));
+    }
+
+    @Test
+    void mostSavedImagesFitTheirSubject() {
+        Setup s = setup(1);
+        SavedImages images = SavedImages.shipped();
+        int mapped = 0;
+        int fitting = 0;
+        for (MediaItem i : s.plan().items()) {
+            if (i.kind() != MediaKind.SAVED) {
+                continue;
+            }
+            String[] key = i.sourceId().split(":");
+            if (!images.knows(key[3]) || images.matching(key[3]) == images.pictures().size()) {
+                continue; // any picture fits such a subject
+            }
+            mapped++;
+            if (images.fits(images.picture(key[4]).orElseThrow(), key[3])) {
+                fitting++;
+            }
+        }
+        assertTrue(mapped > 0, "the plan has subjects with classes");
+        // a thin subject runs out and falls back to any picture (the balls, 4 pictures)
+        assertTrue(fitting * 10 >= mapped * 8, fitting + " of " + mapped);
+    }
+
+    @Test
+    void aPoolThatIsUsedUpEndsTheSavedImagesWithAWarning() {
+        Setup s = setup(1);
+        SavedImages tiny = SavedImages.of(new java.io.StringReader(
+                "# source: t\n# licence: t\n# version: t\n"
+                        + "00000000000000a1\ttrain\thttps://c/\tA\thttps://p/\thttps://l/\tDog\n"
+                        + "00000000000000a2\ttrain\thttps://c/\tA\thttps://p/\thttps://l/\tCat\n"),
+                new java.io.StringReader("# source: t\n# licence: t\n# version: t\n"));
+        MediaPlan plan = MediaSurface.generate(s.world(), s.chronicle(), s.volume(), s.counts(), s.device(), CAM,
+                s.chosen(), LanguagePack.of(s.persona().language()), s.persona().interests(), Draws.of(Seed.of(1, 7)),
+                org.oblivios.decoy.content.review.Pins.none(), tiny);
+        long saved = plan.items().stream().filter(i -> i.kind() == MediaKind.SAVED).count();
+        assertEquals(2, saved);
+        assertEquals(1, plan.warnings().stream().filter(w -> w.startsWith("saved images: the pool")).count(),
+                plan.warnings().toString());
+    }
+
+    @Test
+    void aSubjectWithNoRowInTheMapIsWarnedOnceAndStillGetsAPicture() {
+        Setup s = setup(1);
+        assertEquals(1, s.plan().warnings().stream().filter(w -> w.contains("'cooking'")).count(),
+                s.plan().warnings().toString());
     }
 
     @Test

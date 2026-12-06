@@ -12,7 +12,7 @@ import org.oblivios.decoy.content.origin.Sourced;
  *
  * <p>{@code taken} is the capture or creation time, {@code added} the time the file is added to the gallery, a few
  * seconds later (with milliseconds). {@code sourceId} is a selection key, never a URL: for {@code CAMERA_CHOSEN} the owner's file path, for
- * {@code SAVED} a selection key naming season, light, subject and a 16-hex Open Images slot (ADR-380), for a boarding
+ * {@code SAVED} a selection key naming season, light, subject and the 16-hex id of an Open Images picture of the list (ADR-380), for a boarding
  * pass screenshot {@code boardingpass:<trip id>}. {@code copyOf} names the item a {@code COPY} was made from.
  *
  * <p>{@code width} and {@code height} are the stored pixel size, 0 where the writer reads them from the file (screenshots

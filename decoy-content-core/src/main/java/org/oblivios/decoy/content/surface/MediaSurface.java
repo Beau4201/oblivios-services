@@ -18,6 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -36,6 +37,7 @@ import org.oblivios.decoy.content.chronicle.EventKind;
 import org.oblivios.decoy.content.chronicle.SunPosition;
 import org.oblivios.decoy.content.chronicle.Trace;
 import org.oblivios.decoy.content.chronicle.YearFrame;
+import org.oblivios.decoy.content.data.SavedImages;
 import org.oblivios.decoy.content.lang.LanguagePack;
 import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.persona.PersonaProfile.TravelMode;
@@ -55,7 +57,9 @@ import org.oblivios.decoy.content.world.WorldPlace;
  * placed at a fitting event of the chronicle (matching season, time of day and solar altitude for its real
  * {@link Exposure}, grouped in bursts when several share an event), carries no GPS, and lists {@link #ALWAYS_STRIP}
  * beside the owner's own marks. Saved images carry Open Images selection keys (ADR-380) naming season, light and
- * subject (driven by the world's pets, interests and events) with 16-hex filenames {@code [assumption]} and no EXIF.
+ * subject (driven by the world's pets, interests and events) and the id of a picture of the list that fits the subject
+ * ({@link SavedImages}), with no EXIF; no picture is given twice. The file has a random 16-hex name, never the id: the
+ * list is public, and names from it would show a decoy to anyone who holds it.
  * Screenshots use the device screen size and the measured {@code PRIV-002} pattern from {@code files.properties}.
  * Downloads follow Chromium's fallback rule ({@code download.pdf}, {@code download (1).pdf}); no sender-named
  * {@code DOCUMENT} and no {@code COPY} are made (ADR-336). A few recent items are marked {@code TRASHED}. The gallery
@@ -95,8 +99,21 @@ public final class MediaSurface {
     public static MediaPlan generate(World world, Chronicle chronicle, VolumeModel volume, VolumeCounts counts,
             DeviceFacts device, DeviceCameraProfile cam, List<ChosenPhoto> chosen, LanguagePack lang,
             Set<String> interests, Draws draws, Pins pins) {
-        return new Builder(world, chronicle, volume, counts, device, cam, lang, interests, draws)
+        return generate(world, chronicle, volume, counts, device, cam, chosen, lang, interests, draws, pins,
+                SavedImages.shipped());
+    }
+
+    /** As above, with the pictures a decoy may save given (the list that is built into the library by default). */
+    public static MediaPlan generate(World world, Chronicle chronicle, VolumeModel volume, VolumeCounts counts,
+            DeviceFacts device, DeviceCameraProfile cam, List<ChosenPhoto> chosen, LanguagePack lang,
+            Set<String> interests, Draws draws, Pins pins, SavedImages images) {
+        return new Builder(world, chronicle, volume, counts, device, cam, lang, interests, draws, images)
                 .build(chosen, pins.photoEvents());
+    }
+
+    /** The slug of an interest as the subject of a saved image: the key of {@code data/saved/subjects.tsv}. */
+    static String slug(String interest) {
+        return interest.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
     }
 
     private static final class Builder {
@@ -126,16 +143,22 @@ public final class MediaSurface {
         private final DateTimeFormatter shotFormat;
         private final String downloadFallback;
         private final Origin selfOrigin;
+        private final SavedImages images;
+        /** The pictures this plan has taken: none is given twice to one decoy. */
+        private final Set<String> usedPictures = new HashSet<>();
+        private final Set<String> unmappedSubjects = new TreeSet<>();
+        private boolean poolUsedUp;
 
         Builder(World world, Chronicle chronicle, VolumeModel volume, VolumeCounts counts, DeviceFacts device,
-                DeviceCameraProfile cam, LanguagePack lang, Set<String> interests, Draws draws) {
+                DeviceCameraProfile cam, LanguagePack lang, Set<String> interests, Draws draws, SavedImages images) {
+            this.images = images;
             this.world = world;
             this.chronicle = chronicle;
             this.volume = volume;
             this.counts = counts;
             this.device = device;
             this.cam = cam;
-            this.winterSubjects = Arrays.stream(lang.text("media.winterSubjects").split("\\|")).map(Builder::slug)
+            this.winterSubjects = Arrays.stream(lang.text("media.winterSubjects").split("\\|")).map(MediaSurface::slug)
                     .collect(Collectors.toSet());
             this.lang = lang;
             this.interests = interests;
@@ -492,7 +515,7 @@ public final class MediaSurface {
             return true;
         }
 
-        // ---- saved images (ADR-380: Open Images selection keys, 16-hex filenames) -----------------------
+        // ---- saved images (ADR-380: a picture of the list for each, named by its Open Images id) ----------
 
         private void saved(Map<YearMonth, Integer> targets) {
             RandomGenerator r = draws.stream("media.saved");
@@ -529,8 +552,9 @@ public final class MediaSurface {
                     }
                     WorldPlace place = placeOf(e);
                     String subject = subjectFor(e, subjects, r);
-                    addSaved(at, e.zone(), place, subject, albumFor(e), Origin.event(e.id()), r);
-                    placed++;
+                    if (addSaved(at, e.zone(), place, subject, albumFor(e), Origin.event(e.id()), r)) {
+                        placed++;
+                    }
                 }
 
                 // Place the remainder via Bursts in free awake time of the month
@@ -550,8 +574,9 @@ public final class MediaSurface {
                             break;
                         }
                         if (!at.isBefore(w[0]) && at.isBefore(w[1]) && awake(at)) {
-                            addSaved(at, zone, home, subject, "", selfOrigin, r);
-                            placed++;
+                            if (addSaved(at, zone, home, subject, "", selfOrigin, r)) {
+                                placed++;
+                            }
                         }
                     }
                 }
@@ -578,10 +603,6 @@ public final class MediaSurface {
             return List.copyOf(pool);
         }
 
-        private static String slug(String interest) {
-            return interest.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
-        }
-
         private String subjectFor(Event e, List<String> pool, RandomGenerator r) {
             if (!pool.isEmpty() && r.nextBoolean()) {
                 return pool.get(r.nextInt(pool.size()));
@@ -589,7 +610,8 @@ public final class MediaSurface {
             return e.kind().name().toLowerCase(Locale.ROOT);
         }
 
-        private void addSaved(Instant at, ZoneId in, WorldPlace place, String subject, String album, Origin origin,
+        /** False when the pool has no unused picture left: the plan then holds fewer saved images than it asked. */
+        private boolean addSaved(Instant at, ZoneId in, WorldPlace place, String subject, String album, Origin origin,
                 RandomGenerator r) {
             YearFrame.Season season = seasonOf(LocalDate.ofInstant(at, in), place.lat());
             // winter sport is saved in winter; any other time the picture is of something else
@@ -600,16 +622,30 @@ public final class MediaSurface {
             double alt = SunPosition.altitude(place.lat(), place.lon(), at);
             Exposure.Light light = alt > Exposure.DAY_ALTITUDE_DEGREES ? Exposure.Light.DAYLIGHT
                     : alt < Exposure.NIGHT_ALTITUDE_DEGREES ? Exposure.Light.DARK : Exposure.Light.DIM;
-            String hex;
+            if (!images.knows(subject) && unmappedSubjects.add(subject)) {
+                warnings.add("saved images: no class row for the subject '" + subject + "', so any picture serves it");
+            }
+            Optional<SavedImages.Picture> picked = images.pick(subject, usedPictures, r);
+            if (picked.isEmpty()) {
+                if (!poolUsedUp) {
+                    poolUsedUp = true;
+                    warnings.add("saved images: the pool of " + images.pictures().size()
+                            + " pictures is used up, so the gallery holds fewer saved images than the plan asked");
+                }
+                return false;
+            }
+            String id = picked.get().id();
+            // The file is not named by the picture's id: the list is public, so names from it would mark a decoy.
             String name;
             do {
-                hex = String.format(java.util.Locale.ROOT, "%016x", r.nextLong());
-                name = hex + ".jpg";
-            } while (!names.add(name));
+                name = String.format(Locale.ROOT, "%016x", r.nextLong()) + ".jpg";
+            } while (!names.add(name) || images.picture(name.substring(0, 16)).isPresent());
+            usedPictures.add(id);
             String sourceId = "saved:" + season.name().toLowerCase(Locale.ROOT) + ":"
-                    + light.name().toLowerCase(Locale.ROOT) + ":" + subject + ":" + hex;
+                    + light.name().toLowerCase(Locale.ROOT) + ":" + subject + ":" + id;
             items.add(new MediaItem(MediaKind.SAVED, name, at, addedFor(at), sourceId, null, 0, 0, false, null, null,
                     null, Set.of(), album, null, origin));
+            return true;
         }
 
         private Instant eventAwakeInstant(Event e, Instant lo, Instant hi, RandomGenerator r) {

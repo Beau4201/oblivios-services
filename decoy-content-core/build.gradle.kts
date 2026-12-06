@@ -38,6 +38,12 @@ tasks.processResources {
         include("*.bundle")
         into("org/oblivios/decoy/content/data/bundle")
     }
+    // The pictures a decoy may save: the list that the content gate writes (ADR-380), one home, in the foundation.
+    from(file("../../oblivios-foundation/tools/decoy-content")) {
+        include("openimages_pool.tsv")
+        rename("openimages_pool.tsv", "images.tsv")
+        into("org/oblivios/decoy/content/data/saved")
+    }
 }
 
 // The places of the threads that the pool left empty, for the writer's briefs (plan Task 27):

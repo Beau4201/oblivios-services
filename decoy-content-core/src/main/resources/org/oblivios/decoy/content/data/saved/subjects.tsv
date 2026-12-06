@@ -1,0 +1,86 @@
+# source: the generator's own choice, read by the owner on 2026-12-06 (plan Task 17, ADR-380); the subjects are those of MediaSurface.subjectPool and subjectFor
+# licence: Apache-2.0
+# version: 2026-12-06
+# What a saved image may show for each subject of the generator.
+# subject<TAB>classes: Open Images display names separated by ';', or '*' for any picture of the pool.
+# A picture fits a subject when it has at least one of the classes verified. When none is left for a subject
+# (the pool is small), the picture is drawn from the whole pool, so a subject never has no picture [assumption].
+# Written 2026-12-06 for the owner's reading before it is used; the classes are the gate's allow list.
+# pets (Pet kind, lower case)
+dog	Dog
+cat	Cat
+other	Bird;Rabbit;Fish;Horse
+# places (PlaceKind, lower case; doctor and dentist are never subjects)
+home	Houseplant;Flowerpot;Vase;Candle;Book;Furniture
+work	*
+cafe	Coffee cup;Drink;Baked goods;Cake;Dessert;Tableware
+shop	Convenience store;Bottle;Luggage and bags
+travel	Aircraft;Fixed-wing aircraft;Helicopter;Boat;Train
+school	Book;Chair;Table
+care	*
+sport	*
+family_home	House;Furniture;Flower
+supermarket	Food;Vegetable;Fruit
+venue	Musical instrument;Building
+station	Train;Bus;Land vehicle
+hotel	Building;Bed;Window
+# events (EventKind, lower case; the subject of an event without a drawn one)
+trip	Building;Tree;Flower;Sculpture;Tower
+activity	*
+birthday	Cake;Candle;Balloon;Dessert;Flower
+meetup	Food;Drink;Tableware
+# interests (slug of the name in data/interests/NL.tsv)
+aerobics-steps-of-spinning	*
+atletiek	*
+badminton	*
+basketbal	Ball (Object)
+biljart-poolbiljart-of-snooker	Table
+bootcamp-fitness-buiten	Tree;Plant
+bowling	*
+crossfit	*
+dansen	Musical instrument
+darts	*
+denksport	Book
+fitness	*
+freerunnen	Building
+golf	Tree;Plant
+gymnastiek-of-turnen	*
+handbal	Ball (Object)
+hardlopen-joggen-of-trimmen	Tree;Plant;Flower
+hockey	*
+jeu-de-boules	*
+kano	Canoe;Boat;Watercraft
+klimsport	Building
+korfbal	Ball (Object)
+midgetgolf	Tree;Plant
+motor-of-autosport	Motorcycle;Car
+paardensport	Horse
+padel	*
+roeien	Boat;Watercraft
+schaatsen	*
+skeeleren-of-skaten	*
+ski-n-langlaufen-of-snowboarden	*
+squash	*
+suppen	Boat;Watercraft
+tafeltennis	Table
+tennis	*
+vecht-en-verdedigingssporten	*
+veldvoetbal-of-zaalvoetbal	Ball (Object)
+volleybal	Ball (Object)
+wandelsport-of-nordic-walking	Tree;Plant;Flower
+wielrennen	Bicycle;Bicycle wheel
+mountainbiken	Bicycle;Bicycle wheel
+power-yoga-of-pilates	*
+zeilen-of-surfen	Boat;Watercraft
+zwemmen-of-waterpolo	Swimming pool
+instrument-bespelen	Musical instrument;Guitar;Drum;Piano
+zingen	Musical instrument
+toneel-spelen	*
+klassiek-ballet-of-moderne-dans	*
+werelddans-en-vergelijkbaar	*
+cabaret-of-stand-up-comedy	*
+tekenen-schilderen-of-grafisch-werk	Sculpture;Vase
+beeldhouwen-en-vergelijkbaar	Sculpture;Bronze sculpture;Bust
+filmkunst-en-vergelijkbaar	*
+verhalen-gedichten-of-weblogs-schrijven	Book
+gamen	Toy
