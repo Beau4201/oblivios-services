@@ -84,6 +84,7 @@ public final class PlanStats {
 
     public static void run(Config c, Path out) throws IOException {
         Map<String, List<Double>> values = new LinkedHashMap<>();
+        Map<String, Integer> vaultDomains = new java.util.TreeMap<>();
         int plans = 0;
         int refused = 0;
         for (int n = 0; n < c.seeds(); n++) {
@@ -98,11 +99,16 @@ public final class PlanStats {
             }
             plans++;
             measure(p, c).forEach((k, v) -> values.computeIfAbsent(k, x -> new ArrayList<>()).add(v));
+            p.vault().entries().forEach(e -> vaultDomains.merge(e.domain(), 1, Integer::sum));
         }
         if (out.getParent() != null) {
             Files.createDirectories(out.getParent());
         }
-        Files.write(out, report(values, plans, refused), StandardCharsets.UTF_8);
+        List<String> lines = new ArrayList<>(report(values, plans, refused));
+        // the domains of the vaults: a domain in every plan is a signature of the population
+        final int built = plans;
+        vaultDomains.forEach((d, n) -> lines.add("# vault domain " + d + " in " + n + " of " + built + " plans"));
+        Files.write(out, lines, StandardCharsets.UTF_8);
         System.out.println("plans: " + plans + ", refused: " + refused + "; written to " + out);
     }
 
