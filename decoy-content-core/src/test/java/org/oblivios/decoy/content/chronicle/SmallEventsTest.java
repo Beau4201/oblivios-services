@@ -306,6 +306,26 @@ class SmallEventsTest {
         }
     }
 
+    /** The vault, the mail and the deliveries follow the orders: a persona orders from some of the pack's shops, not from all of them (audit, 2026-12-06). */
+    @Test
+    void aPersonaOrdersFromSomeOfTheShopsNotAllOfThem() {
+        java.util.Set<String> union = new java.util.TreeSet<>();
+        int fewest = Integer.MAX_VALUE;
+        for (long seed = 0; seed < 20; seed++) {
+            Built b = life(seed);
+            Chronicle c = complete(b, b.world(), seed);
+            List<Event> orders = small(c, EventKind.ORDER);
+            java.util.Set<String> shops = orders.stream().map(o -> o.details().get("company")).collect(java.util.stream.Collectors.toSet());
+            if (orders.size() >= 20) {
+                assertTrue(shops.size() >= 2, "seed " + seed + ": " + orders.size() + " orders from " + shops);
+                fewest = Math.min(fewest, shops.size());
+            }
+            union.addAll(shops);
+        }
+        assertTrue(union.size() >= 4, "every shop is some persona's: " + union);
+        assertTrue(fewest < union.size(), "a persona that orders from every shop of the pack: " + fewest + " of " + union);
+    }
+
     @Test
     void everyShopVisitIsPaidInTheShop() {
         Built b = life(3);

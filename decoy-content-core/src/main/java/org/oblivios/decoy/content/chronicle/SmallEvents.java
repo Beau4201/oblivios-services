@@ -255,8 +255,24 @@ final class SmallEvents {
         }
     }
 
+    /**
+     * The shops the persona orders from: some of the pack's, drawn once, as the operator is the persona's own. Orders drawn from
+     * every shop for 2.6 years gave every decoy the same five accounts in its vault (audit, 2026-12-06).
+     * shortcut: the count is uniform from two to all `[assumption]`, no source gives how many shops a person has an account with;
+     * replace it when one does.
+     */
+    private List<Sender> orderShops(List<Sender> all) {
+        List<Sender> mine = new ArrayList<>(all);
+        Shuffle.inPlace(mine, draws.stream("small.orderShops"));
+        int count = Math.min(2, mine.size());
+        if (mine.size() > count) {
+            count += draws.stream("small.orderShops.count").nextInt(mine.size() - count + 1);
+        }
+        return mine.subList(0, count);
+    }
+
     private void orders(Availability free) {
-        List<Sender> shops = pack.senders(SenderKind.SHOP);
+        List<Sender> shops = orderShops(pack.senders(SenderKind.SHOP));
         List<Sender> carriers = pack.senders(SenderKind.PARCEL);
         if (shops.isEmpty() || carriers.isEmpty()) {
             return;
