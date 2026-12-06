@@ -21,12 +21,16 @@ public final class DataPack implements CountryPack {
             "senders.OPERATOR", "senders.SHOP", "senders.TRANSPORT", "senders.SHOP.online", "supermarkets", "senders.GLOBAL", "holidays", "amount",
             "mms.groups");
     private static final String SENDER_ID = "sender.id.";
+    private static final String MAIL_DOMAIN = "sender.domain.";
+    private static final java.util.regex.Pattern HOST = java.util.regex.Pattern
+            .compile("(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?");
 
     private final String code;
     private final String language;
     private final Map<NameForm.Child, Integer> childForms;
     private final Map<NameForm.Married, Integer> marriedForms;
     private final Map<SenderKind, List<Sender>> senders = new EnumMap<>(SenderKind.class);
+    private final Map<String, String> mailDomains = new java.util.TreeMap<>();
     private final List<String> onlineShops;
     private final List<String> supermarkets;
     private final List<HolidayRule> holidays;
@@ -35,7 +39,7 @@ public final class DataPack implements CountryPack {
 
     public DataPack(Properties p) {
         for (String key : p.stringPropertyNames()) {
-            if (!KEYS.contains(key) && !key.startsWith(SENDER_ID)) {
+            if (!KEYS.contains(key) && !key.startsWith(SENDER_ID) && !key.startsWith(MAIL_DOMAIN)) {
                 throw new IllegalStateException("unknown key '" + key + "' in country pack " + p.getProperty("code"));
             }
         }
@@ -58,6 +62,20 @@ public final class DataPack implements CountryPack {
         }
         if (!unnamed.isEmpty()) {
             throw new IllegalStateException(unnamed + " names no sender of pack " + code);
+        }
+        for (String key : p.stringPropertyNames()) {
+            if (!key.startsWith(MAIL_DOMAIN)) {
+                continue;
+            }
+            String name = key.substring(MAIL_DOMAIN.length());
+            String domain = p.getProperty(key).trim();
+            if (senders.values().stream().flatMap(List::stream).noneMatch(s -> s.name().equals(name))) {
+                throw new IllegalStateException(key + " names no sender of pack " + code);
+            }
+            if (!HOST.matcher(domain).matches()) {
+                throw new IllegalStateException(key + " is not a lower-case host name in pack " + code + ": '" + domain + "'");
+            }
+            mailDomains.put(name, domain);
         }
         supermarkets = list(p, "supermarkets");
         onlineShops = list(p, "senders.SHOP.online");
@@ -148,6 +166,11 @@ public final class DataPack implements CountryPack {
     @Override
     public List<Sender> senders(SenderKind kind) {
         return senders.get(kind);
+    }
+
+    @Override
+    public Optional<String> mailDomain(String senderName) {
+        return Optional.ofNullable(mailDomains.get(senderName));
     }
 
     @Override

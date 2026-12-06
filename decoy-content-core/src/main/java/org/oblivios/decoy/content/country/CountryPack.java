@@ -37,6 +37,15 @@ public interface CountryPack {
     /** A money amount written the country's way. */
     String amount(int value);
 
+    /**
+     * The mail domain a company says its own mail comes from (a lower-case host name), by the sender's name; empty when
+     * the pack holds none. Only a domain that the company names on its own page is held, because an invented one could
+     * belong to someone real.
+     */
+    default Optional<String> mailDomain(String senderName) {
+        return Optional.empty();
+    }
+
     /** The minimum and maximum number of group threads per decoy. */
     int[] mmsGroups();
 }

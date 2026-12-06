@@ -54,6 +54,57 @@ class CountryPackTest {
     }
 
     @Test
+    void aMailDomainIsReadByTheNameOfItsSender() {
+        DataPack p = pack("code", "ZZ", "senders.SHOP", "bol|Jumbo", "sender.domain.bol", "bol.com");
+        assertEquals(java.util.Optional.of("bol.com"), p.mailDomain("bol"));
+        assertEquals(java.util.Optional.empty(), p.mailDomain("Jumbo"));
+        assertEquals(java.util.Optional.empty(), p.mailDomain("nobody"));
+        assertEquals(java.util.Optional.empty(), Packs.neutral().mailDomain("bol"));
+    }
+
+    @Test
+    void aMailDomainOfNoSenderIsRefused() {
+        assertThrows(IllegalStateException.class,
+                () -> pack("code", "ZZ", "senders.SHOP", "bol", "sender.domain.Other", "other.example"));
+    }
+
+    @Test
+    void aMailDomainThatIsNotALowerCaseHostNameIsRefused() {
+        for (String bad : List.of("Bol.com", "bol", "bol com", "@bol.com", "bol.com/", "-bol.com", "bol..com", "")) {
+            assertThrows(IllegalStateException.class,
+                    () -> pack("code", "ZZ", "senders.SHOP", "bol", "sender.domain.bol", bad), "'" + bad + "'");
+        }
+    }
+
+    @Test
+    void everyMailDomainOfThePackFileCitesWhereItWasRead() throws java.io.IOException {
+        List<String> lines;
+        try (java.io.InputStream in = CountryPackTest.class
+                .getResourceAsStream("/org/oblivios/decoy/content/data/country/NL.properties")) {
+            lines = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).lines().toList();
+        }
+        int found = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).startsWith("sender.domain.")) {
+                found++;
+                assertTrue(i > 0 && lines.get(i - 1).startsWith("# source: https://"), lines.get(i));
+            }
+        }
+        assertTrue(found > 0);
+    }
+
+    @Test
+    void theBrandsOfTheDutchPackWhoseCompanyNamedADomainHaveOne() {
+        for (String name : List.of("bol", "DHL", "DPD", "Jumbo", "PostNL")) {
+            assertTrue(nl().mailDomain(name).isPresent(), name);
+        }
+        // Read nowhere on the company's own page (Coolblue, Albert Heijn and GLS refused the read, HEMA names none).
+        for (String name : List.of("Coolblue", "Albert Heijn", "HEMA", "GLS")) {
+            assertTrue(nl().mailDomain(name).isEmpty(), name);
+        }
+    }
+
+    @Test
     void noPackMixing() {
         List<CountryPack> all = List.of(Packs.neutral(), nl());
         for (SenderKind kind : SenderKind.values()) {
