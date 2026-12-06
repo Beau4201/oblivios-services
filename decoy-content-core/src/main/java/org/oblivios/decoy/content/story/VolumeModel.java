@@ -19,6 +19,8 @@ public final class VolumeModel {
     private static final int MIN_MONTHS = 6;
     private static final int MIN_CAMERA_TOTAL = 200;
     private static final int DEFAULT_MONTHS = 24;
+    /** The pool of gated saved images holds about 1,800 (content sources, 2026-12-06): a default decoy takes a small share. */
+    private static final int DEFAULT_SAVED_PER_MONTH = 4;
     private static final double MONTH_SPREAD = 0.5;
 
     private final Map<YearMonth, int[]> targets;
@@ -95,7 +97,7 @@ public final class VolumeModel {
                     * Math.exp(MONTH_SPREAD * d.nextGaussian() - MONTH_SPREAD * MONTH_SPREAD / 2);
             int camera = defCamera ? (int) Math.round(70 * season) : target(mc.camera(), r);
             int shots = defShots ? (int) Math.round(14 * season) : target(mc.screenshots(), r);
-            int saved = defSaved ? (int) Math.round(8 * season) : target(mc.saved(), r);
+            int saved = defSaved ? (int) Math.round(DEFAULT_SAVED_PER_MONTH * season) : target(mc.saved(), r);
             out.put(m, new int[] {camera, shots, saved});
         }
         return new VolumeModel(out, warnings);

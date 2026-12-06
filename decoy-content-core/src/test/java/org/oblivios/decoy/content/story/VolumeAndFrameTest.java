@@ -108,6 +108,22 @@ class VolumeAndFrameTest {
         }
     }
 
+    /** The pool of gated saved images is small (about 1,800), so a default decoy takes about four a month (owner, 2026-12-06). */
+    @Test
+    void defaultSavedImagesAreAboutFourAMonth() {
+        VolumeCounts none = new VolumeCounts(List.of());
+        double total = 0;
+        double months = 0;
+        for (long i = 0; i < 100; i++) {
+            VolumeModel v = VolumeModel.fromCounts(none, Draws.of(Seed.of(i, 5)), LAST);
+            for (YearMonth m : v.months()) {
+                total += v.targetSaved(m);
+                months++;
+            }
+        }
+        assertTrue(Math.abs(total / months - 4.0) < 0.5, "saved a month " + total / months);
+    }
+
     /** No count ends the axis in the month the caller names, never in the month of the clock (DECOY-R2). */
     @Test
     void emptyCountsEndInTheMonthTheCallerNames() {
