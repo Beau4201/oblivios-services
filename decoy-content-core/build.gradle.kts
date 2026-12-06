@@ -71,3 +71,12 @@ tasks.register<JavaExec>("harness") {
     mainClass.set("org.oblivios.decoy.content.harness.PlanHarness")
     javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
 }
+
+// What the plans hold per surface, for the comparison with a used phone (plan Task 14b, step 3):
+// ./gradlew :decoy-content-core:planStats --args="--seeds 300 --pool <file> --out <tsv> [--bundles <file>]"
+tasks.register<JavaExec>("planStats") {
+    description = "Counts what the decoy plans hold per surface over many plans (PlanStats)."
+    classpath = sourceSets["test"].runtimeClasspath
+    mainClass.set("org.oblivios.decoy.content.harness.PlanStats")
+    javaLauncher.set(javaToolchains.launcherFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+}
