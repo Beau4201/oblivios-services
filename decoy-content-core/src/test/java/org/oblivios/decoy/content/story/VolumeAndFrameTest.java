@@ -197,6 +197,20 @@ class VolumeAndFrameTest {
         assertTrue(pearson(in, out) >= 0.8, "correlation " + pearson(in, out));
     }
 
+    /** Screenshots and saved images are real items of small size: the cap scales the camera ceiling only. */
+    @Test
+    void screenshotsAndSavedKeepTheirTargetsUnderCap() {
+        VolumeCounts c = heavy(18, 900_000_000L);
+        VolumeModel v = VolumeModel.fromCounts(c, Draws.of(Seed.of(5, 6)));
+        assertTrue(v.scale() < 1.0, "the cap applies: scale " + v.scale());
+        for (MonthCount m : c.months()) {
+            assertTrue(v.targetScreenshots(m.month()) >= Math.floor(0.85 * m.screenshots()) && v.targetScreenshots(m.month()) <= Math.ceil(1.15 * m.screenshots()),
+                    "screenshots " + m.screenshots() + " -> " + v.targetScreenshots(m.month()));
+            assertTrue(v.targetSaved(m.month()) >= Math.floor(0.85 * m.saved()) && v.targetSaved(m.month()) <= Math.ceil(1.15 * m.saved()),
+                    "saved " + m.saved() + " -> " + v.targetSaved(m.month()));
+        }
+    }
+
     @Test
     void smallGalleryNotScaledUp() {
         VolumeCounts c = shaped(18);

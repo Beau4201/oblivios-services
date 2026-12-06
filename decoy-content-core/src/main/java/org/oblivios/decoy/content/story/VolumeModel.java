@@ -123,35 +123,44 @@ public final class VolumeModel {
             out.put(m, new int[] {camera, shots, saved});
         }
 
-        // The gallery cap (ADR-318 (5)): one factor on every month and category keeps the shape over the months.
-        long ownerItems = counted.stream().mapToLong(x -> (long) x.camera() + x.screenshots() + x.saved()).sum();
-        long ownerBytes = counted.stream().mapToLong(MonthCount::bytes).sum();
-        boolean ownerSizes = !thin && ownerItems > 0 && ownerBytes > 0;
-        long perItem = ownerSizes ? Math.max(1L, ownerBytes / ownerItems) : 0L;
-        long planned = plannedBytes(out, perItem);
+        // The gallery cap (ADR-318 (5)). The size of a camera photo is the owner's: the counted bytes less the assumed small
+        // categories, over the camera photos; without usable counts it is the assumed size.
+        final long camPer = cameraSize(counted, thin);
+        long planned = plannedBytes(out, camPer);
         double scale = 1.0;
         if (planned > GALLERY_CAP_BYTES) {
-            // shortcut: the saved images are left as they are, they weigh little and the pool-bound default of 4 a month is the owner's
-            // (2026-12-06); add their share to the factor if a count of them ever nears the cap
-            long savedBytes = out.values().stream().mapToLong(t -> t[2] * (perItem > 0 ? perItem : BYTES_SAVED)).sum();
-            scale = Math.max(0.0, (double) (GALLERY_CAP_BYTES - savedBytes) / (planned - savedBytes));
+            // Only the camera target is scaled: it is the ceiling on the owner's chosen photos that the surface places (there is no
+            // fill, ADR-379), and by far the largest files. Screenshots and saved images are real items of small size and keep their
+            // counts (the saved default of 4 a month is the owner's, 2026-12-06).
+            // shortcut: their bytes are not scaled, add their share to the factor if a count of them ever nears the cap
+            long cameraBytes = out.values().stream().mapToLong(t -> t[0] * camPer).sum();
+            scale = Math.max(0.0, (double) (GALLERY_CAP_BYTES - (planned - cameraBytes)) / cameraBytes);
             for (int[] t : out.values()) {
                 t[0] = (int) Math.floor(t[0] * scale);
-                t[1] = (int) Math.floor(t[1] * scale);
             }
-            warnings.add(String.format(java.util.Locale.ROOT, "media volume scaled to %d%% to keep the gallery under 2 GB",
+            warnings.add(String.format(java.util.Locale.ROOT, "camera volume scaled to %d%% to keep the gallery under 2 GB",
                     Math.round(scale * 100)));
         }
-        return new VolumeModel(out, warnings, scale, plannedBytes(out, perItem));
+        return new VolumeModel(out, warnings, scale, plannedBytes(out, camPer));
     }
 
-    /** Bytes of the planned files: the owner's average per item when known, else the assumed sizes of each category. */
-    private static long plannedBytes(Map<YearMonth, int[]> targets, long ownerPerItem) {
+    private static long cameraSize(List<MonthCount> counted, boolean thin) {
+        long ownerCamera = counted.stream().mapToLong(MonthCount::camera).sum();
+        long ownerItems = counted.stream().mapToLong(x -> (long) x.camera() + x.screenshots() + x.saved()).sum();
+        long ownerBytes = counted.stream().mapToLong(MonthCount::bytes).sum();
+        if (thin || ownerCamera <= 0 || ownerItems <= 0 || ownerBytes <= 0) {
+            return BYTES_CAMERA;
+        }
+        long rest = counted.stream().mapToLong(x -> x.screenshots() * BYTES_SCREENSHOT + x.saved() * BYTES_SAVED).sum();
+        // the owner's average over every item, or what is left for the camera photos once the small files are taken: the larger
+        return Math.max(Math.max(1L, ownerBytes / ownerItems), ownerBytes > rest ? (ownerBytes - rest) / ownerCamera : 0L);
+    }
+
+    /** Bytes of the planned files: the camera photos at {@code cameraPer} each, the other categories at their assumed sizes. */
+    private static long plannedBytes(Map<YearMonth, int[]> targets, long cameraPer) {
         long sum = 0;
         for (int[] t : targets.values()) {
-            sum += ownerPerItem > 0
-                    ? ownerPerItem * ((long) t[0] + t[1] + t[2])
-                    : t[0] * BYTES_CAMERA + t[1] * BYTES_SCREENSHOT + t[2] * BYTES_SAVED;
+            sum += t[0] * cameraPer + t[1] * BYTES_SCREENSHOT + t[2] * BYTES_SAVED;
         }
         return sum;
     }
