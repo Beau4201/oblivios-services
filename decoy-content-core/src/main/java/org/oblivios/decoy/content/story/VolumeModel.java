@@ -13,7 +13,8 @@ import org.oblivios.decoy.content.Seed;
 
 /**
  * How many photos per month and category the decoy shows: the owner's counted volume times a factor of 0.85 to
- * 1.15, or the defaults of a typical used phone where the counts are too thin to follow (a warning says so).
+ * 1.15, or the defaults of a typical used phone where the counts are too thin to follow (a warning says so). One
+ * factor on every month and category keeps the planned bytes under {@link #GALLERY_CAP_BYTES}.
  */
 public final class VolumeModel {
     private static final int MIN_MONTHS = 6;
@@ -22,13 +23,34 @@ public final class VolumeModel {
     /** The pool of gated saved images holds about 1,800 (content sources, 2026-12-06): a default decoy takes a small share. */
     private static final int DEFAULT_SAVED_PER_MONTH = 4;
     private static final double MONTH_SPREAD = 0.5;
+    /** The size the decoy gallery may reach (owner, 2026-11-25, ADR-318 (5)); the media surface trims to the same bound. */
+    public static final long GALLERY_CAP_BYTES = 2_000_000_000L;
+    // shortcut: assumed file sizes of a 12 MP phone JPEG, a PNG screenshot and a saved web image [assumption], replace them
+    // with the measured camera samples when the owner's photos arrive (plan Task 5, step 5). Used only without the owner's bytes.
+    private static final long BYTES_CAMERA = 3_500_000L;
+    private static final long BYTES_SCREENSHOT = 600_000L;
+    private static final long BYTES_SAVED = 250_000L;
 
     private final Map<YearMonth, int[]> targets;
     private final List<String> warnings;
+    private final double scale;
+    private final long plannedBytes;
 
-    private VolumeModel(Map<YearMonth, int[]> targets, List<String> warnings) {
+    private VolumeModel(Map<YearMonth, int[]> targets, List<String> warnings, double scale, long plannedBytes) {
         this.targets = targets;
         this.warnings = List.copyOf(warnings);
+        this.scale = scale;
+        this.plannedBytes = plannedBytes;
+    }
+
+    /** The factor the targets were scaled by to stay under the cap; 1 when the gallery was small enough. */
+    public double scale() {
+        return scale;
+    }
+
+    /** The bytes of the planned files, by the owner's average size per item or the assumed sizes. */
+    public long plannedBytes() {
+        return plannedBytes;
     }
 
     /** Deterministic convenience form with a fixed seed; the planner passes its own seed to the two-argument form. */
@@ -100,7 +122,38 @@ public final class VolumeModel {
             int saved = defSaved ? (int) Math.round(DEFAULT_SAVED_PER_MONTH * season) : target(mc.saved(), r);
             out.put(m, new int[] {camera, shots, saved});
         }
-        return new VolumeModel(out, warnings);
+
+        // The gallery cap (ADR-318 (5)): one factor on every month and category keeps the shape over the months.
+        long ownerItems = counted.stream().mapToLong(x -> (long) x.camera() + x.screenshots() + x.saved()).sum();
+        long ownerBytes = counted.stream().mapToLong(MonthCount::bytes).sum();
+        boolean ownerSizes = !thin && ownerItems > 0 && ownerBytes > 0;
+        long perItem = ownerSizes ? Math.max(1L, ownerBytes / ownerItems) : 0L;
+        long planned = plannedBytes(out, perItem);
+        double scale = 1.0;
+        if (planned > GALLERY_CAP_BYTES) {
+            // shortcut: the saved images are left as they are, they weigh little and the pool-bound default of 4 a month is the owner's
+            // (2026-12-06); add their share to the factor if a count of them ever nears the cap
+            long savedBytes = out.values().stream().mapToLong(t -> t[2] * (perItem > 0 ? perItem : BYTES_SAVED)).sum();
+            scale = Math.max(0.0, (double) (GALLERY_CAP_BYTES - savedBytes) / (planned - savedBytes));
+            for (int[] t : out.values()) {
+                t[0] = (int) Math.floor(t[0] * scale);
+                t[1] = (int) Math.floor(t[1] * scale);
+            }
+            warnings.add(String.format(java.util.Locale.ROOT, "media volume scaled to %d%% to keep the gallery under 2 GB",
+                    Math.round(scale * 100)));
+        }
+        return new VolumeModel(out, warnings, scale, plannedBytes(out, perItem));
+    }
+
+    /** Bytes of the planned files: the owner's average per item when known, else the assumed sizes of each category. */
+    private static long plannedBytes(Map<YearMonth, int[]> targets, long ownerPerItem) {
+        long sum = 0;
+        for (int[] t : targets.values()) {
+            sum += ownerPerItem > 0
+                    ? ownerPerItem * ((long) t[0] + t[1] + t[2])
+                    : t[0] * BYTES_CAMERA + t[1] * BYTES_SCREENSHOT + t[2] * BYTES_SAVED;
+        }
+        return sum;
     }
 
     private static int target(int counted, RandomGenerator r) {

@@ -468,7 +468,8 @@ class MediaSurfaceTest {
         long totalBytes = (long) s.plan().items().size() * bytesPerItem;
         assertTrue(totalBytes <= MediaSurface.GALLERY_CAP_BYTES,
                 "gallery " + totalBytes + " exceeds 2 GB cap (" + s.plan().items().size() + " items)");
-        assertTrue(s.plan().warnings().stream().anyMatch(w -> w.contains("2 GB")), "expected cap warning: " + s.plan().warnings());
+        // the volume scales its targets to the cap (Task 14b), so the surface has nothing left to trim and the volume says so
+        assertTrue(s.volume().warnings().stream().anyMatch(w -> w.contains("2 GB")), "expected cap warning: " + s.volume().warnings());
     }
 
     @Test

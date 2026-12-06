@@ -66,7 +66,7 @@ import org.oblivios.decoy.content.world.WorldPlace;
  * stays under {@link #GALLERY_CAP_BYTES} by the owner's bytes per item.
  */
 public final class MediaSurface {
-    public static final long GALLERY_CAP_BYTES = 2_000_000_000L;
+    public static final long GALLERY_CAP_BYTES = VolumeModel.GALLERY_CAP_BYTES;
     public static final Set<String> ALWAYS_STRIP = Set.of("gps", "camera-serial", "face-tags", "comments");
     private static final int USAGE_WINDOW_DAYS = 28;
     private static final Duration USAGE_MAX_EVENT = Duration.ofHours(2);

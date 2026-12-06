@@ -163,6 +163,51 @@ class VolumeAndFrameTest {
         assertTrue(pearson(in, out) >= 0.8, "correlation " + pearson(in, out));
     }
 
+    private static VolumeCounts heavy(int months, long bytesPerMonth) {
+        List<MonthCount> list = new ArrayList<>();
+        for (int i = 0; i < months; i++) {
+            list.add(new MonthCount(LAST.minusMonths(months - 1 - i), 40 + i * 15 + (i % 3) * 60, 10 + (i % 4) * 8, 5 + i, bytesPerMonth));
+        }
+        return new VolumeCounts(list);
+    }
+
+    /** The planned gallery stays under the cap, for the owner's counts and for the defaults (owner, 2026-11-25, ADR-318 (5)). */
+    @Test
+    void plannedBytesWithinCap() {
+        for (long i = 0; i < 50; i++) {
+            VolumeModel owner = VolumeModel.fromCounts(heavy(18, 900_000_000L), Draws.of(Seed.of(i, 1)));
+            assertTrue(owner.plannedBytes() <= VolumeModel.GALLERY_CAP_BYTES, "owner counts, seed " + i + ": " + owner.plannedBytes());
+            assertTrue(owner.warnings().stream().anyMatch(w -> w.contains("2 GB")), "a scaled volume says so: " + owner.warnings());
+            VolumeModel none = VolumeModel.fromCounts(new VolumeCounts(List.of()), Draws.of(Seed.of(i, 2)), LAST);
+            assertTrue(none.plannedBytes() <= VolumeModel.GALLERY_CAP_BYTES, "defaults, seed " + i + ": " + none.plannedBytes());
+        }
+    }
+
+    @Test
+    void shapeKeptUnderCap() {
+        VolumeCounts c = heavy(18, 900_000_000L);
+        VolumeModel v = VolumeModel.fromCounts(c, Draws.of(Seed.of(7, 8)));
+        assertTrue(v.scale() < 0.5, "the counts are far over the cap: scale " + v.scale());
+        double[] in = new double[18];
+        double[] out = new double[18];
+        for (int i = 0; i < 18; i++) {
+            in[i] = c.months().get(i).camera();
+            out[i] = v.targetCamera(c.months().get(i).month());
+        }
+        assertTrue(pearson(in, out) >= 0.8, "correlation " + pearson(in, out));
+    }
+
+    @Test
+    void smallGalleryNotScaledUp() {
+        VolumeCounts c = shaped(18);
+        VolumeModel v = VolumeModel.fromCounts(c, Draws.of(Seed.of(5, 6)));
+        assertEquals(1.0, v.scale());
+        assertTrue(v.warnings().stream().noneMatch(w -> w.contains("2 GB")), "no cap warning: " + v.warnings());
+        for (MonthCount m : c.months()) {
+            assertTrue(v.targetCamera(m.month()) >= Math.floor(0.85 * m.camera()), "camera " + m.camera() + " -> " + v.targetCamera(m.month()));
+        }
+    }
+
     @Test
     void sameSeedSameTargets() {
         VolumeModel a = VolumeModel.fromCounts(shaped(12), Draws.of(Seed.of(9, 9)));
