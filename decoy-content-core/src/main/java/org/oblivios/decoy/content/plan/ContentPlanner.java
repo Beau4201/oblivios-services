@@ -179,7 +179,7 @@ public final class ContentPlanner {
         return new ContentPlan(persona, world, chronicle, people, calendar, travel,
                 DeviceSurface.generate(world, chronicle, people, styles, setup.device(), data.spreads(), draws), NetworkSurface.generate(world, chronicle, data.network(), draws),
                 usage, AppsSurface.generate(world, setup.apps(), setup.device()), browser,
-                VaultSurface.generate(chronicle, data.sites(), setup.mailAddress(), draws),
+                VaultSurface.generate(chronicle, data.sites(), setup.mailAddress(), VaultSurface.fallbackUser(world.self()), draws),
                 TracesSurface.generate(chronicle, setup.device(), draws), media, MailSurface.generate(world, chronicle, pack,
                         MailTexts.of(pack, LanguagePack.forService(pack, persona.language()).tag()), setup.probe(), draws), styles,
                 conversations, reserve, warnings, versions, setup.simNumber(), setup.device(), placed.supply());

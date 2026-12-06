@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -23,10 +24,12 @@ import org.oblivios.decoy.content.chronicle.Event;
 import org.oblivios.decoy.content.chronicle.EventKind;
 import org.oblivios.decoy.content.country.Packs;
 import org.oblivios.decoy.content.data.SiteData;
+import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.persona.PersonaProfile;
 import org.oblivios.decoy.content.story.MonthCount;
 import org.oblivios.decoy.content.story.VolumeCounts;
 import org.oblivios.decoy.content.story.VolumeModel;
+import org.oblivios.decoy.content.world.WorldPerson;
 
 /** Task 19: the vault holds the accounts of the story, under the decoy's own mail address. */
 class VaultTest {
@@ -47,7 +50,11 @@ class VaultTest {
     }
 
     private static VaultPlan vault(Chronicle c, long n) {
-        return VaultSurface.generate(c, SITES, ADDRESS, Draws.of(Seed.of(n, 5)));
+        return VaultSurface.generate(c, SITES, ADDRESS, "", Draws.of(Seed.of(n, 5)));
+    }
+
+    private static VaultPlan withoutAddress(Chronicle c, long n, String fallback) {
+        return VaultSurface.generate(c, SITES, "", fallback, Draws.of(Seed.of(n, 5)));
     }
 
     @Test
@@ -91,10 +98,43 @@ class VaultTest {
     }
 
     @Test
-    void noAddressNoEntry() {
+    void noAddressAndNoNameNoEntry() {
         Chronicle c = chronicle(1);
-        assertEquals(List.of(), VaultSurface.generate(c, SITES, "", Draws.of(Seed.of(1, 5))).entries());
-        assertEquals(List.of(), VaultSurface.generate(c, SITES, null, Draws.of(Seed.of(1, 5))).entries());
+        assertEquals(List.of(), VaultSurface.generate(c, SITES, "", "", Draws.of(Seed.of(1, 5))).entries());
+        assertEquals(List.of(), VaultSurface.generate(c, SITES, null, null, Draws.of(Seed.of(1, 5))).entries());
+    }
+
+    @Test
+    void noAddressTakesTheFallbackNameForEveryEntry() {
+        for (long n = 0; n < 8; n++) {
+            Chronicle c = chronicle(n);
+            List<VaultEntry> entries = withoutAddress(c, n, "sam.example88").entries();
+            assertEquals(vault(c, n).entries().size(), entries.size(), "the same accounts with or without an address");
+            entries.forEach(e -> assertEquals("sam.example88", e.username()));
+            entries.forEach(e -> assertFalse(e.username().contains("@"), e.domain()));
+        }
+    }
+
+    @Test
+    void anAddressBeatsTheFallbackName() {
+        Chronicle c = chronicle(2);
+        VaultSurface.generate(c, SITES, ADDRESS, "sam.example88", Draws.of(Seed.of(2, 5))).entries()
+                .forEach(e -> assertEquals(ADDRESS, e.username()));
+    }
+
+    @Test
+    void fallbackNameIsGivenDotFamilyAndTheBirthYear() {
+        WorldPerson p = person("Zoë Marie", "van der Berg", LocalDate.of(1987, 3, 4));
+        assertEquals("zoe.vanderberg87", VaultSurface.fallbackUser(p));
+        assertEquals("sam.example", VaultSurface.fallbackUser(person("Sam", "Example", null)));
+        assertEquals("", VaultSurface.fallbackUser(person("Sam", "", LocalDate.of(1990, 1, 1))));
+        assertEquals("", VaultSurface.fallbackUser(person("", "Example", LocalDate.of(1990, 1, 1))));
+        assertEquals("sam.example05", VaultSurface.fallbackUser(person("Sam", "Example", LocalDate.of(2005, 1, 1))));
+    }
+
+    private static WorldPerson person(String given, String family, LocalDate birth) {
+        return new WorldPerson("self", null, given, family, family, null, birth, "", List.of(), null, true, null, null, "", null,
+                null, 0, null, null, Origin.event("e"));
     }
 
     @Test
