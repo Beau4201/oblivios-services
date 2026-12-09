@@ -6,18 +6,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
-import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -33,10 +30,16 @@ import org.oblivios.decoy.content.story.MonthCount;
 import org.oblivios.decoy.content.story.VolumeCounts;
 import org.oblivios.decoy.content.story.VolumeModel;
 
-/** ADR-434: the interval files of the old phone, planned from the sessions of the 28 days and the means behind them. */
+/**
+ * ADR-434: the interval files of the old phone, planned the way the usage stats service of the platform makes them
+ * ({@code UserUsageStatsService.loadActiveStats}: files that begin at the first use after the one before expired, at no
+ * round time, and last 1, 7, 30 and 365 days).
+ */
 class UsageRestoreTest {
     private static final Instant NOW = Instant.parse("2026-11-25T12:00:00Z");
     private static final ZoneId ZONE = ZoneId.of("Europe/Amsterdam");
+    private static final long[] LENGTH_DAYS = {1, 7, 30, 365};
+    private static final long[] KEEP_DAYS = {10, 28, 180, 730};
     private static final List<AppSpec> PICKED = List.of(new AppSpec("org.example.chat", "chat.example.org", true),
             new AppSpec("org.example.shop", "shop.example.org", true));
 
@@ -66,30 +69,23 @@ class UsageRestoreTest {
         return r.intervals().stream().filter(i -> i.type() == type).sorted(Comparator.comparing(RestoredInterval::begin)).toList();
     }
 
-    private static LocalDate day(Instant at) {
-        return at.atZone(ZONE).toLocalDate();
+    private static Instant cutoff(Run r) {
+        return r.chronicle().now().atZone(ZONE).toLocalDate().atStartOfDay(ZONE).toInstant();
     }
 
     @Test
     void reachIsThatOfABackup() {
+        int[] most = {11, 5, 7, 3};
         for (long n = 1; n <= 4; n++) {
             Run r = run(n);
-            LocalDate end = day(r.chronicle().now());
             assertFalse(r.restore().intervals().isEmpty(), "seed " + n);
-            assertTrue(of(r.restore(), RestoredInterval.DAILY).size() <= 10);
-            assertTrue(of(r.restore(), RestoredInterval.WEEKLY).size() <= 4);
-            assertTrue(of(r.restore(), RestoredInterval.MONTHLY).size() <= 6);
-            assertTrue(of(r.restore(), RestoredInterval.YEARLY).size() <= 2);
+            for (int type = 0; type <= 3; type++) {
+                assertTrue(of(r.restore(), type).size() <= most[type], "type " + type);
+            }
             for (RestoredInterval i : r.restore().intervals()) {
-                assertFalse(i.end().isAfter(r.chronicle().now()), "no interval ends after the set-up: " + i.type() + " " + i.end());
-                LocalDate begin = day(i.begin());
-                LocalDate earliest = switch (i.type()) {
-                    case RestoredInterval.DAILY -> end.minusDays(10);
-                    case RestoredInterval.WEEKLY -> end.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).minusWeeks(4);
-                    case RestoredInterval.MONTHLY -> end.withDayOfMonth(1).minusMonths(6);
-                    default -> end.withDayOfYear(1).minusYears(2);
-                };
-                assertFalse(begin.isBefore(earliest), "type " + i.type() + " begins " + begin + ", before " + earliest);
+                assertFalse(i.end().isAfter(cutoff(r)), "no interval ends after the day before the set-up: " + i.type() + " " + i.end());
+                assertFalse(i.begin().isBefore(cutoff(r).minus(Duration.ofDays(KEEP_DAYS[i.type()]))),
+                        "type " + i.type() + " begins " + i.begin() + ", before the platform keeps it");
             }
         }
     }
@@ -103,14 +99,39 @@ class UsageRestoreTest {
     }
 
     @Test
-    void intervalsOfATypeDoNotOverlap() {
+    void aFileFollowsTheOneBeforeItAndLastsItsLength() {
         Run r = run(2);
         for (int type = 0; type <= 3; type++) {
             List<RestoredInterval> list = of(r.restore(), type);
             for (int i = 0; i + 1 < list.size(); i++) {
-                assertFalse(list.get(i + 1).begin().isBefore(list.get(i).end()), "type " + type + " at " + list.get(i).begin());
+                assertEquals(list.get(i).end(), list.get(i + 1).begin(), "type " + type + " at " + list.get(i).begin());
+                assertFalse(list.get(i + 1).begin().isBefore(list.get(i).begin().plus(Duration.ofDays(LENGTH_DAYS[type]))),
+                        "type " + type + " at " + list.get(i).begin() + " is shorter than its length");
             }
             list.forEach(i -> assertTrue(i.begin().isBefore(i.end())));
+        }
+    }
+
+    @Test
+    void filesBeginAtNoRoundTime() {
+        Run r = run(1);
+        long round = of(r.restore(), RestoredInterval.DAILY).stream()
+                .filter(i -> i.begin().atZone(ZONE).toLocalTime().toSecondOfDay() == 0).count();
+        assertTrue(round <= 1, "a platform file begins at the first use of its day, not at midnight: " + round + " of them do");
+    }
+
+    @Test
+    void everyOtherTypeBeginsAtADailyRollover() {
+        Run r = run(1);
+        Set<Instant> daily = new HashSet<>();
+        of(r.restore(), RestoredInterval.DAILY).forEach(i -> daily.add(i.begin()));
+        for (int type = 1; type <= 3; type++) {
+            for (RestoredInterval i : of(r.restore(), type)) {
+                // a daily file older than the 10 kept is pruned, so a weekly, monthly or yearly one may begin at a rollover of those
+                if (!i.begin().isBefore(cutoff(r).minus(Duration.ofDays(KEEP_DAYS[0])))) {
+                    assertTrue(daily.contains(i.begin()), "type " + type + " begins at " + i.begin());
+                }
+            }
         }
     }
 
@@ -143,25 +164,27 @@ class UsageRestoreTest {
     }
 
     @Test
-    void lastUsedInsideItsInterval() {
+    void lastUsedInsideItsIntervalAndWithinTheTotal() {
         for (long n = 1; n <= 3; n++) {
             for (RestoredInterval i : run(n).restore().intervals()) {
                 for (PackageTotal t : i.totals()) {
                     assertFalse(t.lastUsed().isBefore(i.begin()), t.pkg() + " " + t.lastUsed());
-                    assertTrue(t.lastUsed().isBefore(i.end()), t.pkg() + " " + t.lastUsed());
+                    assertFalse(t.lastUsed().isAfter(i.end()), t.pkg() + " " + t.lastUsed());
                     assertTrue(t.foregroundMillis() > 0 && t.launches() >= 0, t.pkg());
+                    assertTrue(t.foregroundMillis() <= Duration.between(i.begin(), i.end()).toMillis(), t.pkg());
                 }
             }
         }
     }
 
     @Test
-    void lastUsedNeverAfterThePlansOwn() {
+    void lastUsedNeverAfterTheEndOfTheNewestStay() {
         Run r = run(1);
-        Map<String, Instant> plan = r.stays().lastUsed();
         for (RestoredInterval i : r.restore().intervals()) {
             for (PackageTotal t : i.totals()) {
-                assertFalse(t.lastUsed().isAfter(plan.get(t.pkg())), t.pkg());
+                Instant newest = r.stays().sessions().stream().filter(s -> s.pkg().equals(t.pkg()))
+                        .map(s -> s.start().plusSeconds(s.seconds())).max(Comparator.naturalOrder()).orElseThrow();
+                assertFalse(t.lastUsed().isAfter(newest), t.pkg());
             }
         }
     }
@@ -180,7 +203,7 @@ class UsageRestoreTest {
     }
 
     @Test
-    void aDayInTheWindowIsThatOfItsSessions() {
+    void aFileInTheWindowIsThatOfItsSessions() {
         Run r = run(1);
         RestoredInterval daily = of(r.restore(), RestoredInterval.DAILY).get(0);
         for (PackageTotal t : daily.totals()) {

@@ -146,15 +146,21 @@ public final class TUsage implements OriginRule {
      * not after the trail's own last use of it (a package the trail does not know has no business in them).
      */
     private void restored(PhoneViews v, Chronicle c, List<Violation> out) {
+        // the end of the newest stay of each package: what the platform records as the last time it was used
+        Map<String, Instant> lastEnd = new java.util.HashMap<>();
+        for (UsageSession s : v.usage().sessions()) {
+            lastEnd.merge(s.pkg(), s.start().plusSeconds(s.seconds()), (a, b) -> a.isAfter(b) ? a : b);
+        }
         for (RestoredInterval i : v.usage().restore().intervals()) {
             if (i.end().isAfter(c.now())) {
                 out.add(new Violation(id(), "a restored interval of type " + i.type() + " ends at " + i.end() + ", after the set-up"));
             }
             for (PackageTotal t : i.totals()) {
                 Instant last = v.usage().lastUsed().get(t.pkg());
-                if (t.lastUsed().isBefore(i.begin()) || !t.lastUsed().isBefore(i.end())) {
+                Instant newestEnd = lastEnd.get(t.pkg());
+                if (t.lastUsed().isBefore(i.begin()) || t.lastUsed().isAfter(i.end())) {
                     out.add(new Violation(id(), t.pkg() + " is last used at " + t.lastUsed() + ", outside its restored interval from " + i.begin()));
-                } else if (last == null || t.lastUsed().isAfter(last)) {
+                } else if (last == null || newestEnd == null || t.lastUsed().isAfter(newestEnd)) {
                     out.add(new Violation(id(), t.pkg() + " is last used at " + t.lastUsed() + " in a restored interval, after its last use in the trail"));
                 }
             }

@@ -45,8 +45,8 @@ class UsageRuleTest {
 
     /** What {@code T-USAGE} reports on a trail with no stay that holds this restore; the package was last used at {@code last}. */
     private static List<String> reportedRestore(RestoredInterval interval, Instant last) {
-        var plan = RuleFixtures.with(RuleFixtures.bare(), RuleFixtures.chronicle(), new UsagePlan(List.of(), Map.of("org.example.chat", last),
-                new UsageRestore(List.of(interval))));
+        var plan = RuleFixtures.with(RuleFixtures.bare(), RuleFixtures.chronicle(), new UsagePlan(List.of(stay("org.example.chat", last, 10)),
+                Map.of("org.example.chat", last), new UsageRestore(List.of(interval))));
         return RuleFixtures.planted(plan).only("T-USAGE").stream().map(Violation::detail).toList();
     }
 
