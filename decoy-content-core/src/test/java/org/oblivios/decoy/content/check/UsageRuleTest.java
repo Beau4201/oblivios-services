@@ -11,8 +11,11 @@ import org.oblivios.decoy.content.origin.Origin;
 import org.oblivios.decoy.content.surface.BrowserPlan;
 import org.oblivios.decoy.content.surface.Call;
 import org.oblivios.decoy.content.surface.CallType;
+import org.oblivios.decoy.content.surface.PackageTotal;
+import org.oblivios.decoy.content.surface.RestoredInterval;
 import org.oblivios.decoy.content.surface.SystemApps;
 import org.oblivios.decoy.content.surface.UsagePlan;
+import org.oblivios.decoy.content.surface.UsageRestore;
 import org.oblivios.decoy.content.surface.UsageSession;
 import org.oblivios.decoy.content.surface.UsageSurface;
 import org.oblivios.decoy.content.surface.Visit;
@@ -38,6 +41,43 @@ class UsageRuleTest {
         var plan = RuleFixtures.with(RuleFixtures.bare(), RuleFixtures.chronicle(), RuleFixtures.people(List.of(), calls, List.of()),
                 new BrowserPlan(visits, List.of(), List.of(), List.of()), new UsagePlan(List.of(stays), Map.of()));
         return RuleFixtures.planted(plan).only("T-USAGE").stream().map(Violation::detail).toList();
+    }
+
+    /** What {@code T-USAGE} reports on a trail with no stay that holds this restore; the package was last used at {@code last}. */
+    private static List<String> reportedRestore(RestoredInterval interval, Instant last) {
+        var plan = RuleFixtures.with(RuleFixtures.bare(), RuleFixtures.chronicle(), new UsagePlan(List.of(), Map.of("org.example.chat", last),
+                new UsageRestore(List.of(interval))));
+        return RuleFixtures.planted(plan).only("T-USAGE").stream().map(Violation::detail).toList();
+    }
+
+    private static RestoredInterval daily(Instant begin, Instant end, Instant lastUsed) {
+        return new RestoredInterval(RestoredInterval.DAILY, begin, end, List.of(new PackageTotal("org.example.chat", 60_000, lastUsed, 1)));
+    }
+
+    @Test
+    void aRestoreInsideItsBoundsPasses() {
+        assertEquals(List.of(), reportedRestore(daily(AT.minusSeconds(7_200), AT.minusSeconds(3_600), AT.minusSeconds(4_000)), AT));
+    }
+
+    @Test
+    void aRestoredIntervalAfterTheSetUpIsReported() {
+        List<String> found = reportedRestore(daily(AT, RuleFixtures.chronicle().now().plusSeconds(60), AT), AT);
+        assertEquals(1, found.size(), "" + found);
+        assertTrue(found.get(0).contains("after the set-up"), found.get(0));
+    }
+
+    @Test
+    void aRestoredLastUseOutsideItsIntervalIsReported() {
+        List<String> found = reportedRestore(daily(AT.minusSeconds(7_200), AT.minusSeconds(3_600), AT.minusSeconds(3_000)), AT);
+        assertEquals(1, found.size(), "" + found);
+        assertTrue(found.get(0).contains("outside its restored interval"), found.get(0));
+    }
+
+    @Test
+    void aRestoredLastUseAfterTheTrailsOwnIsReported() {
+        List<String> found = reportedRestore(daily(AT.minusSeconds(7_200), AT.minusSeconds(3_600), AT.minusSeconds(4_000)), AT.minusSeconds(5_000));
+        assertEquals(1, found.size(), "" + found);
+        assertTrue(found.get(0).contains("after its last use in the trail"), found.get(0));
     }
 
     @Test

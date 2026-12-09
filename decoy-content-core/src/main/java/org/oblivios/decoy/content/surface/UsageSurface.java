@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.surface;
 
+import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -13,7 +20,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.random.RandomGenerator;
 import java.util.stream.Collectors;
+import org.oblivios.decoy.content.Draws;
 import org.oblivios.decoy.content.chronicle.Availability;
 import org.oblivios.decoy.content.chronicle.Chronicle;
 import org.oblivios.decoy.content.chronicle.Event;
@@ -251,5 +261,120 @@ public final class UsageSurface {
             lastUsed.merge(s.pkg(), s.start(), (a, b) -> a.isAfter(b) ? a : b);
         }
         return new UsagePlan(trail, lastUsed);
+    }
+
+    // ---- the interval files of the old phone (ADR-434) ----
+
+    /** The files a restore brings, at the most per type: what {@code UsageStatsDatabase.prune} keeps. */
+    private static final int DAILY_FILES = 10;
+    private static final int WEEKLY_FILES = 4;
+    private static final int MONTHLY_FILES = 6;
+    private static final int YEARLY_FILES = 2;
+    /** A day before the 28 the story holds is the package's mean day times a factor in [0.3, 1.7) {@code [assumption]}. */
+    private static final double MEAN_LOW = 0.3;
+    private static final double MEAN_SPREAD = 1.4;
+
+    /** One package on one day: the seconds in front, the times it was opened and the last time. */
+    private record DayUse(long seconds, int launches, Instant last) {}
+
+    private static final DayUse NO_USE = new DayUse(0, 0, null);
+
+    private static DayUse addUse(DayUse a, DayUse b) {
+        return new DayUse(a.seconds() + b.seconds(), a.launches() + b.launches(), a.last().isAfter(b.last()) ? a.last() : b.last());
+    }
+
+    /**
+     * The interval files of the old phone, in the shape of a backup of a used phone: up to 10 daily, 4 weekly, 6 monthly and
+     * 2 yearly files, whole intervals before the day of the set-up, with the totals of the packages the decoy holds that the
+     * story has a stay for. A day of the 28 that {@code sessions} cover is exactly that of its sessions, so the files agree
+     * with the trail; a day before them is the mean day of the package times a factor that a stream of the package and the
+     * day draws, from the day the phone started on. shortcut: the weeks begin on a Monday and the months and years on the
+     * calendar day, as in the zone of the story; the boundaries {@code rolloverStats} makes follow the locale of the
+     * device, and the length of the means is an assumption; upgrade when a restore on the emulator shows the real ones.
+     */
+    public static UsageRestore restore(Chronicle chronicle, List<UsageSession> sessions, Collection<String> installed,
+            Instant setUp, Draws draws) {
+        ZoneId zone = chronicle.zone();
+        LocalDate end = setUp.atZone(zone).toLocalDate();
+        LocalDate phone = chronicle.phoneStart().atZone(zone).toLocalDate();
+        Instant window = windowStart(chronicle);
+        LocalDate windowDay = window.atZone(zone).toLocalDate();
+        LocalDate firstCovered = window.equals(windowDay.atStartOfDay(zone).toInstant()) ? windowDay : windowDay.plusDays(1);
+        long covered = ChronoUnit.DAYS.between(firstCovered, end);
+        Map<String, Map<LocalDate, DayUse>> exact = new TreeMap<>();
+        for (UsageSession s : sessions) {
+            LocalDate d = s.start().atZone(zone).toLocalDate();
+            if (installed.contains(s.pkg()) && !d.isBefore(firstCovered) && d.isBefore(end)) {
+                exact.computeIfAbsent(s.pkg(), k -> new HashMap<>()).merge(d, new DayUse(s.seconds(), 1, s.start()), UsageSurface::addUse);
+            }
+        }
+        if (covered <= 0 || exact.isEmpty()) {
+            return new UsageRestore(List.of());
+        }
+        Map<String, double[]> mean = new HashMap<>();
+        exact.forEach((pkg, days) -> mean.put(pkg, new double[] {
+            days.values().stream().mapToLong(DayUse::seconds).sum() / (double) covered,
+            days.values().stream().mapToInt(DayUse::launches).sum() / (double) covered}));
+        List<RestoredInterval> out = new ArrayList<>();
+        for (int k = DAILY_FILES; k >= 1; k--) {
+            interval(out, RestoredInterval.DAILY, end.minusDays(k), end.minusDays(k - 1L), zone, phone, firstCovered, exact, mean, draws);
+        }
+        LocalDate monday = end.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        for (int k = WEEKLY_FILES; k >= 1; k--) {
+            interval(out, RestoredInterval.WEEKLY, monday.minusWeeks(k), monday.minusWeeks(k - 1L), zone, phone, firstCovered, exact, mean, draws);
+        }
+        LocalDate month = end.withDayOfMonth(1);
+        for (int k = MONTHLY_FILES; k >= 1; k--) {
+            interval(out, RestoredInterval.MONTHLY, month.minusMonths(k), month.minusMonths(k - 1L), zone, phone, firstCovered, exact, mean, draws);
+        }
+        LocalDate year = end.withDayOfYear(1);
+        for (int k = YEARLY_FILES; k >= 1; k--) {
+            interval(out, RestoredInterval.YEARLY, year.minusYears(k), year.minusYears(k - 1L), zone, phone, firstCovered, exact, mean, draws);
+        }
+        return new UsageRestore(List.copyOf(out));
+    }
+
+    /** Adds the file of {@code [begin, endDay)}; an interval in which no package was used has no file. */
+    private static void interval(List<RestoredInterval> out, int type, LocalDate begin, LocalDate endDay, ZoneId zone, LocalDate phone,
+            LocalDate firstCovered, Map<String, Map<LocalDate, DayUse>> exact, Map<String, double[]> mean, Draws draws) {
+        List<PackageTotal> totals = new ArrayList<>();
+        for (Map.Entry<String, Map<LocalDate, DayUse>> e : exact.entrySet()) {
+            long seconds = 0;
+            int launches = 0;
+            Instant last = null;
+            for (LocalDate d = begin; d.isBefore(endDay); d = d.plusDays(1)) {
+                DayUse u = dayUse(e.getKey(), e.getValue(), d, zone, phone, firstCovered, mean.get(e.getKey()), draws);
+                if (u.seconds() > 0) {
+                    seconds += u.seconds();
+                    launches += u.launches();
+                    last = u.last();
+                }
+            }
+            if (seconds > 0) {
+                totals.add(new PackageTotal(e.getKey(), seconds * 1000, last, launches));
+            }
+        }
+        if (!totals.isEmpty()) {
+            out.add(new RestoredInterval(type, begin.atStartOfDay(zone).toInstant(), endDay.atStartOfDay(zone).toInstant(), List.copyOf(totals)));
+        }
+    }
+
+    private static DayUse dayUse(String pkg, Map<LocalDate, DayUse> exact, LocalDate d, ZoneId zone, LocalDate phone,
+            LocalDate firstCovered, double[] mean, Draws draws) {
+        if (!d.isBefore(firstCovered)) {
+            return exact.getOrDefault(d, NO_USE);
+        }
+        if (d.isBefore(phone)) {
+            return NO_USE;
+        }
+        RandomGenerator g = draws.stream("usage.restore." + pkg + "." + d);
+        double factor = MEAN_LOW + MEAN_SPREAD * g.nextDouble();
+        long seconds = Math.round(mean[0] * factor);
+        if (seconds < 1) {
+            return NO_USE;
+        }
+        // between 08:00 and 22:00 of the day: no sleep is read for a day before the story holds one
+        Instant last = d.atStartOfDay(zone).toInstant().plusSeconds(8 * 3_600L + (long) (g.nextDouble() * 14 * 3_600));
+        return new DayUse(seconds, (int) Math.max(1, Math.round(mean[1] * factor)), last);
     }
 }

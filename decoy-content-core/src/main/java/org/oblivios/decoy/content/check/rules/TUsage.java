@@ -27,6 +27,8 @@ import org.oblivios.decoy.content.surface.CallType;
 import org.oblivios.decoy.content.surface.MediaItem;
 import org.oblivios.decoy.content.surface.MediaKind;
 import org.oblivios.decoy.content.surface.NotificationRecord;
+import org.oblivios.decoy.content.surface.PackageTotal;
+import org.oblivios.decoy.content.surface.RestoredInterval;
 import org.oblivios.decoy.content.surface.SmsMessage;
 import org.oblivios.decoy.content.surface.SmsThread;
 import org.oblivios.decoy.content.surface.SystemApps;
@@ -51,6 +53,8 @@ import org.oblivios.decoy.content.surface.Visit;
  * <li>A photo taken that names an event has a stay in the camera of that event; an event longer than
  * {@link UsageSurface#MAX_EVENT} makes no stay.</li>
  * <li>A stay ends where the next begins, within {@link UsageSurface#OVERLAP}.</li>
+ * <li>The restored interval files end before the set-up, and a package in one is last used inside its interval and never
+ * after its last use in the trail.</li>
  * </ul>
  * Only a photo that names an event is judged by its event ({@code G-ORIGIN} holds the others). An alarm has no moment of
  * its own, so it is not judged.
@@ -83,6 +87,7 @@ public final class TUsage implements OriginRule {
             }
         }
         calls(v, c, availability, dialer, out);
+        restored(v, c, out);
         NavigableSet<Instant> visited = new TreeSet<>();
         for (Visit visit : v.browser().history()) {
             visited.add(visit.at());
@@ -132,6 +137,26 @@ public final class TUsage implements OriginRule {
             Optional<Event> e = c.event(n.origin().id());
             if (n.origin().kind() != Origin.Kind.EVENT || e.isEmpty() || !TracesSurface.notifying(e.get()).contains(n.pkg())) {
                 out.add(new Violation(id(), "a notification of " + n.pkg() + " at " + n.at() + " has no event that notifies"));
+            }
+        }
+    }
+
+    /**
+     * The restored interval files hold no time after the set-up, and a package in them was last used inside its interval and
+     * not after the trail's own last use of it (a package the trail does not know has no business in them).
+     */
+    private void restored(PhoneViews v, Chronicle c, List<Violation> out) {
+        for (RestoredInterval i : v.usage().restore().intervals()) {
+            if (i.end().isAfter(c.now())) {
+                out.add(new Violation(id(), "a restored interval of type " + i.type() + " ends at " + i.end() + ", after the set-up"));
+            }
+            for (PackageTotal t : i.totals()) {
+                Instant last = v.usage().lastUsed().get(t.pkg());
+                if (t.lastUsed().isBefore(i.begin()) || !t.lastUsed().isBefore(i.end())) {
+                    out.add(new Violation(id(), t.pkg() + " is last used at " + t.lastUsed() + ", outside its restored interval from " + i.begin()));
+                } else if (last == null || t.lastUsed().isAfter(last)) {
+                    out.add(new Violation(id(), t.pkg() + " is last used at " + t.lastUsed() + " in a restored interval, after its last use in the trail"));
+                }
             }
         }
     }

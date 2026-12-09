@@ -49,6 +49,9 @@ import org.oblivios.decoy.content.world.WorldPlace;
 import org.oblivios.decoy.content.style.StyleBook;
 import org.oblivios.decoy.content.story.VolumeModel;
 import org.oblivios.decoy.content.style.Styles;
+import org.oblivios.decoy.content.surface.AppEntry;
+import org.oblivios.decoy.content.surface.AppSpec;
+import org.oblivios.decoy.content.surface.AppsPlan;
 import org.oblivios.decoy.content.surface.AppsSurface;
 import org.oblivios.decoy.content.surface.BrowserPlan;
 import org.oblivios.decoy.content.surface.BrowserSurface;
@@ -64,6 +67,7 @@ import org.oblivios.decoy.content.surface.PeopleSurface;
 import org.oblivios.decoy.content.surface.TracesSurface;
 import org.oblivios.decoy.content.surface.TravelPlan;
 import org.oblivios.decoy.content.surface.UsagePlan;
+import org.oblivios.decoy.content.surface.UsageSession;
 import org.oblivios.decoy.content.surface.UsageSurface;
 import org.oblivios.decoy.content.surface.VaultSurface;
 import org.oblivios.decoy.content.world.World;
@@ -157,7 +161,14 @@ public final class ContentPlanner {
 
         // the trail of apps follows the call log and the history, which hold the moment of each call and each page
         BrowserPlan browser = BrowserSurface.generate(world, chronicle, data.sites(), bundle, draws);
-        UsagePlan usage = UsageSurface.generate(chronicle, setup.apps(), people.calls(), browser.history(), people.threads(), media.items());
+        UsagePlan stays = UsageSurface.generate(chronicle, setup.apps(), people.calls(), browser.history(), people.threads(), media.items());
+        // the apps of the decoy: the system apps of the stays, and the picked apps that the device holds a version of
+        AppsPlan apps = AppsSurface.generate(world, setup.apps(), setup.device());
+        Set<String> picked = setup.apps().stream().map(AppSpec::pkg).collect(Collectors.toSet());
+        Set<String> installed = new HashSet<>(apps.apps().stream().map(AppEntry::pkg).toList());
+        stays.sessions().stream().map(UsageSession::pkg).filter(p -> !picked.contains(p)).forEach(installed::add);
+        UsagePlan usage = new UsagePlan(stays.sessions(), stays.lastUsed(),
+                UsageSurface.restore(chronicle, stays.sessions(), installed, now, draws));
 
         List<String> warnings = new ArrayList<>(volume.warnings());
         warnings.addAll(media.warnings());
@@ -178,7 +189,7 @@ public final class ContentPlanner {
         versions.put("bundle", bundle.id() + " " + digest(List.of(bundle)));
         return new ContentPlan(persona, world, chronicle, people, calendar, travel,
                 DeviceSurface.generate(world, chronicle, people, styles, setup.device(), data.spreads(), draws), NetworkSurface.generate(world, chronicle, data.network(), draws),
-                usage, AppsSurface.generate(world, setup.apps(), setup.device()), browser,
+                usage, apps, browser,
                 VaultSurface.generate(chronicle, data.sites(), setup.mailAddress(), VaultSurface.fallbackUser(world.self()), draws),
                 TracesSurface.generate(chronicle, setup.device(), draws), media, MailSurface.generate(world, chronicle, pack,
                         MailTexts.of(pack, LanguagePack.forService(pack, persona.language()).tag()), setup.probe(), draws), styles,
