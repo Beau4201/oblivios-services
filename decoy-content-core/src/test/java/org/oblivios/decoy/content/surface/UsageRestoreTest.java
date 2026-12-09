@@ -51,11 +51,16 @@ class UsageRestoreTest {
 
     /** A story of the seed; {@code installed} null means every package of its sessions. */
     private static Run run(long n, Set<String> installed) {
+        return run(n, installed, 30);
+    }
+
+    /** {@code monthsOfPictures} sets how long ago the phone was started: the volume model reads it from the owner's pictures. */
+    private static Run run(long n, Set<String> installed, int monthsOfPictures) {
         Persona p = TestSetup.derive(Seed.of(n, 1), PersonaProfile.open(new PersonaInputs("Sam", "Example", "Utrecht", "NL", ZONE,
                 Locale.forLanguageTag("nl-NL"))), 2026);
         List<MonthCount> months = new ArrayList<>();
-        for (int i = 0; i < 30; i++) {
-            months.add(new MonthCount(YearMonth.of(2026, 10).minusMonths(29 - i), 60 + i * 5, 10, 8, 1_000_000L));
+        for (int i = 0; i < monthsOfPictures; i++) {
+            months.add(new MonthCount(YearMonth.of(2026, 10).minusMonths(monthsOfPictures - 1 - i), 60 + i * 5, 10, 8, 1_000_000L));
         }
         TestSetup.Told told = TestSetup.tell(p, VolumeModel.fromCounts(new VolumeCounts(months), Draws.of(Seed.of(n, 2))),
                 Packs.forDevice("NL", ZONE, Locale.ROOT).pack(), NOW, Draws.of(Seed.of(n, 3)), Draws.of(Seed.of(n, 4)));
@@ -88,6 +93,38 @@ class UsageRestoreTest {
                         "type " + i.type() + " begins " + i.begin() + ", before the platform keeps it");
             }
         }
+    }
+
+    /**
+     * The rows go to {@code DecoyUsageRows.intervals} in the platform, which refuses (and so aborts the set-up) a
+     * foreground time longer than its interval, a last use outside the interval, and a last use before the start of
+     * the story, which is the start of the phone.
+     */
+    @Test
+    void everyRowPassesTheChecksOfThePlatform() {
+        int recent = 0;
+        for (long n = 1; n <= 60; n++) {
+            // phones of 3, 8 and 14 months, and the one of the other tests: the first day of the phone is in the rows
+            Run r = run(n, null, new int[] {3, 8, 14, 30}[(int) (n % 4)]);
+            Instant story = r.chronicle().phoneStart();
+            if (story.isAfter(cutoff(r).minus(Duration.ofDays(KEEP_DAYS[3])))) {
+                recent++; // a phone that the yearly file still reaches back to: its first day is in the rows
+            }
+            for (RestoredInterval i : r.restore().intervals()) {
+                assertFalse(i.end().isBefore(story), "seed " + n + ": an interval ends before the story");
+                for (PackageTotal t : i.totals()) {
+                    String at = "seed " + n + " type " + i.type() + " " + i.begin() + ".." + i.end() + " " + t.pkg();
+                    assertTrue(t.foregroundMillis() >= 0
+                            && t.foregroundMillis() <= Duration.between(i.begin(), i.end()).toMillis(),
+                            at + ": foreground time " + t.foregroundMillis() + " is longer than the interval");
+                    assertFalse(t.lastUsed().isBefore(i.begin()) || t.lastUsed().isAfter(i.end()),
+                            at + ": last use " + t.lastUsed() + " is outside the interval");
+                    assertFalse(t.lastUsed().isBefore(story), at + ": last use " + t.lastUsed() + " is before the phone started");
+                }
+            }
+        }
+        System.out.println("everyRowPassesTheChecksOfThePlatform: recent phones " + recent + " of 60");
+        assertTrue(recent > 0, "no seed with a phone within the reach of the yearly file: the test checks nothing of the first day");
     }
 
     @Test

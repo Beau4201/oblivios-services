@@ -363,7 +363,10 @@ public final class UsageSurface {
                     }
                 }
                 List<PackageTotal> list = new ArrayList<>();
-                totals.forEach((pkg, t) -> list.add(new PackageTotal(pkg, t[0] * 1000, last.get(pkg), (int) t[1])));
+                // A stay that begins shortly before the interval ends is counted whole, and a short last interval could
+                // hold less time than that: the platform refuses a foreground time longer than its interval.
+                final long length = Duration.between(begin, end).toMillis();
+                totals.forEach((pkg, t) -> list.add(new PackageTotal(pkg, Math.min(t[0] * 1000, length), last.get(pkg), (int) t[1])));
                 if (!list.isEmpty()) {
                     out.add(new RestoredInterval(type, begin, end, List.copyOf(list)));
                 }
