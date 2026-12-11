@@ -21,7 +21,7 @@ import org.oblivios.decoy.content.lang.LanguagePack;
  * (ADR-369): what such a list would catch is for the judge of the pool and the owner's reading.
  */
 public final class AnnotationGate {
-    private static final Pattern SLOT_OR_MARKER = Pattern.compile("\\{[A-Z_]+}|\\[[^\\]]*]");
+    private static final Pattern SLOT_OR_MARKER = Pattern.compile("\\{[A-Z_]+\\}|\\[[^\\]]*]");
     private static final Pattern BETWEEN = Pattern.compile("[^\\p{L}\\p{N}]+");
     /** How near to its message an event of "now" lies, [assumption]. */
     private static final int NOW_MINUTES = 30;

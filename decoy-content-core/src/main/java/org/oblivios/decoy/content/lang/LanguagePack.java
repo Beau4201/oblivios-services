@@ -105,7 +105,7 @@ public final class LanguagePack {
         for (Map.Entry<String, String> e : slots.entrySet()) {
             out = out.replace("{" + e.getKey() + "}", e.getValue());
         }
-        if (out.matches("(?s).*\\{[a-z]+}.*")) {
+        if (out.matches("(?s).*\\{[a-z]+\\}.*")) {
             throw new IllegalStateException("text " + key + " of " + tag + " has an unfilled slot: " + out);
         }
         return out;

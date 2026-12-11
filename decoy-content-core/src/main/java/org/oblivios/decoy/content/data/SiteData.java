@@ -72,7 +72,7 @@ public final class SiteData {
     }
 
     private static final Map<String, SiteData> LOADED = new ConcurrentHashMap<>();
-    private static final Pattern SLOTS = Pattern.compile("\\{(\\w+)}");
+    private static final Pattern SLOTS = Pattern.compile("\\{(\\w+)\\}");
     private static final List<String> SUFFIXES = List.of("kind", "forms", "title.search", "title", "cookies", "company", "host", "interests");
 
     private final String version;

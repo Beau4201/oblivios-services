@@ -55,7 +55,7 @@ import org.oblivios.decoy.content.world.WorldPlace;
  * conversations that no date can contradict (ruling 163). Presence notes are not read yet.
  */
 public final class ConversationPlacer {
-    private static final Pattern SLOT = Pattern.compile("\\{([A-Z_]+)}");
+    private static final Pattern SLOT = Pattern.compile("\\{([A-Z_]+)\\}");
     /** The markers that become the picture of an MMS, and {@code [link]}, which has no source and is never placed. */
     private static final Pattern MEDIA_MARKER = Pattern.compile("\\[(?:photo|video|sticker|link|voice[^\\]]*)]", Pattern.CASE_INSENSITIVE);
     private static final Pattern PICTURE_MARKER = Pattern.compile("\\s*\\[(?:photo|video|sticker|voice[^\\]]*)]\\s*", Pattern.CASE_INSENSITIVE);

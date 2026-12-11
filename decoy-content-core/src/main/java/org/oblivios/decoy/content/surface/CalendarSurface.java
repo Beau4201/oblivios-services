@@ -85,7 +85,7 @@ public final class CalendarSurface {
     private static final int[] ACTIVITY_REMINDERS = {0, 0, 15, 30, 60};
     private static final int[] TRAVEL_REMINDERS = {0, 60, 120, 180, 1440};
     private static final int[] VISIT_REMINDERS = {0, 30, 60, 120, 1440};
-    private static final Pattern SLOT = Pattern.compile("\\{([A-Z]+)}");
+    private static final Pattern SLOT = Pattern.compile("\\{([A-Z]+)\\}");
 
     private CalendarSurface() {}
 

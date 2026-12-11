@@ -81,7 +81,7 @@ public final class BAddress implements ExaminerRule {
     }
 
     private static String pattern(String text, String slot) {
-        String[] parts = text.split("\\{q}", -1);
+        String[] parts = text.split("\\{q\\}", -1);
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < parts.length; i++) {
             out.append(i == 0 ? "" : "(" + slot + ")").append(Pattern.quote(parts[i]));

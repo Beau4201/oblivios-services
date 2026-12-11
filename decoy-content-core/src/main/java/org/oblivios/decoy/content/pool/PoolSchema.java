@@ -24,7 +24,7 @@ public final class PoolSchema {
     static final int MAX_ANNOTATIONS = 200;
 
     private static final Pattern SITUATION = Pattern.compile("[a-z0-9-]+");
-    private static final Pattern SLOT = Pattern.compile("\\{([^{}]*)}");
+    private static final Pattern SLOT = Pattern.compile("\\{([^{}]*)\\}");
     // six digits, also with up to two of a space, full stop, dash, bracket or slash between them
     private static final Pattern DIGITS = Pattern.compile("\\d(?:[ \\u00a0.\\-()/]{0,2}\\d){5,}");
     // an account number as it is printed: two capitals, two digits and at least two groups of four

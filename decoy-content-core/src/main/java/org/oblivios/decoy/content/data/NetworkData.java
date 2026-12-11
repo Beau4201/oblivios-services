@@ -247,7 +247,7 @@ public final class NetworkData {
     // ---- forms -----------------------------------------------------------------------------------------------
 
     private static boolean fillable(String form, Map<String, String> slots) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{([a-z]+)}").matcher(form);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\{([a-z]+)\\}").matcher(form);
         while (m.find()) {
             if (slots.getOrDefault(m.group(1), "").isBlank()) {
                 return false;
