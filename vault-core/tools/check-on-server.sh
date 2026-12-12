@@ -4,6 +4,7 @@
 # --offline`, linking through host-clang). Run it on the workstation: it copies the source to the server and runs
 # itself there. A run with zero passed tests fails: a green cargo exit with no tests proves nothing.
 #   VAULT_BUILD_SSH   user@host of the build server (kept out of the repository on purpose)
+#   AOSP_TREE  the AOSP tree on the server   AOSP_OUT  optional, default out-lynx
 #   VAULT_SRC         the source directory to test (default: the vault-core/ next to tools/); the mutation runner
 #                    points it at a mutated copy
 #   arguments        passed to `cargo test`, e.g. a test name filter such as `control::`
@@ -14,6 +15,7 @@ WORK="${VAULT_WORK:?set VAULT_WORK}"
 
 if [[ "${VAULT_REMOTE:-}" != 1 ]]; then
   : "${VAULT_BUILD_SSH:?set VAULT_BUILD_SSH=user@host}"
+  : "${AOSP_TREE:?set AOSP_TREE}"
   SRC="${VAULT_SRC:-$(cd "$(dirname "$0")/.." && pwd)}"
   [[ -f "$SRC/Cargo.toml" ]] || { echo "no Cargo.toml in $SRC" >&2; exit 2; }
   ssh -o BatchMode=yes "$VAULT_BUILD_SSH" "mkdir -p $WORK/src"
@@ -23,7 +25,7 @@ if [[ "${VAULT_REMOTE:-}" != 1 ]]; then
   # keep using the stale build (found after the first mutation run).
   rsync -rlpgoD --checksum --delete --exclude target --exclude .git -e "ssh -o BatchMode=yes" "$SRC"/ "$VAULT_BUILD_SSH:$WORK/src/"
   printf -v ARGS ' %q' "$@"
-  exec ssh -o BatchMode=yes "$VAULT_BUILD_SSH" "VAULT_REMOTE=1 VAULT_WORK=$WORK bash $WORK/src/tools/check-on-server.sh$ARGS"
+  exec ssh -o BatchMode=yes "$VAULT_BUILD_SSH" "VAULT_REMOTE=1 AOSP_TREE=$AOSP_TREE AOSP_OUT=${AOSP_OUT:-} VAULT_WORK=$WORK bash $WORK/src/tools/check-on-server.sh$ARGS"
 fi
 
 exec 9> "$WORK/check.lock"

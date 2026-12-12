@@ -24,7 +24,7 @@ ADR-186); the design and plan documents are not published.
 
 The toolchain is the AOSP Rust 1.93.1 on the build server; nothing is built on the workstation.
 
-    EXIT_BUILD_SSH=<user@build-server> tools/check-on-server.sh [cargo test arguments]
+    EXIT_BUILD_SSH=<user@build-server> AOSP_TREE=<aosp-tree> tools/check-on-server.sh [cargo test arguments]
 
 copies the tree to the server, runs `cargo test --locked --offline` through `tools/env.sh` and fails when no test ran. The
 script takes a lock on the workstation before it copies (a second run would otherwise overwrite the source of the first), and

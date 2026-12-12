@@ -15,8 +15,8 @@ Nothing is built on the workstation. Both scripts copy the tree to the build ser
 
 | Command | What it does |
 | --- | --- |
-| `VAULT_BUILD_SSH=user@host tools/check-on-server.sh [filter]` | `cargo test --locked --offline`; fails when no test ran |
-| `VAULT_BUILD_SSH=user@host tools/build-android.sh` | builds `libvault_core.so` for `aarch64-linux-android` and checks the library itself (architecture, needed libraries, exported symbol, no network import, no build path, size) |
+| `VAULT_BUILD_SSH=user@host AOSP_TREE=<aosp-tree> tools/check-on-server.sh [filter]` | `cargo test --locked --offline`; fails when no test ran |
+| `VAULT_BUILD_SSH=user@host AOSP_TREE=<aosp-tree> tools/build-android.sh` | builds `libvault_core.so` for `aarch64-linux-android` and checks the library itself (architecture, needed libraries, exported symbol, no network import, no build path, size) |
 | `VAULT_BUILD_SSH=user@host tools/update-lock.sh` | after a `Cargo.toml` change: resolves and fetches (network), copies `Cargo.lock` back |
 
 `tools/env.sh` is sourced on the server and needs a finished `out-lynx` build for the Bionic sysroot. Dependencies and

@@ -4,6 +4,7 @@
 # release profile with panic = "abort") and then checks THE LIBRARY, not the exit code: a cdylib whose crates are not
 # reachable from an exported symbol links to a near-empty file and still exits 0 (the exit daemon's first build did).
 #   VAULT_BUILD_SSH    user@host of the build server
+#   AOSP_TREE  the AOSP tree on the server   AOSP_OUT  optional, default out-lynx
 #   VAULT_TARGET_DIR   optional: another cargo target directory (two builds into two directories must give the same hash)
 #   VAULT_FETCH_DIR    optional: copy the verified library into this local directory and check its hash there
 # Run on the workstation; it copies the tree to the server and runs itself there.
@@ -12,12 +13,13 @@ WORK="${VAULT_WORK:?set VAULT_WORK}"
 
 if [[ "${VAULT_REMOTE:-}" != 1 ]]; then
   : "${VAULT_BUILD_SSH:?set VAULT_BUILD_SSH=user@host}"
+  : "${AOSP_TREE:?set AOSP_TREE}"
   SRC="${VAULT_SRC:-$(cd "$(dirname "$0")/.." && pwd)}"
   ssh -o BatchMode=yes "$VAULT_BUILD_SSH" "mkdir -p $WORK/src"
   # rsync keeps no modification times (-t is left out on purpose): a file whose content changes gets the time of the copy, so
   # cargo sees it as newer than the last build (see exit-daemon/tools/check-on-server.sh).
   rsync -rlpgoD --checksum --delete --exclude target --exclude .git -e "ssh -o BatchMode=yes" "$SRC"/ "$VAULT_BUILD_SSH:$WORK/src/"
-  ssh -o BatchMode=yes "$VAULT_BUILD_SSH" "VAULT_REMOTE=1 VAULT_WORK=$WORK VAULT_TARGET_DIR=${VAULT_TARGET_DIR:-} bash $WORK/src/tools/build-android.sh"
+  ssh -o BatchMode=yes "$VAULT_BUILD_SSH" "VAULT_REMOTE=1 AOSP_TREE=$AOSP_TREE AOSP_OUT=${AOSP_OUT:-} VAULT_WORK=$WORK VAULT_TARGET_DIR=${VAULT_TARGET_DIR:-} bash $WORK/src/tools/build-android.sh"
   if [[ -n "${VAULT_FETCH_DIR:-}" ]]; then
     mkdir -p "$VAULT_FETCH_DIR"
     scp -q "$VAULT_BUILD_SSH:$WORK/out/libvault_core.so" "$VAULT_FETCH_DIR/libvault_core.so"

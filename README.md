@@ -71,7 +71,7 @@ workstation. Each crate has scripts that copy the tree to that host, run there a
 
 | Task | `exit-daemon` | `vault-core` |
 | --- | --- | --- |
-| Host tests | `EXIT_BUILD_SSH=<user@host> tools/check-on-server.sh` | `VAULT_BUILD_SSH=<user@host> tools/check-on-server.sh` |
+| Host tests | `EXIT_BUILD_SSH=<user@host> AOSP_TREE=<aosp-tree> tools/check-on-server.sh` | `VAULT_BUILD_SSH=<user@host> AOSP_TREE=<aosp-tree> tools/check-on-server.sh` |
 | Android binary | `tools/build-android.sh` (aarch64, checks the binary itself) | `tools/build-android.sh` |
 | After a dependency change | `tools/update-lock.sh` | `tools/update-lock.sh` |
 

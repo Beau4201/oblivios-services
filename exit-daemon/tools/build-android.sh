@@ -4,6 +4,7 @@
 # with panic = "abort") and then checks THE BINARY, not the exit code: the first build of 2026-10-20 exited 0 with a
 # 1.7 MB file that held no Tor code (recorded in the project's research notes, which are not published).
 #   EXIT_BUILD_SSH    user@host of the build server
+#   AOSP_TREE         the AOSP tree on the server        AOSP_OUT  optional, default out-lynx
 #   EXIT_TARGET_DIR   optional: another cargo target directory (two builds into two directories must give the same hash)
 #   EXIT_FETCH_DIR    optional: copy the verified binary into this local directory and check its hash there
 # Run on the workstation; it copies the tree to the server and runs itself there.
@@ -12,13 +13,14 @@ WORK="${EXIT_WORK:?set EXIT_WORK}"
 
 if [[ "${EXIT_REMOTE:-}" != 1 ]]; then
   : "${EXIT_BUILD_SSH:?set EXIT_BUILD_SSH=user@host}"
+  : "${AOSP_TREE:?set AOSP_TREE}"
   SRC="${EXIT_SRC:-$(cd "$(dirname "$0")/.." && pwd)}"
   ssh -o BatchMode=yes "$EXIT_BUILD_SSH" "mkdir -p $WORK/src"
   # rsync keeps no modification times (-t is left out on purpose): a file whose content changes gets the time of the copy, so
   # cargo sees it as newer than the last build. With -t an older local file would replace a newer mutated one and cargo would
   # keep using the stale build (found after the first mutation run).
   rsync -rlpgoD --checksum --delete --exclude target --exclude .git -e "ssh -o BatchMode=yes" "$SRC"/ "$EXIT_BUILD_SSH:$WORK/src/"
-  ssh -o BatchMode=yes "$EXIT_BUILD_SSH" "EXIT_REMOTE=1 EXIT_WORK=$WORK EXIT_TARGET_DIR=${EXIT_TARGET_DIR:-} bash $WORK/src/tools/build-android.sh"
+  ssh -o BatchMode=yes "$EXIT_BUILD_SSH" "EXIT_REMOTE=1 EXIT_WORK=$WORK AOSP_TREE=$AOSP_TREE AOSP_OUT=${AOSP_OUT:-} EXIT_TARGET_DIR=${EXIT_TARGET_DIR:-} bash $WORK/src/tools/build-android.sh"
   if [[ -n "${EXIT_FETCH_DIR:-}" ]]; then
     mkdir -p "$EXIT_FETCH_DIR"
     scp -q "$EXIT_BUILD_SSH:$WORK/out/exitd" "$EXIT_FETCH_DIR/exitd"

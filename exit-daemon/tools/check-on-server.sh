@@ -4,6 +4,7 @@
 # --offline`, linking through host-clang). Run it on the workstation: it copies the source to the server and runs
 # itself there. A run with zero passed tests fails: a green cargo exit with no tests proves nothing.
 #   EXIT_BUILD_SSH   user@host of the build server (kept out of the repository on purpose)
+#   AOSP_TREE        the AOSP tree on the server        AOSP_OUT  optional, default out-lynx
 #   EXIT_SRC         the source directory to test (default: the exit-daemon/ next to tools/); the mutation runner
 #                    points it at a mutated copy
 #   arguments        passed to `cargo test`, e.g. a test name filter such as `control::`
@@ -16,6 +17,7 @@ WORK="${EXIT_WORK:?set EXIT_WORK}"
 
 if [[ "${EXIT_REMOTE:-}" != 1 ]]; then
   : "${EXIT_BUILD_SSH:?set EXIT_BUILD_SSH=user@host}"
+  : "${AOSP_TREE:?set AOSP_TREE}"
   # One run at a time from this workstation, taken BEFORE the copy: the copy replaces the whole work directory on the
   # server, so a second run (a mutation run and a test run, say) would otherwise overwrite the source that the first one
   # is compiling, and a mutation could be judged against the wrong code. The lock on the server (below) stays.
@@ -30,7 +32,7 @@ if [[ "${EXIT_REMOTE:-}" != 1 ]]; then
   # keep using the stale build (found after the first mutation run).
   rsync -rlpgoD --checksum --delete --exclude target --exclude .git -e "ssh -o BatchMode=yes" "$SRC"/ "$EXIT_BUILD_SSH:$WORK/src/"
   printf -v ARGS ' %q' "$@"
-  exec ssh -o BatchMode=yes "$EXIT_BUILD_SSH" "EXIT_REMOTE=1 EXIT_WORK=$WORK EXIT_ONLY_DAEMON=${EXIT_ONLY_DAEMON:-0} EXIT_CARGO_HOME=${EXIT_CARGO_HOME:-} EXIT_TARGET=${EXIT_TARGET:-} EXIT_TEST_TIMEOUT=${EXIT_TEST_TIMEOUT:-} bash $WORK/src/tools/check-on-server.sh$ARGS"
+  exec ssh -o BatchMode=yes "$EXIT_BUILD_SSH" "EXIT_REMOTE=1 EXIT_WORK=$WORK AOSP_TREE=$AOSP_TREE AOSP_OUT=${AOSP_OUT:-} EXIT_ONLY_DAEMON=${EXIT_ONLY_DAEMON:-0} EXIT_CARGO_HOME=${EXIT_CARGO_HOME:-} EXIT_TARGET=${EXIT_TARGET:-} EXIT_TEST_TIMEOUT=${EXIT_TEST_TIMEOUT:-} bash $WORK/src/tools/check-on-server.sh$ARGS"
 fi
 
 exec 9> "$WORK/check.lock"

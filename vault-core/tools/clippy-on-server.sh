@@ -5,14 +5,16 @@
 # JNI surface may not panic (the release profile aborts the app process on a panic). A deny hit is a compile error, so
 # the script fails on it; other clippy warnings are printed and counted. A run that checked nothing fails too.
 #   VAULT_BUILD_SSH   user@host of the build server
+#   AOSP_TREE  the AOSP tree on the server   AOSP_OUT  optional, default out-lynx
 set -o errexit -o nounset -o pipefail
 WORK="${VAULT_WORK:?set VAULT_WORK}"
 if [[ "${VAULT_REMOTE:-}" != 1 ]]; then
   : "${VAULT_BUILD_SSH:?set VAULT_BUILD_SSH=user@host}"
+  : "${AOSP_TREE:?set AOSP_TREE}"
   SRC="${VAULT_SRC:-$(cd "$(dirname "$0")/.." && pwd)}"
   ssh -o BatchMode=yes "$VAULT_BUILD_SSH" "mkdir -p $WORK/src"
   rsync -rlpgoD --checksum --delete --exclude target --exclude .git -e "ssh -o BatchMode=yes" "$SRC"/ "$VAULT_BUILD_SSH:$WORK/src/"
-  exec ssh -o BatchMode=yes "$VAULT_BUILD_SSH" "VAULT_REMOTE=1 VAULT_WORK=$WORK bash $WORK/src/tools/clippy-on-server.sh"
+  exec ssh -o BatchMode=yes "$VAULT_BUILD_SSH" "VAULT_REMOTE=1 AOSP_TREE=$AOSP_TREE AOSP_OUT=${AOSP_OUT:-} VAULT_WORK=$WORK bash $WORK/src/tools/clippy-on-server.sh"
 fi
 exec 9> "$WORK/check.lock"
 flock 9
