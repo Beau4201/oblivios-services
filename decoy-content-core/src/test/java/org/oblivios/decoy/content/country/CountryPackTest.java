@@ -94,7 +94,7 @@ class CountryPackTest {
     }
 
     @Test
-    void theBrandsOfTheDutchPackWhoseCompanyNamedADomainHaveOne() {
+    void theBrandsOfThePackWhoseCompanyNamedADomainHaveOne() {
         for (String name : List.of("bol", "DHL", "DPD", "Jumbo", "PostNL")) {
             assertTrue(nl().mailDomain(name).isPresent(), name);
         }

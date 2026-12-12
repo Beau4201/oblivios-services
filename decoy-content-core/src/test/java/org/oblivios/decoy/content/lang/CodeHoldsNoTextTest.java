@@ -56,6 +56,8 @@ class CodeHoldsNoTextTest {
             "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789",
             // the later parts of diagnostics that no phone shows
             " gives ", ", which the regex refuses", " has no sender: no mail can be created",
+            "', so any picture serves it",
+            " pictures is used up, so the gallery holds fewer saved images than the plan asked",
             " chosen photos exceed the camera volume of the story and are not used",
             " lies outside the story: no media for it", " months of counts: the defaults of a typical used phone are used",
             ", below ", ": the camera default is used",
