@@ -368,7 +368,7 @@ class ReviewRuleFindingsTest {
         ContentPlan b = bare();
         ContentPlan vault = new ContentPlan(b.persona(), b.world(), b.chronicle(), b.people(), b.calendar(), b.travel(), b.device(),
                 b.network(), b.usage(), b.apps(), b.browser(), new VaultPlan(List.of(new VaultEntry("nu.nl", "u", "p", late, SELF))),
-                b.traces(), b.media(), b.mail(), b.styles(), b.conversations(), b.reserve(), b.warnings(), b.dataVersions(),
+                b.traces(), b.media(), b.mail(), b.styles(), b.conversations(), b.warnings(), b.dataVersions(),
                 b.simNumber(), b.facts());
         assertEquals(1, reported(vault, "R-FUTURE").size(), "vault");
         assertEquals(1, reported(with(bare(), people(List.of(), List.of(RuleFixtures.call(number(1), past, 60, CallType.OUTGOING)), List.of())),
@@ -393,7 +393,7 @@ class ReviewRuleFindingsTest {
         ContentPlan b = asleep;
         ContentPlan vault = new ContentPlan(b.persona(), b.world(), b.chronicle(), b.people(), b.calendar(), b.travel(), b.device(),
                 b.network(), b.usage(), b.apps(), b.browser(), new VaultPlan(List.of(new VaultEntry("nu.nl", "u", "p", in, SELF))),
-                b.traces(), b.media(), b.mail(), b.styles(), b.conversations(), b.reserve(), b.warnings(), b.dataVersions(),
+                b.traces(), b.media(), b.mail(), b.styles(), b.conversations(), b.warnings(), b.dataVersions(),
                 b.simNumber(), b.facts());
         assertEquals(1, reported(vault, "T-ASLEEP").size(), "vault");
         for (MediaKind kind : List.of(MediaKind.SCREENSHOT, MediaKind.DOWNLOAD, MediaKind.SAVED)) {

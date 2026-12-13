@@ -149,8 +149,6 @@ public final class ContentPlanner {
         Set<String> keep = names(world);
         List<FilledConversation> conversations = placed.conversations().stream()
                 .map(c -> Typos.apply(c, styles, lang, keep, now, draws.stream("typos." + c.poolId()))).toList();
-        List<FilledConversation> reserve = placed.reserve().stream()
-                .map(c -> Typos.apply(c, styles, lang, keep, now, draws.stream("typos." + c.poolId()))).toList();
         People people = PeopleSurface.withConversations(generated, conversations, chronicle, draws);
 
         CalendarPlan calendar = CalendarSurface.generate(world, chronicle, people, pack, bundle, draws);
@@ -193,7 +191,7 @@ public final class ContentPlanner {
                 VaultSurface.generate(chronicle, data.sites(), setup.mailAddress(), VaultSurface.fallbackUser(world.self()), draws),
                 TracesSurface.generate(chronicle, setup.device(), draws), media, MailSurface.generate(world, chronicle, pack,
                         MailTexts.of(pack, LanguagePack.forService(pack, persona.language()).tag()), setup.probe(), draws), styles,
-                conversations, reserve, warnings, versions, setup.simNumber(), setup.device(), placed.supply());
+                conversations, warnings, versions, setup.simNumber(), setup.device(), placed.supply());
     }
 
     /** The names and places the placer fills into a conversation: a slip never lands in one. */

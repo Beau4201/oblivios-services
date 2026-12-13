@@ -132,7 +132,7 @@ class ContentPlanValidatorTest {
     private static ContentPlan with(ContentPlan p, People people, CalendarPlan calendar, NetworkPlan network, MediaPlan media, MailPlan mail) {
         return new ContentPlan(p.persona(), p.world(), p.chronicle(), people != null ? people : p.people(), calendar != null ? calendar : p.calendar(),
                 p.travel(), p.device(), network != null ? network : p.network(), p.usage(), p.apps(), p.browser(), p.vault(), p.traces(),
-                media != null ? media : p.media(), mail != null ? mail : p.mail(), p.styles(), p.conversations(), p.reserve(), p.warnings(),
+                media != null ? media : p.media(), mail != null ? mail : p.mail(), p.styles(), p.conversations(), p.warnings(),
                 p.dataVersions(), p.simNumber(), p.facts());
     }
 
@@ -277,7 +277,7 @@ class ContentPlanValidatorTest {
             }
         }
         return new ContentPlan(p.persona(), p.world(), p.chronicle(), people, calendar, travel, p.device(), network, usage, apps, browser, p.vault(),
-                traces, media, mail, p.styles(), p.conversations(), p.reserve(), p.warnings(), p.dataVersions(),
+                traces, media, mail, p.styles(), p.conversations(), p.warnings(), p.dataVersions(),
                 p.simNumber(), p.facts());
     }
 
@@ -353,15 +353,14 @@ class ContentPlanValidatorTest {
         assertOnly("R-MAIL-AGE", with(p, null, null, null, null, new MailPlan(messages, p.mail().refusedNotice())));
     }
 
-    /** A seed whose persona has one-to-one conversations and a reserve; with the random test pool some personas get none. */
+    /** A seed whose persona has one-to-one conversations; with the random test pool some personas get none. */
     private static final long WITH_CONVERSATIONS = 1;
 
-    /** A copy of {@code p} with other conversations, reserve and style book; null keeps the original. */
-    private static ContentPlan withPool(ContentPlan p, List<FilledConversation> conversations, List<FilledConversation> reserve, StyleBook styles) {
+    /** A copy of {@code p} with other conversations and style book; null keeps the original. */
+    private static ContentPlan withPool(ContentPlan p, List<FilledConversation> conversations, StyleBook styles) {
         return new ContentPlan(p.persona(), p.world(), p.chronicle(), p.people(), p.calendar(), p.travel(), p.device(), p.network(), p.usage(), p.apps(),
                 p.browser(), p.vault(), p.traces(), p.media(), p.mail(), styles != null ? styles : p.styles(),
-                conversations != null ? conversations : p.conversations(), reserve != null ? reserve : p.reserve(), p.warnings(),
-                p.dataVersions(), p.simNumber(), p.facts());
+                conversations != null ? conversations : p.conversations(), p.warnings(), p.dataVersions(), p.simNumber(), p.facts());
     }
 
     private static List<FilledConversation> replaced(List<FilledConversation> in, int at, FilledConversation with) {
@@ -401,8 +400,6 @@ class ContentPlanValidatorTest {
         messages.set(0, saying(m, "see you at {PLACE_CAFE}"));
         threads.set(0, new SmsThread(t.address(), t.senderKind(), messages, t.members(), t.origin()));
         assertOnly("R-SLOT", with(p, withPeople(p.people(), null, threads), null, null, null, null));
-        FilledConversation held = said(p.reserve().get(0), true, "{TIME} then");
-        assertOnly("R-SLOT", withPool(p, null, replaced(p.reserve(), 0, held), null));
     }
 
     @Test
@@ -410,9 +407,7 @@ class ContentPlanValidatorTest {
         ContentPlan p = plan(WITH_CONVERSATIONS);
         Fact missing = java.util.Arrays.stream(Fact.values()).filter(f -> !p.persona().facts().contains(f)).findFirst().orElseThrow();
         FilledConversation c = requiring(p.conversations().get(0), Set.of(missing), true);
-        assertOnly("R-REQUIRES", withPool(p, replaced(p.conversations(), 0, c), null, null));
-        FilledConversation held = requiring(p.reserve().get(0), Set.of(missing), true);
-        assertOnly("R-REQUIRES", withPool(p, null, replaced(p.reserve(), 0, held), null));
+        assertOnly("R-REQUIRES", withPool(p, replaced(p.conversations(), 0, c), null));
     }
 
     @Test
@@ -424,12 +419,12 @@ class ContentPlanValidatorTest {
         String word = LanguagePack.of(p.persona().language()).list("register.STREET.words").get(0);
         List<FilledConversation> street = replaced(p.conversations(), at, said(c, false, "Ok " + word.toUpperCase(Locale.ROOT) + "!"));
         for (Register formal : List.of(Register.FORMAL, Register.NEUTRAL)) {
-            assertOnly("R-REGISTER", withPool(p, street, null, towards(p, relation, formal)));
+            assertOnly("R-REGISTER", withPool(p, street, towards(p, relation, formal)));
         }
-        assertTrue(ContentPlanValidator.check(withPool(p, street, null, towards(p, relation, Register.STREET))).isEmpty());
+        assertTrue(ContentPlanValidator.check(withPool(p, street, towards(p, relation, Register.STREET))).isEmpty());
         // what the contact writes is the contact's own, and a word inside another word is not that word
         for (FilledConversation harmless : List.of(said(c, true, word), said(c, false, "x" + word + "x"))) {
-            ContentPlan q = withPool(p, replaced(p.conversations(), at, harmless), null, towards(p, relation, Register.FORMAL));
+            ContentPlan q = withPool(p, replaced(p.conversations(), at, harmless), towards(p, relation, Register.FORMAL));
             assertEquals(List.of(), ContentPlanValidator.check(q));
         }
     }
@@ -446,9 +441,7 @@ class ContentPlanValidatorTest {
     void unrewrittenConversationIsAViolation() {
         ContentPlan p = plan(WITH_CONVERSATIONS);
         FilledConversation c = requiring(p.conversations().get(0), p.conversations().get(0).requires(), false);
-        assertOnly("R-UNREWRITTEN", withPool(p, replaced(p.conversations(), 0, c), null, null));
-        FilledConversation held = requiring(p.reserve().get(0), p.reserve().get(0).requires(), false);
-        assertOnly("R-UNREWRITTEN", withPool(p, null, replaced(p.reserve(), 0, held), null));
+        assertOnly("R-UNREWRITTEN", withPool(p, replaced(p.conversations(), 0, c), null));
     }
 
     private static ContentPlan withGroup(ContentPlan p, List<String> members, boolean incoming, String from) {

@@ -25,7 +25,7 @@ import org.oblivios.decoy.content.surface.VaultPlan;
 
 /**
  * Everything the decoy shows, behind one life story. {@code conversations} are the pool conversations of the personal
- * and group threads; {@code reserve} the rewritten conversations kept back for the roll-forward. {@code warnings} gather
+ * and group threads. {@code warnings} gather
  * what the planner defaulted or dropped, for the setup to tell the owner. {@code dataVersions} holds the version of every
  * name file that was read, as {@code pool} a digest of the conversation pool and as {@code bundle} the id and a digest
  * of the writer bundle, so that a plan can be built again.
@@ -36,22 +36,20 @@ import org.oblivios.decoy.content.surface.VaultPlan;
  */
 public record ContentPlan(Persona persona, World world, Chronicle chronicle, People people, CalendarPlan calendar, TravelPlan travel, DevicePlan device,
         NetworkPlan network, UsagePlan usage, AppsPlan apps, BrowserPlan browser, VaultPlan vault, TracesPlan traces, MediaPlan media,
-        MailPlan mail, StyleBook styles, List<FilledConversation> conversations, List<FilledConversation> reserve, List<String> warnings,
+        MailPlan mail, StyleBook styles, List<FilledConversation> conversations, List<String> warnings,
         Map<String, String> dataVersions, String simNumber, DeviceFacts facts, Supply supply) {
     /** A plan that holds no account of its placement: what the checkers' fixtures build. */
     public ContentPlan(Persona persona, World world, Chronicle chronicle, People people, CalendarPlan calendar,
             TravelPlan travel, DevicePlan device, NetworkPlan network, UsagePlan usage, AppsPlan apps, BrowserPlan browser,
             VaultPlan vault, TracesPlan traces, MediaPlan media, MailPlan mail, StyleBook styles, List<FilledConversation> conversations,
-            List<FilledConversation> reserve, List<String> warnings, Map<String, String> dataVersions, String simNumber,
-            DeviceFacts facts) {
+            List<String> warnings, Map<String, String> dataVersions, String simNumber, DeviceFacts facts) {
         this(persona, world, chronicle, people, calendar, travel, device, network, usage, apps, browser, vault, traces,
-                media, mail, styles, conversations, reserve, warnings, dataVersions, simNumber, facts, Supply.NONE);
+                media, mail, styles, conversations, warnings, dataVersions, simNumber, facts, Supply.NONE);
     }
 
     public ContentPlan {
         dataVersions = Map.copyOf(dataVersions);
         conversations = List.copyOf(conversations);
-        reserve = List.copyOf(reserve);
         warnings = List.copyOf(warnings);
     }
 }

@@ -21,7 +21,7 @@ import org.oblivios.decoy.content.surface.Relation;
 /**
  * {@code R-REGISTER}: the persona writes a street word of its language in a conversation where its style towards the
  * contact is formal or neutral; a group is written in the persona's own style, as the picker matched it. An origin rule
- * because the style book and the reserve are no view.
+ * because the style book is no view.
  */
 public final class RRegister implements OriginRule {
     private static final Pattern NOT_A_LETTER = Pattern.compile("[^\\p{L}]+");
@@ -42,7 +42,7 @@ public final class RRegister implements OriginRule {
                 .flatMap(c -> Stream.of(NOT_A_LETTER.split(c.label().toLowerCase(Locale.ROOT))))
                 .collect(Collectors.toSet());
         StyleBook styles = story.styles();
-        Stream.concat(story.conversations().stream(), story.reserve().stream()).forEach(c -> {
+        story.conversations().forEach(c -> {
             StyleVector own = c.group() == null ? styles.personaTowards().getOrDefault(c.contactIds().get(0), styles.persona()) : styles.persona();
             if (own.register() != StyleVector.Register.FORMAL && own.register() != StyleVector.Register.NEUTRAL) {
                 return;

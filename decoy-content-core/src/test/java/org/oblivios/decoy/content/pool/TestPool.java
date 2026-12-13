@@ -89,7 +89,7 @@ public final class TestPool {
             messages.add(new PoolMessage(d, 8 * 60 + j * 6 + r.nextInt(5), side, text(r, voice)));
         }
         // an own stream: the tokens of tests tuned to a seed stay. A third of the conversations name no day, time or voice
-        // message, as real ones that no date can contradict, which the reserve of a plan needs.
+        // message, as real ones that no date can contradict.
         java.util.Random own = new java.util.Random(id.hashCode());
         if (own.nextInt(100) < 35) {
             messages.replaceAll(m -> new PoolMessage(m.day(), m.minute(), m.side(),

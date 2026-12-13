@@ -34,6 +34,10 @@ tasks.processResources {
         include("*.pool")
         into("org/oblivios/decoy/content/data/pool")
     }
+    from(privateContent.resolve("later")) {
+        include("*.pool", "time-words-*.txt")
+        into("org/oblivios/decoy/content/data/later")
+    }
     from(privateContent.resolve("bundles")) {
         include("*.bundle")
         into("org/oblivios/decoy/content/data/bundle")

@@ -38,7 +38,7 @@ import org.oblivios.decoy.content.pool.Supply;
  * <p>Groups have no row: their gap is a line of {@code Placed.unfilled}, and a group has no one contact to brief for.
  */
 public final class PoolDemand {
-    /** The contacts owed this many conversations or more are the close ones, the line the placer draws for its reserve. */
+    /** The contacts owed this many conversations or more are the close ones, as the pool's briefs count them. */
     static final int CLOSE = 2;
     static final String HEADER = "stages\trelation\tage\tgender\tregister\tfacts\tdays\tcount";
 

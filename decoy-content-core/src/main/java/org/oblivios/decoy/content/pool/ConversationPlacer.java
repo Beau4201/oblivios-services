@@ -51,14 +51,17 @@ import org.oblivios.decoy.content.world.WorldPlace;
  * <p>Placed are conversations that presume only facts the persona has, with every slot but {@code CLUB} filled from the
  * world and the notes, events that name sides or roles, the rewrite (kept only when it holds every fact of the pool
  * text) and the judge, each place trying at most four candidates. Group conversations are placed after the threads, as
- * many as the pack's range, members from the relations the kind allows; the reserve for the roll-forward is the
- * conversations that no date can contradict (ruling 163). Presence notes are not read yet.
+ * many as the pack's range, members from the relations the kind allows. Presence notes are not read yet.
  */
 public final class ConversationPlacer {
     private static final Pattern SLOT = Pattern.compile("\\{([A-Z_]+)\\}");
     /** The markers that become the picture of an MMS, and {@code [link]}, which has no source and is never placed. */
     private static final Pattern MEDIA_MARKER = Pattern.compile("\\[(?:photo|video|sticker|link|voice[^\\]]*)]", Pattern.CASE_INSENSITIVE);
     private static final Pattern PICTURE_MARKER = Pattern.compile("\\s*\\[(?:photo|video|sticker|voice[^\\]]*)]\\s*", Pattern.CASE_INSENSITIVE);
+    static boolean near(StyleVector.Register a, StyleVector.Register b) {
+        return Math.abs(a.ordinal() - b.ordinal()) <= 1;
+    }
+
     /** A message text as the phone holds it: the picture markers are gone, the rest is as written. */
     static String stored(String text) {
         return MEDIA_MARKER.matcher(text).find() ? PICTURE_MARKER.matcher(text).replaceAll(" ").trim() : text;
@@ -67,8 +70,6 @@ public final class ConversationPlacer {
     /** The slots the placer fills; {@code CLUB} is not among them, since no club data exists. */
     private static final Set<String> FILLED = Set.of("NAME_A", "NAME_B", "NAME_C", "NAME_D", "NAME_E", "NAME_F", "NAME_G", "NAME_H",
             "NAME_OTHER", "PLACE_CAFE", "PLACE_SHOP", "SUPERMARKET", "CITY", "DAY", "TIME", "AMOUNT");
-    /** The conversations the roll-forward may keep for itself: one per contact of a close relation, at most this many [assumption]. */
-    private static final int RESERVE = 8;
     /** Two messages of a thread are at least this far apart where the written minute allows it: nobody types and sends faster [assumption]. */
     static final long MIN_GAP_MILLIS = 2_000;
     private static final Set<PersonaProfile.FriendGroup> HOBBY = EnumSet.of(PersonaProfile.FriendGroup.MUSIC,
@@ -316,7 +317,7 @@ public final class ConversationPlacer {
                 }
             }
             placed.addAll(groups(groupPool, contacts, unfilled));
-            return new Placed(placed, reserve(byRelation, contacts), events, unfilled,
+            return new Placed(placed, events, unfilled,
                     new Supply(pool.size(), eligible.size(), ineligible, demand));
         }
 
@@ -421,54 +422,6 @@ public final class ConversationPlacer {
             StyleVector theirs = styles.contacts().get(p.id());
             return theirs != null && side.relation() == p.relation() && side.age().contains(age(p)) && side.gender() == p.gender()
                     && near(side.register(), theirs.register());
-        }
-
-        /**
-         * Up to {@link #RESERVE} one-to-one conversations kept back for the roll-forward, one per contact of a relation
-         * that is owed two or more, closest first. The roll-forward moves a conversation to days of its own, so a
-         * conversation takes part only when no date can contradict it (ruling 163): no note but a role or an amount.
-         * Such a conversation has no event, no start day constraint and no place in a thread.
-         */
-        List<FilledConversation> reserve(Map<Relation, List<PoolConversation>> byRelation, List<WorldPerson> contacts) {
-            WorldPerson self = world.self();
-            List<FilledConversation> out = new ArrayList<>();
-            for (WorldPerson contact : contacts) {
-                if (out.size() >= RESERVE) {
-                    break;
-                }
-                if (weight(contact.relation()) < 2) {
-                    continue;
-                }
-                RandomGenerator r = draws.stream("reserve." + contact.id());
-                Iterator<PoolConversation> candidates = ordered(byRelation.getOrDefault(contact.relation(), List.of()).stream()
-                        .filter(c -> !used.contains(c.id()) && reservable(c) && fits(c, self, contact)).toList(), r).iterator();
-                for (int asked = 0; asked < TRIES && candidates.hasNext(); ) {
-                    PoolConversation c = candidates.next();
-                    Cast cast = cast(c, List.of(contact));
-                    if (cast == null) {
-                        continue;
-                    }
-                    used.add(c.id());
-                    asked++;
-                    LocalDate first = LocalDate.ofInstant(frame.phoneStart(), zone).plusDays(1);
-                    LocalDate last = today.minusDays(1L + lastDay(c));
-                    long span = Math.max(1, java.time.temporal.ChronoUnit.DAYS.between(first, last) + 1);
-                    LocalDate start = first.plusDays(r.nextInt((int) span));
-                    FilledConversation f = accept(new Pending(c, fill(c, List.of(contact), cast, start, List.of()), List.of()), List.of(contact));
-                    if (f != null) {
-                        out.add(f);
-                        break;
-                    }
-                }
-            }
-            return out;
-        }
-
-        /** Whether no date and no medium can contradict the conversation, once the roll-forward gives it days of its own. */
-        static boolean reservable(PoolConversation c) {
-            return c.annotations().stream().allMatch(a -> a instanceof RoleNote || a instanceof MoneyNote
-                    || a instanceof NeedNote n && n.kind() != NeedNote.Kind.WEEKDAY)
-                    && c.messages().stream().noneMatch(m -> MEDIA_MARKER.matcher(m.text()).find());
         }
 
         /**
@@ -694,10 +647,6 @@ public final class ConversationPlacer {
                     && a.age().contains(age(self)) && a.gender() == self.gender() && near(a.register(), towards.register())
                     && b.relation() == contact.relation() && b.age().contains(age(contact)) && b.gender() == contact.gender()
                     && near(b.register(), theirs.register());
-        }
-
-        static boolean near(StyleVector.Register a, StyleVector.Register b) {
-            return Math.abs(a.ordinal() - b.ordinal()) <= 1;
         }
 
         /** The candidates in a weighted random order: a topic among the persona's interests weighs three times. */

@@ -46,8 +46,8 @@ public final class ThreadMatch {
         slotted = List.copyOf(patterns);
     }
 
-    /** The sides of the matched conversation, A the persona and B the contact; empty when none has two texts. */
-    public Optional<List<PoolSide>> sides(List<String> bodies) {
+    /** The matched conversation, which gives the language and the sides (A the persona, B the contact); empty when none has two texts. */
+    public Optional<PoolConversation> find(List<String> bodies) {
         Map<String, Integer> votes = new TreeMap<>(); // in the order of the ids: equal votes go to the lower id
         for (String body : new LinkedHashSet<>(bodies)) {
             LinkedHashSet<String> fits = plain.get(body);
@@ -65,6 +65,6 @@ public final class ThreadMatch {
                 best = e.getKey();
             }
         }
-        return Optional.ofNullable(best).map(id -> byId.get(id).sides());
+        return Optional.ofNullable(best).map(byId::get);
     }
 }

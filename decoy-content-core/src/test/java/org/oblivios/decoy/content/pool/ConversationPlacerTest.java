@@ -507,8 +507,7 @@ class ConversationPlacerTest {
         assertTrue(calls[0] > 0, "the judge was never asked");
         int places = placed.unfilled().stream().filter(u -> u.startsWith(other.id() + " "))
                 .mapToInt(u -> Integer.parseInt(u.replaceAll(".* of (\\d+) places filled", "$1"))).sum();
-        int reservePlaces = ConversationPlacer.weight(other.relation()) >= 2 ? 1 : 0; // the reserve is one place of its own
-        assertTrue(calls[0] <= 4 * (places + reservePlaces), calls[0] + " calls for " + places + " places and " + reservePlaces + " of the reserve");
+        assertTrue(calls[0] <= 4 * places, calls[0] + " calls for " + places + " places");
     }
 
     private static final EventNote PHOTO_EVENT = new EventNote(1, "e1", EventKind.MEETUP, List.of("B"), 'A', null, 0, LocalTime.of(12, 0),
@@ -818,46 +817,6 @@ class ConversationPlacerTest {
         assertTrue(placed.conversations().isEmpty(), "a one-to-one conversation named a third side");
     }
 
-    @Test
-    void theReserveHoldsOnlyConversationsNoDateCanContradict() {
-        Fixture f = fixture();
-        WorldPerson other = f.contacts().stream().filter(p -> ConversationPlacer.weight(p.relation()) >= 2).findFirst().orElseThrow();
-        List<PoolConversation> pool = new ArrayList<>(many(f, other, 12, List.of()));
-        for (int i = 0; i < 12; i++) {
-            pool.add(conversation(f, "nl-d-" + i, other, 2, List.of(new DayNote(1, Set.of(DayKind.ANY), Set.of(), Set.of()))));
-        }
-        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), pool, f.draws());
-        assertEquals(1, placed.reserve().size(), "one reserve conversation for the contact");
-        FilledConversation kept = placed.reserve().get(0);
-        assertTrue(kept.poolId().startsWith("nl-p-"), kept.poolId() + " carries a date note");
-        assertTrue(kept.eventIds().isEmpty());
-        assertTrue(placed.conversations().stream().noneMatch(c -> c.poolId().equals(kept.poolId())), "the reserve is no thread");
-        assertEquals(List.of(other.id()), kept.contactIds());
-    }
-
-    @Test
-    void aReserveNeedsAConversationWithoutDates() {
-        Fixture f = fixture();
-        WorldPerson other = f.contacts().stream().filter(p -> ConversationPlacer.weight(p.relation()) >= 2).findFirst().orElseThrow();
-        List<PoolConversation> dated = new ArrayList<>();
-        for (int i = 0; i < 12; i++) {
-            dated.add(conversation(f, "nl-d-" + i, other, 2, List.of(new DayNote(1, Set.of(DayKind.ANY), Set.of(), Set.of()))));
-        }
-        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), dated, f.draws());
-        assertFalse(placed.conversations().isEmpty(), "nothing was placed, so nothing was checked");
-        assertTrue(placed.reserve().isEmpty(), "a conversation with a day note went to the reserve");
-    }
-
-    @Test
-    void aReserveNeverRepeatsAThreadConversation() {
-        Fixture f = fixture();
-        WorldPerson other = f.contacts().stream().filter(p -> ConversationPlacer.weight(p.relation()) >= 2).findFirst().orElseThrow();
-        // one conversation: the thread of the contact takes it, so nothing is left for the reserve
-        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 1, List.of()), f.draws());
-        assertEquals(1, placed.conversations().size());
-        assertTrue(placed.reserve().isEmpty(), "the reserve repeated a conversation of the thread");
-    }
-
     private static Placed placeWith(Fixture f, Leanings leanings, StyleBook styles, List<PoolConversation> pool, Draws draws) {
         return ConversationPlacer.place(f.world(), f.frame(), styles, f.lang(), f.pack(), pool, draws, leanings, null, null);
     }
@@ -1013,15 +972,6 @@ class ConversationPlacerTest {
         assertTrue(with > without, "the liked topic was placed " + with + " times with the interest and " + without + " without");
     }
 
-    @Test
-    void aContactOwedOneConversationHasNoReserve() {
-        Fixture f = fixture();
-        WorldPerson other = f.contacts().stream().filter(p -> ConversationPlacer.weight(p.relation()) == 1).findFirst().orElseThrow();
-        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 12, List.of()), f.draws());
-        assertFalse(placed.conversations().isEmpty(), "nothing was placed, so nothing was checked");
-        assertTrue(placed.reserve().isEmpty());
-    }
-
     private static PoolConversation withSide(PoolConversation c, String id, int index, PoolSide side) {
         List<PoolSide> sides = new ArrayList<>(c.sides());
         sides.set(index, side);
@@ -1080,7 +1030,6 @@ class ConversationPlacerTest {
         Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(), many(f, other, 3, List.of()), f.draws());
         List<String> ids = new ArrayList<>();
         placed.conversations().forEach(c -> ids.add(c.poolId()));
-        placed.reserve().forEach(c -> ids.add(c.poolId()));
         assertFalse(ids.isEmpty(), "nothing was placed, so nothing was checked");
         assertEquals(ids.size(), new java.util.HashSet<>(ids).size(), "a pool conversation twice: " + ids);
     }

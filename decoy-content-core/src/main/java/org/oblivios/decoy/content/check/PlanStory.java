@@ -31,7 +31,7 @@ import org.oblivios.decoy.content.world.WorldPlace;
 
 /**
  * What the origin checker knows of a plan beyond its views: the persona and its world, the chronicle, the places and
- * the spans away, the conversations with the reserve, and the style book. The places come from the world and the
+ * the spans away, the conversations, and the style book. The places come from the world and the
  * spans away from the travel plan, which holds the chronicle's trips.
  */
 public final class PlanStory {
@@ -54,7 +54,6 @@ public final class PlanStory {
     private final List<Span> away;
     private final Map<String, Person> byNumber;
     private final List<FilledConversation> conversations;
-    private final List<FilledConversation> reserve;
     private final StyleBook styles;
     private final Chronicle chronicle;
     private final Availability availability;
@@ -80,7 +79,6 @@ public final class PlanStory {
         }
         byNumber = Map.copyOf(people);
         conversations = p.conversations();
-        reserve = p.reserve();
         styles = p.styles();
     }
 
@@ -160,11 +158,6 @@ public final class PlanStory {
     /** The pool conversations of the threads. */
     public List<FilledConversation> conversations() {
         return conversations;
-    }
-
-    /** The rewritten conversations kept back for the roll-forward, which writes them later without a check. */
-    public List<FilledConversation> reserve() {
-        return reserve;
     }
 
     public StyleBook styles() {

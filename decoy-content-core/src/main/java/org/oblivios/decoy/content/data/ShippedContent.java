@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.data;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -8,7 +9,9 @@ import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.oblivios.decoy.content.bundle.Bundle;
 import org.oblivios.decoy.content.bundle.BundleRead;
 import org.oblivios.decoy.content.bundle.BundleReader;
@@ -27,6 +30,16 @@ public final class ShippedContent {
     public static List<PoolConversation> pool(String language) {
         String path = Tables.DIR + "pool/" + language + ".pool";
         PoolRead read = read(path, PoolReader::read);
+        refuse(path, read.errors());
+        return read.conversations();
+    }
+
+    /** The exchanges a decoy's threads go on with after its set-up, with the words of time none of them may hold. */
+    public static List<PoolConversation> later(String language) {
+        Set<String> words = read(Tables.DIR + "later/time-words-" + language + ".txt", in -> new BufferedReader(in).lines()
+                .map(String::strip).filter(w -> !w.isEmpty()).collect(Collectors.toSet()));
+        String path = Tables.DIR + "later/" + language + ".pool";
+        PoolRead read = read(path, in -> PoolReader.readLater(in, words));
         refuse(path, read.errors());
         return read.conversations();
     }

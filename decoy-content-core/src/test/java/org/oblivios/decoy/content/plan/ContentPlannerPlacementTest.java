@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.oblivios.decoy.content.plan;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -22,9 +20,6 @@ import org.oblivios.decoy.content.persona.Question;
 import org.oblivios.decoy.content.pool.FilledConversation;
 import org.oblivios.decoy.content.pool.Judge;
 import org.oblivios.decoy.content.surface.Contact;
-import org.oblivios.decoy.content.surface.ContentSnapshot;
-import org.oblivios.decoy.content.surface.RollForward;
-import org.oblivios.decoy.content.surface.RollForwardEvent;
 import org.oblivios.decoy.content.surface.SmsThread;
 import org.oblivios.decoy.content.pool.PoolConversation;
 import org.oblivios.decoy.content.pool.TestPool;
@@ -66,24 +61,7 @@ class ContentPlannerPlacementTest {
                 });
         assertFalse(asked.isEmpty(), "the judge was never asked");
         assertTrue(plan.conversations().isEmpty(), "a conversation the judge rejected is in the plan");
-        assertTrue(plan.reserve().isEmpty());
         assertTrue(plan.people().contacts().stream().map(Contact::id).collect(java.util.stream.Collectors.toSet()).containsAll(asked));
-    }
-
-    @Test
-    void theReserveComesFromTheSamePlacement() {
-        // the threads take what fits a contact first, so the pool has to hold more than they take: 5,000 conversations over 29 relations do not
-        ContentPlan plan = PlanHarness.build(Profiles.full(), Seed.of(9, 9), TestPool.random(30_000, Seed.of(17, 17)), TestBundles.all(),
-                PlanHarness.NOW);
-        assertFalse(plan.reserve().isEmpty(), "the pool holds conversations that no date contradicts, so the plan has a reserve");
-        Set<String> threads = new HashSet<>();
-        for (FilledConversation c : plan.conversations()) {
-            threads.add(c.poolId());
-        }
-        for (FilledConversation c : plan.reserve()) {
-            assertFalse(threads.contains(c.poolId()), c.poolId() + " is in the reserve and in a thread");
-            assertEquals(List.of(), c.eventIds());
-        }
     }
 
     /** The slips are made after the placement, on the phone: a correction (`*word`) exists only where `Typos` ran over the thread. */
@@ -117,26 +95,5 @@ class ContentPlannerPlacementTest {
         }
         assertTrue(total > 0, "no message, so nothing was checked");
         assertTrue(exact * 100 <= total * 5, exact + " of " + total + " thread messages are on an exact minute");
-    }
-
-    @Test
-    void rollForwardSaysOnlyWhatTheReserveHolds() {
-        ContentPlan plan = PlanHarness.build(Profiles.full(), Seed.of(13, 13), TestPool.random(30_000, Seed.of(17, 17)), TestBundles.all(),
-                PlanHarness.NOW);
-        assertFalse(plan.reserve().isEmpty(), "no reserve, so nothing was checked");
-        Set<String> texts = new HashSet<>();
-        plan.reserve().forEach(c -> c.messages().forEach(m -> texts.add(m.body())));
-        ContentSnapshot snap = new ContentSnapshot(plan.persona().inputs().zone(), PlanHarness.NOW.minus(Duration.ofDays(60)),
-                plan.people().contacts().stream().filter(c -> !c.numbers().isEmpty())
-                        .map(c -> new ContentSnapshot.Callee(c.id(), c.starred())).toList());
-        int sms = 0;
-        for (RollForwardEvent e : RollForward.plan(snap, PlanHarness.NOW, Seed.of(1, 1), plan.reserve()).events()) {
-            if (e.kind().equals("SMS")) {
-                assertTrue(texts.contains(e.detail().split("\\|", 3)[2]), e.detail());
-                sms++;
-            }
-        }
-        assertTrue(sms > 0);
-        assertTrue(RollForward.plan(snap, PlanHarness.NOW, Seed.of(1, 1), List.of()).events().stream().noneMatch(e -> e.kind().equals("SMS")));
     }
 }

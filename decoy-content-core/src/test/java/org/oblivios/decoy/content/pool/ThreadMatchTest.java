@@ -34,7 +34,7 @@ class ThreadMatchTest {
     }
 
     private static Optional<List<PoolSide>> sides(String... bodies) {
-        return new ThreadMatch(POOL).sides(List.of(bodies));
+        return new ThreadMatch(POOL).find(List.of(bodies)).map(PoolConversation::sides);
     }
 
     @Test

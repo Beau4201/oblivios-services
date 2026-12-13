@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 import org.oblivios.decoy.content.chronicle.DayKind;
 import org.oblivios.decoy.content.chronicle.EventKind;
 import org.oblivios.decoy.content.chronicle.Trace;
@@ -61,7 +62,16 @@ public final class PoolReader {
         }
     }
 
+    /** As {@link #read}, for the exchanges that are written after the set-up: they meet {@link LaterGate} instead. */
+    public static PoolRead readLater(Reader in, Set<String> timeWords) {
+        return read(in, c -> LaterGate.problems(c, timeWords).stream().map(p -> new PoolSchema.Problem(-1, p)).toList());
+    }
+
     public static PoolRead read(Reader in) {
+        return read(in, PoolSchema::problems);
+    }
+
+    private static PoolRead read(Reader in, Function<PoolConversation, List<PoolSchema.Problem>> rules) {
         List<PoolConversation> conversations = new ArrayList<>();
         List<String> errors = new ArrayList<>();
         Set<String> ids = new java.util.HashSet<>();
@@ -88,7 +98,7 @@ public final class PoolReader {
                 }
                 started |= !text.isBlank();
                 if (text.startsWith("#conv")) {
-                    flush(block, format, conversations, ids, errors);
+                    flush(block, format, conversations, ids, errors, rules);
                     block = new ArrayList<>();
                     block.add(new Line(number, text, raw.over()));
                 } else if (text.isBlank()) {
@@ -102,7 +112,7 @@ public final class PoolReader {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        flush(block, format, conversations, ids, errors);
+        flush(block, format, conversations, ids, errors, rules);
         return new PoolRead(conversations, errors);
     }
 
@@ -150,13 +160,14 @@ public final class PoolReader {
         return any ? new Line(number, sb.toString(), over) : null;
     }
 
-    private static void flush(List<Line> block, int format, List<PoolConversation> out, Set<String> ids, List<String> errors) {
+    private static void flush(List<Line> block, int format, List<PoolConversation> out, Set<String> ids, List<String> errors,
+            Function<PoolConversation, List<PoolSchema.Problem>> rules) {
         if (block == null) {
             return;
         }
         try {
             PoolConversation c = parse(block, format);
-            List<PoolSchema.Problem> problems = PoolSchema.problems(c);
+            List<PoolSchema.Problem> problems = rules.apply(c);
             if (problems.isEmpty() && !ids.add(c.id())) {
                 errors.add("line " + block.get(0).number() + ": " + c.id() + ": an id used twice");
             } else if (problems.isEmpty()) {
