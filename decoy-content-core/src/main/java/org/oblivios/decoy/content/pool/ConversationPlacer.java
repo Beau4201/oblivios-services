@@ -59,6 +59,11 @@ public final class ConversationPlacer {
     /** The markers that become the picture of an MMS, and {@code [link]}, which has no source and is never placed. */
     private static final Pattern MEDIA_MARKER = Pattern.compile("\\[(?:photo|video|sticker|link|voice[^\\]]*)]", Pattern.CASE_INSENSITIVE);
     private static final Pattern PICTURE_MARKER = Pattern.compile("\\s*\\[(?:photo|video|sticker|voice[^\\]]*)]\\s*", Pattern.CASE_INSENSITIVE);
+    /** A message text as the phone holds it: the picture markers are gone, the rest is as written. */
+    static String stored(String text) {
+        return MEDIA_MARKER.matcher(text).find() ? PICTURE_MARKER.matcher(text).replaceAll(" ").trim() : text;
+    }
+
     /** The slots the placer fills; {@code CLUB} is not among them, since no club data exists. */
     private static final Set<String> FILLED = Set.of("NAME_A", "NAME_B", "NAME_C", "NAME_D", "NAME_E", "NAME_F", "NAME_G", "NAME_H",
             "NAME_OTHER", "PLACE_CAFE", "PLACE_SHOP", "SUPERMARKET", "CITY", "DAY", "TIME", "AMOUNT");
@@ -752,7 +757,7 @@ public final class ConversationPlacer {
                 SmsMessage m = out.get(i);
                 Matcher marker = MEDIA_MARKER.matcher(m.body());
                 if (marker.find()) {
-                    String body = PICTURE_MARKER.matcher(m.body()).replaceAll(" ").trim();
+                    String body = stored(m.body());
                     out.set(i, new SmsMessage(m.at(), m.sent(), m.incoming(), body, m.read(), m.from(), m.status(),
                             mediaKey(c, i + 1, marker.group()), m.origin()));
                 }
