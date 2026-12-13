@@ -118,6 +118,17 @@ class RollForwardTest {
     }
 
     @Test
+    void noEventLandsOnTheLatestEventToTheMinute() {
+        // a draw can hit the very minute of the latest event; thousands of plans make that happen
+        Instant latest = NOW.minus(Duration.ofDays(40));
+        for (long seed = 0; seed < 8000; seed++) {
+            for (RollForwardEvent e : plan(latest, seed, List.of(), List.of()).events()) {
+                assertTrue(e.when().isAfter(latest), "at or before the latest, seed " + seed + ": " + e);
+            }
+        }
+    }
+
+    @Test
     void anExchangeStaysWhole() {
         for (long seed = 0; seed < 200; seed++) {
             List<RollForwardEvent> events = sms(plan(LAST, seed, threads(), later(12, 4)));
