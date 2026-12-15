@@ -291,25 +291,43 @@ public final class CalendarSurface {
 
         /**
          * The visits of the children that the habit records (ADR-404), each worded only by a line that names the child: a
-         * line without a name is the persona's own visit.
+         * line without a name is the persona's own visit. A check-up of the teeth is booked at the last one, so the next
+         * stands half a year after it {@code [assumption]}, where that lies within the horizon.
          */
         void childVisits(List<CalEvent> out) {
+            Map<String, Event> lastTeeth = new LinkedHashMap<>(); // by child
             for (Event e : chronicle.events()) {
                 if (e.kind() != EventKind.APPOINTMENT || e.layer() != Event.Layer.LIFE || !e.traces().contains(Trace.CALENDAR)) {
                     continue;
                 }
                 boolean teeth = world.place(e.placeId()).map(p -> p.kind() == PlaceKind.DENTIST).orElse(false);
-                String place = placeName(e.placeId());
-                Instant start = round5(e.start(), e.zone());
-                Map<Slot, String> values = new EnumMap<>(Slot.class);
-                world.person(e.people().get(0)).ifPresent(c -> put(values, Slot.CHILD, c.given()));
-                put(values, Slot.PLACE, place);
-                put(values, Slot.TIME, time(start, e.zone()));
-                RandomGenerator r = draws.stream("calendar.visit." + e.id());
-                write(teeth ? BundleKind.CALENDAR_DENTIST : BundleKind.CALENDAR_DOCTOR, values, r, Set.of(), "{" + Slot.CHILD + "}")
-                        .ifPresent(w -> out.add(new CalEvent(w.text(), start, e.end(), false, place, "", reminder(VISIT_REMINDERS, r),
-                                "", null, w.presumes(), Origin.event(e.id()))));
+                if (teeth) {
+                    lastTeeth.merge(e.people().get(0), e, (p, q) -> q.start().isAfter(p.start()) ? q : p);
+                }
+                childVisit(e, teeth, e.start(), e.end(), draws.stream("calendar.visit." + e.id())).ifPresent(out::add);
             }
+            for (Event e : lastTeeth.values()) {
+                Instant next = e.start().atZone(e.zone()).plusWeeks(26).toInstant();
+                LocalDate day = LocalDate.ofInstant(next, e.zone());
+                if (next.isAfter(now) && !next.isAfter(now.plus(Duration.ofDays(HORIZON_DAYS)))
+                        && !country.publicHolidays(day.getYear()).contains(day)) {
+                    childVisit(e, true, next, next.plus(Duration.between(e.start(), e.end())),
+                            draws.stream("calendar.visit.next." + e.id())).ifPresent(out::add);
+                }
+            }
+        }
+
+        /** The entry of one visit of a child, at the practice and for the child of {@code e}. */
+        private Optional<CalEvent> childVisit(Event e, boolean teeth, Instant at, Instant end, RandomGenerator r) {
+            String place = placeName(e.placeId());
+            Instant start = round5(at, e.zone());
+            Map<Slot, String> values = new EnumMap<>(Slot.class);
+            world.person(e.people().get(0)).ifPresent(c -> put(values, Slot.CHILD, c.given()));
+            put(values, Slot.PLACE, place);
+            put(values, Slot.TIME, time(start, e.zone()));
+            return write(teeth ? BundleKind.CALENDAR_DENTIST : BundleKind.CALENDAR_DOCTOR, values, r, Set.of(), "{" + Slot.CHILD + "}")
+                    .map(w -> new CalEvent(w.text(), start, end, false, place, "", reminder(VISIT_REMINDERS, r), "", null,
+                            w.presumes(), Origin.event(e.id())));
         }
 
         void activities(List<CalEvent> out) {

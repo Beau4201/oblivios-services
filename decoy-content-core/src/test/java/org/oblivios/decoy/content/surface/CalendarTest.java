@@ -555,6 +555,29 @@ class CalendarTest {
         assertTrue(dentist > 20 && doctor > 10, "dentist " + dentist + ", doctor " + doctor);
     }
 
+    /** Audit: no visit ahead. The next check-up of the teeth is booked at the last one, half a year on. */
+    @Test
+    void theNextCheckUpOfAChildStandsAhead() {
+        PersonaProfile parent = profile(b -> b.children(TestSetup.aged(4, 9)));
+        Bundle words = bundleOf("aa", k -> true);
+        int ahead = 0;
+        for (long n = 0; n < 40; n++) {
+            Setup s = setup(n, parent, 30, words);
+            ZoneId zone = s.chronicle().zone();
+            for (CalEvent c : s.plan().events()) {
+                if (!c.title().startsWith("aacalendardentist") || !c.start().isAfter(s.chronicle().now())) {
+                    continue;
+                }
+                LocalDate day = c.start().atZone(zone).toLocalDate();
+                assertEquals(event(s, c.origin()).start().atZone(zone).toLocalDate().plusWeeks(26), day, "not half a year on: " + c);
+                assertFalse(c.start().isAfter(s.chronicle().now().plus(Duration.ofDays(CalendarSurface.HORIZON_DAYS))), "too far: " + c);
+                assertFalse(nl().publicHolidays(day.getYear()).contains(day), "on a public holiday: " + c);
+                ahead++;
+            }
+        }
+        assertTrue(ahead > 5, "ahead " + ahead);
+    }
+
     /** No child, or only grown ones: no appointment of a child. */
     @Test
     void noAppointmentWithoutAYoungChild() {
