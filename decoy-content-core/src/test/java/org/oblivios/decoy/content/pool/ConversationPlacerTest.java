@@ -33,6 +33,7 @@ import org.oblivios.decoy.content.chronicle.Event;
 import org.oblivios.decoy.content.chronicle.EventKind;
 import org.oblivios.decoy.content.chronicle.Trace;
 import org.oblivios.decoy.content.origin.Origin;
+import org.oblivios.decoy.content.surface.Trip;
 import org.oblivios.decoy.content.country.CountryPack;
 import org.oblivios.decoy.content.country.Packs;
 import org.oblivios.decoy.content.data.DataSet;
@@ -169,6 +170,33 @@ class ConversationPlacerTest {
         for (Event e : placed.events()) {
             assertTrue(f.frame().availability().free(e.start(), e.end()), "the persona is busy during " + e.start() + " to " + e.end());
         }
+    }
+
+/** ADR-454's check-up: what the owner agrees to in a text stands in the calendar, under the pool's own title. */
+    @Test
+    void theEntryOfAnEventIsItsTitle() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        EventNote meet = new EventNote(1, "e1", EventKind.MEETUP, List.of("A", "B"), 'A', null, 1, LocalTime.of(12, 0), LocalTime.of(13, 0), Set.of(Trace.CALENDAR));
+        Placed placed = ConversationPlacer.place(f.world(), f.frame(), f.styles(), f.lang(), f.pack(),
+                many(f, other, 12, List.of(meet, new EntryNote(1, "e1", "Lunch"))), f.draws());
+        assertFalse(placed.events().isEmpty(), "no event was placed, so nothing was checked");
+        for (Event e : placed.events()) {
+            assertEquals("Lunch", e.details().get("title"), e.id());
+        }
+    }
+
+/** T-AWAY: an appointment a text makes stands in the calendar, so it never falls in a trip. */
+    @Test
+    void anEntryOfAnEventNeverFallsInATrip() {
+        Fixture f = fixture();
+        WorldPerson other = f.contacts().get(0);
+        EventNote meet = new EventNote(1, "e1", EventKind.MEETUP, List.of("A", "B"), 'A', null, 1, LocalTime.of(12, 0), LocalTime.of(13, 0), Set.of(Trace.CALENDAR));
+        Chronicle c = f.frame();
+        Trip all = new Trip("t", List.of(), PersonaProfile.TravelMode.TRAIN, c.phoneStart(), c.now(), c.zone(), Origin.world("t"));
+        Chronicle away = new Chronicle(c.events(), c.routine(), List.of(all), c.phoneStart(), c.now(), c.zone());
+        Placed placed = ConversationPlacer.place(f.world(), away, f.styles(), f.lang(), f.pack(), many(f, other, 12, List.of(meet)), f.draws());
+        assertTrue(placed.events().isEmpty(), "an appointment was placed while the persona is away: " + placed.events());
     }
 
     /**

@@ -4,12 +4,14 @@ package org.oblivios.decoy.content.data;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.DayOfWeek;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -17,7 +19,10 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.oblivios.decoy.content.chronicle.DayKind;
 import org.oblivios.decoy.content.pool.Annotation;
+import org.oblivios.decoy.content.chronicle.Trace;
 import org.oblivios.decoy.content.pool.DayNote;
+import org.oblivios.decoy.content.pool.EntryNote;
+import org.oblivios.decoy.content.pool.EventNote;
 import org.oblivios.decoy.content.pool.NeedNote;
 import org.oblivios.decoy.content.pool.PoolConversation;
 import org.oblivios.decoy.content.pool.TimeNote;
@@ -117,6 +122,33 @@ class ShippedContentTest {
             }
         }
         return true;
+    }
+
+    /** An appointment of the owner of the phone that a conversation makes has a title to stand in the calendar with. */
+    @Test
+    void everyAppointmentOfTheOwnerThatAConversationMakesHasATitle() {
+        needsPrivateContent();
+        List<String> missing = new ArrayList<>();
+        for (PoolConversation c : ShippedContent.pool("nl")) {
+            Set<String> titled = new HashSet<>();
+            Set<String> events = new HashSet<>();
+            for (Annotation a : c.annotations()) {
+                if (a instanceof EntryNote n) {
+                    titled.add(n.event());
+                } else if (a instanceof EventNote e) {
+                    events.add(e.id());
+                }
+            }
+            assertTrue(events.containsAll(titled), c.id() + " titles an event it does not have");
+            for (Annotation a : c.annotations()) {
+                if (a instanceof EventNote e && e.at() != null && e.who().contains("A") && e.leaves().contains(Trace.CALENDAR)
+                        && !titled.contains(e.id())) {
+                    missing.add(c.id() + " " + e.id() + " " + e.kind() + " @" + e.message() + " : "
+                            + c.messages().get(e.message() - 1).text());
+                }
+            }
+        }
+        assertEquals(List.of(), missing);
     }
 
     /** Every exchange the roll-forward may write passes its gate: reading refuses the file on one that does not. */

@@ -775,6 +775,11 @@ public final class ConversationPlacer {
             return events.stream().anyMatch(o -> from.isBefore(o.end()) && o.start().isBefore(to));
         }
 
+        /** On a trip the persona keeps no appointment (T-AWAY); a trip marks days, so it takes no time of its own. */
+        boolean away(Instant at) {
+            return frame.trips().stream().anyMatch(t -> !at.isBefore(t.from()) && !at.isAfter(t.to()));
+        }
+
         /**
          * A doctor, a dentist, an office and a tradesperson keep working days [assumption]; a note does not say which of
          * them an appointment is with, so every appointment of a conversation does.
@@ -804,7 +809,8 @@ public final class ConversationPlacer {
                     Instant from = eventStart(c, e, start);
                     Instant to = eventEnd(e.until(), from, zone);
                     if (to.isAfter(frame.now()) || from.isBefore(frame.phoneStart())
-                            || e.kind() == EventKind.APPOINTMENT && !workingDay(from)) {
+                            || e.kind() == EventKind.APPOINTMENT && !workingDay(from)
+                            || e.leaves().contains(Trace.CALENDAR) && away(from)) {
                         return false;
                     }
                     boolean fits = ROUTINE_KINDS.contains(e.kind())
@@ -825,13 +831,19 @@ public final class ConversationPlacer {
 
         List<Event> eventsOf(PoolConversation c, List<WorldPerson> members, Cast cast, LocalDate start) {
             List<Event> out = new ArrayList<>();
+            Map<String, Map<String, String>> titled = new HashMap<>();
+            c.annotations().forEach(a -> {
+                if (a instanceof EntryNote n) {
+                    titled.put(n.event(), Map.of("title", n.title()));
+                }
+            });
             for (Annotation a : c.annotations()) {
                 if (a instanceof EventNote e && e.at() != null && !ROUTINE_KINDS.contains(e.kind())) {
                     Instant from = eventStart(c, e, start);
                     List<String> people = e.who().stream().filter(s -> !s.equals("A"))
                             .map(s -> s.length() == 1 ? members.get(s.charAt(0) - 'B').id() : cast.holders().get(role(s)).id()).toList();
                     out.add(new Event("conv:" + c.id() + ":" + e.id(), e.kind(), from, eventEnd(e.until(), from, zone), zone, "", people,
-                            Event.Layer.CONVERSATION, e.leaves(), Map.of(), Origin.world(members.get(0).id())));
+                            Event.Layer.CONVERSATION, e.leaves(), titled.getOrDefault(e.id(), Map.of()), Origin.world(members.get(0).id())));
                 }
             }
             return paidFor(out);

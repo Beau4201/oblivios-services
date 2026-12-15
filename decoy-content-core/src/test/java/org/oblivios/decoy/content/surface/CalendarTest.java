@@ -22,6 +22,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.UnaryOperator;
@@ -553,6 +554,26 @@ class CalendarTest {
             }
         }
         assertTrue(dentist > 20 && doctor > 10, "dentist " + dentist + ", doctor " + doctor);
+    }
+
+/** An appointment a text made gets an entry under its own title; an event without one gets none. */
+    @Test
+    void anAppointmentOfAConversationStandsInTheCalendar() {
+        Setup s = setup(1);
+        Chronicle c = s.chronicle();
+        Instant at = c.now().plus(Duration.ofDays(2));
+        List<Event> events = new ArrayList<>(c.events());
+        events.add(agreed("conv:x:e1", at, Map.of("title", "Uit eten")));
+        events.add(agreed("conv:x:e2", at, Map.of()));
+        CalendarPlan plan = CalendarSurface.generate(s.world(),
+                new Chronicle(events, c.routine(), c.trips(), c.phoneStart(), c.now(), c.zone()), s.people(), nl(), s.words(),
+                Draws.of(Seed.of(1, 5)));
+        assertEquals(List.of("Uit eten"), plan.events().stream().filter(e -> e.origin().id().startsWith("conv:x:")).map(CalEvent::title).toList());
+    }
+
+    private static Event agreed(String id, Instant at, Map<String, String> details) {
+        return new Event(id, EventKind.MEETUP, at, at.plus(Duration.ofHours(1)), ZoneId.of("Europe/Amsterdam"), "", List.of(),
+                Event.Layer.CONVERSATION, Set.of(Trace.CALENDAR), details, Origin.world("x"));
     }
 
     /** Audit: no visit ahead. The next check-up of the teeth is booked at the last one, half a year on. */

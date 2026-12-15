@@ -101,6 +101,7 @@ public final class CalendarSurface {
         v.activities(events);
         v.trips(events);
         v.childVisits(events);
+        v.agreed(events);
         events.sort(Comparator.comparing(CalEvent::start).thenComparing(CalEvent::title));
         List<Alarm> alarms = v.alarms();
         List<Note> notes = v.notes();
@@ -353,6 +354,17 @@ public final class CalendarSurface {
                     if (r.nextDouble() < world.habits().calendarShare()) {
                         activityEntry(go.getValue(), a, d.atTime(a.start()).atZone(zone).toInstant(), r).ifPresent(out::add);
                     }
+                }
+            }
+        }
+
+        /** What a text agreed to, under the title its pool entry gives the event (never the text's own words). */
+        void agreed(List<CalEvent> out) {
+            for (Event e : chronicle.events()) {
+                String title = e.details().get("title");
+                if (title != null && e.layer() == Event.Layer.CONVERSATION && e.traces().contains(Trace.CALENDAR)) {
+                    out.add(new CalEvent(title, e.start(), e.end(), false, "", "",
+                            reminder(VISIT_REMINDERS, draws.stream("calendar.agreed." + e.id())), "", null, Set.of(), Origin.event(e.id())));
                 }
             }
         }

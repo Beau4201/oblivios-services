@@ -9,7 +9,7 @@ import java.util.Set;
  * {@code message} is the 1-based index of the message the note comes from.
  */
 public sealed interface Annotation permits TimeNote, DayNote, PresenceNote, EventNote, RoleNote, ChangeNote, MoneyNote, MediaNote,
-        NeedNote {
+        NeedNote, EntryNote {
     /** The places a note may name. */
     Set<String> PLACES = Set.of("HOME", "WORK", "SCHOOL", "CAFE", "SHOP", "SUPERMARKET", "SPORT", "FAMILY_HOME", "TRAVEL", "OUT");
 

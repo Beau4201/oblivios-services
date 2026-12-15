@@ -302,6 +302,7 @@ public final class PoolReader {
             case "money" -> money(t, message, ln, id);
             case "media" -> media(t, message, ln, id);
             case "needs" -> needs(t, message, ln, id);
+            case "entry" -> entry(text, t, message, ln, id);
             default -> throw new Bad(ln, id + ": unknown annotation kind '" + clip(t[1]) + "'");
         };
     }
@@ -382,6 +383,15 @@ public final class PoolReader {
         return new EventNote(message, noteId(t[2], ln, id), value(EventKind.class, t[3], ln, id), who,
                 k.containsKey("by") ? side(k.get("by"), ln, id) : '\0', k.containsKey("where") ? place(k.get("where"), ln, id) : null,
                 dayOffset(required(k, "day", ln, id), ln, id), clock(k.get("at"), ln, id), clock(k.get("until"), ln, id), leaves);
+    }
+
+    /** {@code @n entry <event> "<title>"}: the title is the rest of the line between the quotes. */
+    private static Annotation entry(String text, String[] t, int message, int ln, String id) throws Bad {
+        int from = text.indexOf('"') + 1;
+        if (t.length < 4 || from < 1 || !text.endsWith("\"") || text.length() <= from + 1) {
+            throw new Bad(ln, id + ": an entry annotation reads '@n entry <event> \"<title>\"'");
+        }
+        return new EntryNote(message, noteId(t[2], ln, id), text.substring(from, text.length() - 1));
     }
 
     private static Annotation role(String[] t, int message, int ln, String id) throws Bad {
