@@ -23,6 +23,12 @@ class ShippedContentTest {
         assertEquals(437, ShippedContent.pool("nl").size());
     }
 
+    /** Every exchange the roll-forward may write passes its gate: reading refuses the file on one that does not. */
+    @Test
+    void theExchangesAfterTheSetUpAreShipped() {
+        assertEquals(114, ShippedContent.later("nl").size());
+    }
+
     @Test
     void nlBundlesReadWithoutError() {
         needsPrivateContent();
