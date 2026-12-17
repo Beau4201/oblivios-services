@@ -61,7 +61,7 @@ class ShippedContentTest {
                     continue;
                 }
                 for (int i = 0; i < 7; i++) {
-                    if (!t.phrase().toLowerCase(Locale.ROOT).contains(DUTCH_WEEKDAYS.get(i))) {
+                    if (!t.phrase().toLowerCase(Locale.ROOT).contains(NL_WEEKDAYS.get(i))) {
                         continue;
                     }
                     int named = i;
@@ -90,7 +90,7 @@ class ShippedContentTest {
             for (Annotation a : c.annotations()) {
                 if (a instanceof DayNote n && !rightly.contains(c.id())) {
                     String text = c.messages().get(n.message() - 1).text().toLowerCase(Locale.ROOT);
-                    if (n.weekdays().stream().anyMatch(d -> text.contains(DUTCH_WEEKDAYS.get(d.getValue() - 1)))) {
+                    if (n.weekdays().stream().anyMatch(d -> text.contains(NL_WEEKDAYS.get(d.getValue() - 1)))) {
                         wrong.add(c.id() + " @" + n.message());
                     }
                 }
@@ -99,7 +99,7 @@ class ShippedContentTest {
         assertEquals(List.of(), wrong);
     }
 
-    private static final List<String> DUTCH_WEEKDAYS =
+    private static final List<String> NL_WEEKDAYS =
             List.of("maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag");
 
     /** {@code start} is the weekday of the conversation's first day, 0 for Monday; only the weekdays are judged. */
