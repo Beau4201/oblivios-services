@@ -196,10 +196,10 @@ class RollForwardTest {
 
     @Test
     void anExchangeOfAnotherLanguageIsNotUsed() {
-        PoolConversation dutch = friendly("f0", Relation.FRIEND);
-        PoolConversation english = new PoolConversation(dutch.id(), dutch.situation(), "en", null, dutch.sides(), dutch.topics(),
-                dutch.requires(), dutch.mix(), dutch.messages());
-        assertEquals(3, sms(plan(LAST, 1, threads(), List.of(dutch))).size());
+        PoolConversation source = friendly("f0", Relation.FRIEND);
+        PoolConversation english = new PoolConversation(source.id(), source.situation(), "en", null, source.sides(), source.topics(),
+                source.requires(), source.mix(), source.messages());
+        assertEquals(3, sms(plan(LAST, 1, threads(), List.of(source))).size());
         assertEquals(List.of(), sms(plan(LAST, 1, threads(), List.of(english))));
     }
 

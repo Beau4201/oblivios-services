@@ -136,11 +136,22 @@ public final class PhoneNumbers {
 
     /** A landline with the area code of the municipality, or of the nearest one that the area codes name. */
     public PhoneNumber landline(String municipality, RandomGenerator r) {
+        List<String> codes = areaCodes(municipality);
+        return landlineIn(codes.get(r.nextInt(codes.size())), r);
+    }
+
+    /** The area codes that a landline of the municipality can start with; throws for a municipality without one. */
+    List<String> areaCodes(String municipality) {
         List<String> codes = areasByMunicipality().get(municipality);
         if (codes == null) {
             throw new IllegalArgumentException("no area code for municipality " + municipality + " of country " + country);
         }
-        return drawn(fixed, codes.get(r.nextInt(codes.size())), NumberType.FIXED, r);
+        return codes;
+    }
+
+    /** A landline that starts with the given area code. */
+    PhoneNumber landlineIn(String areaCode, RandomGenerator r) {
+        return drawn(fixed, areaCode, NumberType.FIXED, r);
     }
 
     private PhoneNumber drawn(Shape shape, String prefix, NumberType type, RandomGenerator r) {
