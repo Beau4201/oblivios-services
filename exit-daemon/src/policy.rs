@@ -91,7 +91,7 @@ impl Policy {
 
     /// Maps an Android SDK sandbox UID (app id 20000..=29999) back to its host app UID in the same user (audit H4); any other
     /// uid is its own host.
-    fn host_uid(uid: u32) -> u32 {
+    pub(crate) fn host_uid(uid: u32) -> u32 {
         let app_id = uid % 100_000;
         if (20_000..=29_999).contains(&app_id) {
             uid - 10_000

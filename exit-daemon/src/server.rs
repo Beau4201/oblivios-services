@@ -172,10 +172,6 @@ impl Control {
                 if res.is_ok() && prev != country {
                     // Audit H5: immediately refresh circuits when a UID's exit country changes or is cleared.
                     self.scaffolding.refresh_app(uid);
-                    // The SDK sandbox of the app follows its country (policy.rs `country_of`) and has circuits of its own.
-                    if let Some(sandbox) = Policy::sandbox_of(uid) {
-                        self.scaffolding.refresh_app(sandbox);
-                    }
                 }
                 Reply::result(seq, res)
             }
@@ -799,6 +795,25 @@ mod tests {
     }
 
     #[test]
+    fn a_refresh_of_an_app_reaches_its_sdk_sandbox_too() {
+        // CMP-AUD-11: the sandbox has circuits of its own, which "new identity" must renew as well.
+        use futures::{FutureExt, StreamExt};
+        use onion_tunnel::scaffolding::TunnelCommand;
+        let s = scaffolding();
+        let mut stream = Box::into_pin(onion_tunnel::TunnelScaffolding::command_stream(&s).unwrap());
+        let mut c = Control::new(s, "exit0".into(), 64 * MIB);
+        assert_eq!(c.handle(ToDaemon::RefreshApp { seq: 8, uid: 10231 }).msgs, vec![FromDaemon::Ack { seq: 8 }]);
+        let mut keys = Vec::new();
+        while let Some(Some(command)) = stream.next().now_or_never() {
+            match command {
+                TunnelCommand::RefreshCircuitsForApp { isolation_key } => keys.push(isolation_key),
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        assert_eq!(keys, vec![10231, 20231], "the app and its SDK sandbox");
+    }
+
+    #[test]
     fn a_changed_exit_country_gives_that_app_new_circuits_and_nothing_else_does() {
         // Audit H5: a circuit built for an app under one exit country must not outlive a change or a clearing of it.
         use futures::{FutureExt, StreamExt};
@@ -1004,6 +1019,21 @@ mod tests {
         );
         let second = c.handle(ToDaemon::GetState { seq: 2 }).msgs;
         assert_eq!(second[1], FromDaemon::Promoted { uid: 10100, company: 7, fresh: false }, "listed again, not fresh");
+    }
+
+    #[test]
+    fn release_ends_the_promotion_of_the_app_and_of_its_sandbox() {
+        // CMP-AUD-11: "Hide again" for an app names one of its two uids; the other one must be hidden again as well.
+        for named in [10100u32, 20100] {
+            let (s, mut c) = guarded();
+            promote(&s, 10100);
+            promote(&s, 20100);
+            assert_eq!(c.handle(ToDaemon::GetState { seq: 1 }).msgs.len(), 3, "both promoted");
+            assert_eq!(c.handle(ToDaemon::Release { seq: 2, uid: named, company: 7 }).msgs, vec![FromDaemon::Ack { seq: 2 }]);
+            assert_eq!(c.handle(ToDaemon::GetState { seq: 3 }).msgs.len(), 1, "release of {named}");
+            promote(&s, 20100);
+            assert_eq!(c.handle(ToDaemon::GetState { seq: 4 }).msgs.len(), 1, "it stays hidden after a release of {named}");
+        }
     }
 
     #[test]

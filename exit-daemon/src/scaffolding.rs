@@ -186,15 +186,23 @@ impl ExitScaffolding {
         self.inner.guard.lock().unwrap_or_else(PoisonError::into_inner).report(Instant::now(), max)
     }
 
-    /// "Hide again": ends the promotion of a company for an app and keeps it hidden until the daemon restarts.
+    /// "Hide again": ends the promotion of a company for an app and keeps it hidden until the daemon restarts, for the app
+    /// and for its SDK sandbox, which is counted under a uid of its own; either uid names both.
     pub fn release_promotion(&self, uid: u32, company: u32) {
-        self.inner.guard.lock().unwrap_or_else(PoisonError::into_inner).release(uid, company);
+        let host = Policy::host_uid(uid);
+        let mut guard = self.inner.guard.lock().unwrap_or_else(PoisonError::into_inner);
+        guard.release(host, company);
+        if let Some(sandbox) = Policy::sandbox_of(host) {
+            guard.release(sandbox, company);
+        }
     }
 
-    /// New circuits for the connections of one app from now on.
+    /// New circuits for the connections of one app, and of its SDK sandbox, from now on.
     pub fn refresh_app(&self, uid: u32) {
         // The receiver lives as long as the tunnel; once it is gone there is nothing left to refresh.
-        let _ = self.inner.commands.try_send(TunnelCommand::RefreshCircuitsForApp { isolation_key: u64::from(uid) });
+        for uid in [Some(uid), Policy::sandbox_of(uid)].into_iter().flatten() {
+            let _ = self.inner.commands.try_send(TunnelCommand::RefreshCircuitsForApp { isolation_key: u64::from(uid) });
+        }
     }
 
     /// New circuits for every connection from now on.
@@ -815,9 +823,11 @@ mod tests {
         let mut commands = Box::into_pin(s.command_stream().expect("the stream is handed out once"));
         s.refresh_app(10231);
         s.refresh_all();
-        match futures::executor::block_on(commands.next()) {
-            Some(TunnelCommand::RefreshCircuitsForApp { isolation_key }) => assert_eq!(isolation_key, 10231),
-            other => panic!("unexpected command {other:?}"),
+        for key in [10231, 20231] {
+            match futures::executor::block_on(commands.next()) {
+                Some(TunnelCommand::RefreshCircuitsForApp { isolation_key }) => assert_eq!(isolation_key, key),
+                other => panic!("unexpected command {other:?}"),
+            }
         }
         assert!(matches!(futures::executor::block_on(commands.next()), Some(TunnelCommand::RefreshCircuits)));
     }
