@@ -799,18 +799,20 @@ mod tests {
         // CMP-AUD-11: the sandbox has circuits of its own, which "new identity" must renew as well.
         use futures::{FutureExt, StreamExt};
         use onion_tunnel::scaffolding::TunnelCommand;
-        let s = scaffolding();
-        let mut stream = Box::into_pin(onion_tunnel::TunnelScaffolding::command_stream(&s).unwrap());
-        let mut c = Control::new(s, "exit0".into(), 64 * MIB);
-        assert_eq!(c.handle(ToDaemon::RefreshApp { seq: 8, uid: 10231 }).msgs, vec![FromDaemon::Ack { seq: 8 }]);
-        let mut keys = Vec::new();
-        while let Some(Some(command)) = stream.next().now_or_never() {
-            match command {
-                TunnelCommand::RefreshCircuitsForApp { isolation_key } => keys.push(isolation_key),
-                other => panic!("unexpected {other:?}"),
+        for named in [10231u32, 20231] {
+            let s = scaffolding();
+            let mut stream = Box::into_pin(onion_tunnel::TunnelScaffolding::command_stream(&s).unwrap());
+            let mut c = Control::new(s, "exit0".into(), 64 * MIB);
+            assert_eq!(c.handle(ToDaemon::RefreshApp { seq: 8, uid: named }).msgs, vec![FromDaemon::Ack { seq: 8 }]);
+            let mut keys = Vec::new();
+            while let Some(Some(command)) = stream.next().now_or_never() {
+                match command {
+                    TunnelCommand::RefreshCircuitsForApp { isolation_key } => keys.push(isolation_key),
+                    other => panic!("unexpected {other:?}"),
+                }
             }
+            assert_eq!(keys, vec![10231, 20231], "the app and its SDK sandbox, named by {named}");
         }
-        assert_eq!(keys, vec![10231, 20231], "the app and its SDK sandbox");
     }
 
     #[test]

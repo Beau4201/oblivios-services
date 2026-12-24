@@ -197,10 +197,11 @@ impl ExitScaffolding {
         }
     }
 
-    /// New circuits for the connections of one app, and of its SDK sandbox, from now on.
+    /// New circuits for the connections of one app, and of its SDK sandbox, from now on; either uid names both.
     pub fn refresh_app(&self, uid: u32) {
+        let host = Policy::host_uid(uid);
         // The receiver lives as long as the tunnel; once it is gone there is nothing left to refresh.
-        for uid in [Some(uid), Policy::sandbox_of(uid)].into_iter().flatten() {
+        for uid in [Some(host), Policy::sandbox_of(host)].into_iter().flatten() {
             let _ = self.inner.commands.try_send(TunnelCommand::RefreshCircuitsForApp { isolation_key: u64::from(uid) });
         }
     }
