@@ -99,6 +99,9 @@ final class AapCodecPlan7bTest {
         assertFalse(AapCodec.isValidName("aㅤb"), "a filler inside");
         assertTrue(AapCodec.isValidName("Beau’s AirPods"), "a visible apostrophe and an inner space stay valid");
         assertFalse(AapCodec.isValidName("privateuse"));
+        assertFalse(AapCodec.isValidName("\u034f"), "only a combining grapheme joiner");
+        assertFalse(AapCodec.isValidName("\ufe0f \ufe00"), "only variation selectors");
+        assertTrue(AapCodec.isValidName("a \u2764\ufe0f"), "an emoji with its variation selector");
         assertThrows(IllegalArgumentException.class, () -> AapCodec.rename("tab\there"));
         assertThrows(IllegalArgumentException.class, () -> AapCodec.rename(""));
     }

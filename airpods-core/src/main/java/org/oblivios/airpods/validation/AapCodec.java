@@ -155,6 +155,8 @@ public final class AapCodec {
                 || Character.getType(name.codePointBefore(name.length())) == Character.SPACE_SEPARATOR) {
             return false;
         }
+        // A combining mark or a variation selector draws nothing on its own.
+        boolean draws = false;
         for (int i = 0; i < name.length(); i += Character.charCount(name.codePointAt(i))) {
             int cp = name.codePointAt(i);
             int type = Character.getType(cp);
@@ -164,8 +166,9 @@ public final class AapCodec {
                     || isBlankLooking(cp)) {
                 return false;
             }
+            draws |= type != Character.NON_SPACING_MARK && type != Character.SPACE_SEPARATOR;
         }
-        return true;
+        return draws;
     }
 
     /** Letters and symbols that draw nothing (Hangul fillers, Khmer inherent vowels, the Braille blank). */
