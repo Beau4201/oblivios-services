@@ -268,12 +268,16 @@ public final class AapCodec {
         }
         EarState.Placement primary = placement(f[6]);
         EarState.Placement secondary = placement(f[7]);
-        if (primary == null || secondary == null) {
+        if ((primary == null || secondary == null)
+                && primary != EarState.Placement.IN_EAR && secondary != EarState.Placement.IN_EAR) {
             // Placement bytes outside 0..2 (e.g. a dead or absent pod) stay unrecognised instead
             // of counting toward the malformed-frame limit and closing the session.
             return new UnrecognisedMessage(OPCODE_EAR_STATE, -1);
         }
-        return new EarState(primary, secondary);
+        // ObliviOS (ADR-372): a pod in an ear is reported even when the other byte is unknown, so it stops a sound.
+        return new EarState(
+                primary == null ? EarState.Placement.UNKNOWN : primary,
+                secondary == null ? EarState.Placement.UNKNOWN : secondary);
     }
 
     private static EarState.Placement placement(byte b) {

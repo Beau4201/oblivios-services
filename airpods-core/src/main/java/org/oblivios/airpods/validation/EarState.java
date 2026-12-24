@@ -6,6 +6,8 @@ public record EarState(Placement primary, Placement secondary) implements AirPod
     public enum Placement {
         IN_EAR,
         OUT_OF_EAR,
-        IN_CASE
+        IN_CASE,
+        /** A byte outside 0..2 (a dead or absent pod); only reported next to a pod that is in an ear. */
+        UNKNOWN
     }
 }

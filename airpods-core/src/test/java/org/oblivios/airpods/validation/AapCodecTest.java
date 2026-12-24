@@ -103,10 +103,14 @@ final class AapCodecTest {
         assertEquals(new UnrecognisedMessage(-1, -1), AapCodec.decode(hex("01 00 04 00 00 00 00 00")));
         assertEquals(new UnrecognisedMessage(-1, -1), AapCodec.decode(new byte[0]));
         assertEquals(new UnrecognisedMessage(-1, -1), AapCodec.decode(hex("04 00 04 00 04")));
-        // Placement bytes outside 0..2 (e.g. 0x03 for a dead/absent bud) stay unrecognised instead of ending the session.
-        assertEquals(new UnrecognisedMessage(6, -1), AapCodec.decode(hex("04 00 04 00 06 00 00 03")));
-        assertEquals(new UnrecognisedMessage(6, -1), AapCodec.decode(hex("04 00 04 00 06 00 03 00")));
+        // A pod in an ear counts even when the other byte is outside 0..2: that stops "Play sound" in the ear.
+        assertEquals(new EarState(EarState.Placement.IN_EAR, EarState.Placement.UNKNOWN),
+                AapCodec.decode(hex("04 00 04 00 06 00 00 03")));
+        assertEquals(new EarState(EarState.Placement.UNKNOWN, EarState.Placement.IN_EAR),
+                AapCodec.decode(hex("04 00 04 00 06 00 03 00")));
+        // With no pod in an ear an unknown byte (e.g. 0x03, meaning not measured) stays unrecognised.
         assertEquals(new UnrecognisedMessage(6, -1), AapCodec.decode(hex("04 00 04 00 06 00 FF 01")));
+        assertEquals(new UnrecognisedMessage(6, -1), AapCodec.decode(hex("04 00 04 00 06 00 03 03")));
     }
 
     @Test
