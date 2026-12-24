@@ -53,29 +53,16 @@ fn valid_domain(d: &str) -> bool {
         })
 }
 
-/// Query-name validation (audit H3): permits underscores (`_`) in DNS labels (such as `_443._https.tracker.com` or
-/// `pixel_v2.ads.example.com`) so valid DNS names with underscores cannot bypass masking; list-file rows stay strict.
-fn valid_query_domain(d: &str) -> bool {
-    !d.is_empty()
-        && d.len() <= MAX_DOMAIN
-        && d.split('.').all(|l| {
-            !l.is_empty()
-                && l.len() <= 63
-                && !l.starts_with('-')
-                && !l.ends_with('-')
-                && l.bytes().all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_'))
-        })
-}
-
-/// A query name as the list sees it: lower case, one trailing dot removed. `None` for a name that cannot be a valid
-/// DNS query name, so that it is never masked.
+/// A query name as the list sees it: lower case, one trailing dot removed. `None` for an empty or too long name.
+///
+/// ObliviOS (ADR-181): a query name is held to its length only. A wire label holds any byte, a dot too, and a name
+/// that is not looked up goes direct, so nothing below a listed domain may take it out; list-file rows stay strict.
 fn normalise(name: &str) -> Option<String> {
     let n = name.strip_suffix('.').unwrap_or(name);
     if n.is_empty() || n.len() > MAX_DOMAIN {
         return None;
     }
-    let lower = n.to_ascii_lowercase();
-    valid_query_domain(&lower).then_some(lower)
+    Some(n.to_ascii_lowercase())
 }
 
 impl MaskList {
@@ -190,19 +177,25 @@ mod tests {
         assert_eq!(l.classify("ADS.Example.COM"), Some(7));
         assert_eq!(l.classify("ads.example.com."), Some(7));
         assert_eq!(l.classify("ads.example.com.."), None, "two dots are not a name");
-        assert_eq!(l.classify(".ads.example.com"), None);
+        assert_eq!(l.classify(".ads.example.com"), Some(7), "a wire label can hold a dot");
     }
 
     #[test]
     fn names_that_cannot_be_host_names_are_never_masked() {
         let l = list("example.com\t1\tE\n");
-        for bad in ["", ".", "a..example.com", "ex ample.example.com", "é.example.com", "a/b.example.com", "x\0.example.com", "-a.example.com", "a-.example.com"] {
+        for bad in ["", "."] {
             assert_eq!(l.classify(bad), None, "{bad:?}");
         }
+        // The DNS library joins wire labels with dots, so a label "a." reads as an empty segment (CMP-AUD-23).
+        for dotted in ["a..example.com", ".example.com"] {
+            assert_eq!(l.classify(dotted), Some(1), "{dotted:?}");
+        }
+        // A DNS label holds any byte: an odd one below a masked row does not take the name out of the list (CMP-AUD-23).
+        for odd in ["ex ample", "é", "a/b", "x\0", "-a", "a-", "*", "\x01"] {
+            assert_eq!(l.classify(&format!("{odd}.example.com")), Some(1), "{odd:?}");
+        }
         let long = format!("{}.example.com", "a".repeat(64));
-        assert_eq!(l.classify(&long), None, "a label of 64 bytes");
-        let ok = format!("{}.example.com", "a".repeat(63));
-        assert_eq!(l.classify(&ok), Some(1));
+        assert_eq!(l.classify(&long), Some(1), "the length of a label is the wire reader's business");
         let too_long = format!("{}.example.com", vec!["a".repeat(60); 5].join("."));
         assert!(too_long.len() > MAX_DOMAIN);
         assert_eq!(l.classify(&too_long), None);
@@ -223,8 +216,8 @@ mod tests {
         }
         assert_eq!(l.classify("a_b.other.org"), None, "an underscore name below an unlisted domain");
         assert_eq!(l.classify("a_-b.example.com"), Some(1), "an underscore may sit beside a hyphen inside the label");
-        assert_eq!(l.classify("_-.example.com"), None, "a hyphen at the end is still refused");
-        assert_eq!(l.classify("-_.example.com"), None, "a hyphen at either end is still refused");
+        assert_eq!(l.classify("_-.example.com"), Some(1), "a hyphen at the end of a query label");
+        assert_eq!(l.classify("-_.example.com"), Some(1), "a hyphen at the start of a query label");
         assert_eq!(l.classify("_.example.com"), Some(1), "a label of one underscore");
         assert_eq!(l.classify("a__b.example.com"), Some(1));
         assert_eq!(MaskList::parse(&format!("{HEADER}\na_b.com\t1\tN\n")).unwrap_err(), ListError::Domain(2));
@@ -251,6 +244,9 @@ mod tests {
         assert_eq!(h("ok.com\t1\tN\nbad domain\t1\tN\n"), ListError::Domain(3));
         assert_eq!(h("a.com\t1\tN\na.com\t2\tM\n"), ListError::Duplicate(3));
         assert!(MaskList::parse(&format!("{HEADER}\na.com\t4294967295\t{}\n", "n".repeat(64))).is_ok());
+        // a row is a host name: labels of at most 63 bytes
+        assert!(MaskList::parse(&format!("{HEADER}\n{}.com\t1\tx\n", "a".repeat(63))).is_ok());
+        assert!(MaskList::parse(&format!("{HEADER}\n{}.com\t1\tx\n", "a".repeat(64))).is_err());
     }
 
     #[test]

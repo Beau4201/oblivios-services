@@ -277,7 +277,7 @@ MUTATIONS = [
     ("masklist: a protected row masks", L, "return (id != 0).then_some(id);", "return Some(id);"),
     ("masklist: only the exact name is looked up", L, "rest = &rest[rest.find('.')? + 1..];", "rest = &rest[rest.len()..];"),
     ("masklist: the trailing dot is kept", L, "let n = name.strip_suffix('.').unwrap_or(name);", "let n = name;"),
-    ("masklist: case is not folded", L, "let lower = n.to_ascii_lowercase();", "let lower = n.to_string();"),
+    ("masklist: case is not folded", L, "Some(n.to_ascii_lowercase())", "Some(n.to_string())"),
     ("masklist: a label of 64 bytes", L, "&& l.len() <= 63", "&& l.len() <= 64"),
     ("masklist: a label may start with a hyphen", L, "&& !l.starts_with('-')", ""),
     ("masklist: a label may end with a hyphen", L, "&& !l.ends_with('-')", ""),
