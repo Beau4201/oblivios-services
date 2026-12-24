@@ -244,7 +244,9 @@ mod tests {
         assert_eq!(h("ok.com\t1\tN\nbad domain\t1\tN\n"), ListError::Domain(3));
         assert_eq!(h("a.com\t1\tN\na.com\t2\tM\n"), ListError::Duplicate(3));
         assert!(MaskList::parse(&format!("{HEADER}\na.com\t4294967295\t{}\n", "n".repeat(64))).is_ok());
-        // a row is a host name: labels of at most 63 bytes
+        // a row is a host name: labels of at most 63 bytes, no hyphen at either end
+        assert_eq!(h("-a.com\t1\tN\n"), ListError::Domain(2));
+        assert_eq!(h("a-.com\t1\tN\n"), ListError::Domain(2));
         assert!(MaskList::parse(&format!("{HEADER}\n{}.com\t1\tx\n", "a".repeat(63))).is_ok());
         assert!(MaskList::parse(&format!("{HEADER}\n{}.com\t1\tx\n", "a".repeat(64))).is_err());
     }
