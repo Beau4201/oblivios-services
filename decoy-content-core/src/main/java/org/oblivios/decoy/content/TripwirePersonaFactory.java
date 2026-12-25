@@ -65,7 +65,7 @@ public final class TripwirePersonaFactory {
         CityRef home = places.get(draws.stream("tripwire.home").nextInt(places.size()));
         List<Contact> contacts = contacts(draws, pack.code(), home);
         LocalDate today = LocalDate.ofInstant(now, ZoneOffset.UTC);
-        return Optional.of(new TripwirePersona(contacts, calls(draws, contacts, today), List.of(),
+        return Optional.of(new TripwirePersona(pack.code(), contacts, calls(draws, contacts, today), 0, List.of(),
                 events(pack, home, today)));
     }
 

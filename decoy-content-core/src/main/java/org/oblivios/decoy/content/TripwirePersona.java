@@ -7,8 +7,13 @@ import org.oblivios.decoy.content.surface.Call;
 import org.oblivios.decoy.content.surface.Contact;
 import org.oblivios.decoy.content.surface.SmsThread;
 
-/** What one app is served instead of the address book, the call log, the messages and the calendar (ADR-470). */
-public record TripwirePersona(List<Contact> contacts, List<Call> calls, List<SmsThread> threads, List<CalEvent> events) {
+/**
+ * What one app is served instead of the address book, the call log, the messages and the calendar (ADR-470). {@code country}
+ * is the one where these people live, {@code callsBefore} the number of older calls that the call log has dropped: with it a
+ * call keeps its number as the days pass.
+ */
+public record TripwirePersona(String country, List<Contact> contacts, List<Call> calls, long callsBefore, List<SmsThread> threads,
+        List<CalEvent> events) {
     public TripwirePersona {
         contacts = List.copyOf(contacts);
         calls = List.copyOf(calls);
