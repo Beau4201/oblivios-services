@@ -11,7 +11,9 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.oblivios.decoy.content.country.PackChoice;
@@ -117,20 +119,49 @@ class TripwirePersonaFactoryTest {
 
     @Test
     void historyStaysPutAsDaysPass() {
-        TripwirePersona today = persona(42, NOW);
-        TripwirePersona later = persona(42, NOW.plusSeconds(5 * 86_400));
-        assertEquals(today.contacts(), later.contacts());
-        LocalDate from = LocalDate.parse("2026-11-22");
-        LocalDate to = LocalDate.parse("2026-12-17");
-        assertFalse(between(today, from, to).isEmpty());
-        assertEquals(between(today, from, to), between(later, from, to));
+        for (long seed = 0; seed < 20; seed++) {
+            TripwirePersona today = persona(seed, NOW);
+            TripwirePersona later = persona(seed, NOW.plusSeconds(40 * 86_400L));
+            assertEquals(today.contacts(), later.contacts());
+            Map<Long, Call> known = numbered(today);
+            Map<Long, Call> after = numbered(later);
+            assertTrue(later.callsBefore() >= today.callsBefore() && later.callsBefore() < today.callsBefore() + today.calls().size());
+            known.keySet().removeIf(id -> id <= later.callsBefore());
+            assertTrue(known.size() > 300);
+            known.forEach((id, call) -> assertEquals(call, after.get(id), "call " + id));
+        }
     }
 
-    private static List<Call> between(TripwirePersona p, LocalDate from, LocalDate to) {
-        return p.calls().stream().filter(c -> {
-            LocalDate day = LocalDate.ofInstant(c.at(), ZoneOffset.UTC);
-            return !day.isBefore(from) && day.isBefore(to);
-        }).toList();
+    /** The calls by the number that a call log gives them; it never gives one twice. */
+    private static Map<Long, Call> numbered(TripwirePersona p) {
+        Map<Long, Call> calls = new TreeMap<>();
+        for (Call call : p.calls()) {
+            calls.put(p.callsBefore() + calls.size() + 1, call);
+        }
+        return calls;
+    }
+
+    @Test
+    void logKeepsAsManyCallsAsThatOfAPhone() {
+        TripwirePersona p = persona(42, NOW);
+        assertEquals(500, p.calls().size());
+        assertTrue(p.callsBefore() > 0);
+        TripwirePersona young = persona(42, Instant.parse("2024-02-01T10:00:00Z"));
+        assertEquals(0, young.callsBefore());
+        assertTrue(!young.calls().isEmpty() && young.calls().size() < 100);
+    }
+
+    /** A clock that only knows whole seconds is not that of a phone. */
+    @Test
+    void timesHaveMilliseconds() {
+        TripwirePersona p = persona(42, NOW);
+        assertTrue(p.calls().stream().filter(c -> c.at().toEpochMilli() % 1_000 != 0).count() > 400);
+        assertTrue(p.contacts().stream().anyMatch(c -> c.changed().toEpochMilli() % 1_000 != 0));
+    }
+
+    @Test
+    void personaKnowsItsCountry() {
+        assertEquals("NL", persona(42, NOW).country());
     }
 
     @Test
@@ -140,5 +171,16 @@ class TripwirePersonaFactoryTest {
         LocalDate christmas = LocalDate.parse("2026-12-25");
         assertTrue(events.stream().anyMatch(e -> e.start().equals(christmas.atStartOfDay(ZoneOffset.UTC).toInstant())));
         assertTrue(events.stream().anyMatch(e -> e.origin().id().startsWith("tripwire.school.")));
+    }
+
+    /** A calendar numbers its entries in the order they were written: a new year comes behind the old ones. */
+    @Test
+    void calendarStaysPutAsYearsPass() {
+        for (long seed = 0; seed < 20; seed++) {
+            var today = persona(seed, NOW).events();
+            var later = persona(seed, NOW.plusSeconds(40 * 86_400L)).events();
+            assertTrue(later.size() > today.size());
+            assertEquals(today, later.subList(0, today.size()));
+        }
     }
 }

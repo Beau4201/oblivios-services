@@ -40,14 +40,15 @@ public final class TripwirePersonaFactory {
     private static final int MAX_CONTACTS = 15;
     private static final int FIRST_BIRTH_YEAR = 1955;
     private static final int LAST_BIRTH_YEAR = 2005;
-    // a fixed date, not one counted back from now: a contact keeps the day it was made
-    private static final LocalDate FIRST_CREATED = LocalDate.of(2024, 1, 1);
+    // a fixed date, not one counted back from now: a contact keeps the day it was made, and a call its number in the log
+    private static final LocalDate FIRST_DAY = LocalDate.of(2024, 1, 1);
     private static final int CREATED_SPAN_DAYS = 700;
-    private static final int CALL_DAYS = 30;
+    // what a phone keeps per SIM: config_maximumCallLogEntriesPerSim of the platform
+    private static final int MAX_CALLS = 500;
     private static final int CALLS_A_DAY = 2;
     // shortcut: hours of UTC, within waking hours in the one country with a number rule; a zone of the pack would replace it
     private static final int FIRST_HOUR = 7;
-    private static final int WAKING_SECONDS = 13 * 3_600;
+    private static final int WAKING_MILLIS = 13 * 3_600_000;
     // shortcut: uniform durations; the call shape data would replace them if an app could tell
     private static final int MIN_SECONDS = 20;
     private static final int MAX_SECONDS = 600;
@@ -65,7 +66,9 @@ public final class TripwirePersonaFactory {
         CityRef home = places.get(draws.stream("tripwire.home").nextInt(places.size()));
         List<Contact> contacts = contacts(draws, pack.code(), home);
         LocalDate today = LocalDate.ofInstant(now, ZoneOffset.UTC);
-        return Optional.of(new TripwirePersona(pack.code(), contacts, calls(draws, contacts, today), 0, List.of(),
+        List<Call> calls = calls(draws, contacts, today);
+        int dropped = Math.max(0, calls.size() - MAX_CALLS);
+        return Optional.of(new TripwirePersona(pack.code(), contacts, calls.subList(dropped, calls.size()), dropped, List.of(),
                 events(pack, home, today)));
     }
 
@@ -81,18 +84,22 @@ public final class TripwirePersonaFactory {
             String label = names.given(gender, r.nextInt(FIRST_BIRTH_YEAR, LAST_BIRTH_YEAR + 1), r) + " "
                     + names.family(gender, r);
             PhoneNumber n = TripwireNumbers.fixedLine(country, home.municipality(), r);
-            Instant created = FIRST_CREATED.plusDays(r.nextInt(CREATED_SPAN_DAYS)).atTime(FIRST_HOUR, 0)
-                    .plusSeconds(r.nextInt(WAKING_SECONDS)).toInstant(ZoneOffset.UTC);
+            Instant created = awake(FIRST_DAY.plusDays(r.nextInt(CREATED_SPAN_DAYS)), r);
             out.add(new Contact(id, label, List.of(new ContactNumber(n.e164(), numbers.stored(n, false), n.type())),
                     List.of(), null, null, null, false, null, null, null, created, created, Origin.world(id)));
         }
         return out;
     }
 
-    /** The calls of the days before today, each day drawn from its date alone, the oldest first. */
+    /** A moment of that day, as exact as the clock of a phone. */
+    private static Instant awake(LocalDate day, RandomGenerator r) {
+        return day.atTime(FIRST_HOUR, 0).toInstant(ZoneOffset.UTC).plusMillis(r.nextInt(WAKING_MILLIS));
+    }
+
+    /** Every call from the first day to yesterday, each day drawn from its date alone, the oldest first. */
     private static List<Call> calls(Draws draws, List<Contact> contacts, LocalDate today) {
         List<Call> out = new ArrayList<>();
-        for (LocalDate day = today.minusDays(CALL_DAYS); day.isBefore(today); day = day.plusDays(1)) {
+        for (LocalDate day = FIRST_DAY; day.isBefore(today); day = day.plusDays(1)) {
             String id = "tripwire.call." + day.toEpochDay();
             RandomGenerator r = draws.stream(id);
             List<Call> ofDay = new ArrayList<>();
@@ -100,7 +107,7 @@ public final class TripwirePersonaFactory {
                 String number = contacts.get(r.nextInt(contacts.size())).numbers().get(0).e164();
                 CallType type = List.of(CallType.INCOMING, CallType.OUTGOING, CallType.MISSED).get(r.nextInt(3));
                 int seconds = type == CallType.MISSED ? 0 : r.nextInt(MIN_SECONDS, MAX_SECONDS + 1);
-                Instant at = day.atTime(FIRST_HOUR, 0).plusSeconds(r.nextInt(WAKING_SECONDS)).toInstant(ZoneOffset.UTC);
+                Instant at = awake(day, r);
                 ofDay.add(new Call(number, at, seconds, type, Call.Presentation.ALLOWED, Origin.event(id + "." + i)));
             }
             ofDay.sort(Comparator.comparing(Call::at));
@@ -109,10 +116,13 @@ public final class TripwirePersonaFactory {
         return out;
     }
 
-    /** The public holidays of the country and the school holidays of the home region, from last year to next year. */
+    /**
+     * The public holidays of the country and the school holidays of the home region, the earliest first, from the year of the
+     * first day to next year: at New Year the entries of a further year come behind the ones that an app has numbers of.
+     */
     private static List<CalEvent> events(CountryPack pack, CityRef home, LocalDate today) {
         LanguagePack names = LanguagePack.forService(pack, "");
-        int first = today.getYear() - 1;
+        int first = FIRST_DAY.getYear();
         int last = today.getYear() + 1;
         List<CalEvent> out = new ArrayList<>();
         for (int year = first; year <= last; year++) {
@@ -128,6 +138,7 @@ public final class TripwirePersonaFactory {
                 out.add(allDay(h.name(), h.from(), h.to(), "tripwire.school." + h.from()));
             }
         }
+        out.sort(Comparator.comparing(CalEvent::start));
         return out;
     }
 
